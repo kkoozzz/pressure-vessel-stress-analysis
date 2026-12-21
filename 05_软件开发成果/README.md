@@ -3,7 +3,7 @@
 | 子目录 | 放什么 | 命名建议 |
 |---|---|---|
 | `SourceCode/` | FastCAE 二次开发源码（基于 APPRadioss 分叉后的自有模块） | 保留上游目录结构，自有改动集中在 `PVAnalysis/`、`OperatorsModel/`、`GUIDialog/` 等 |
-| `Models/` | 几何与网格模型（Git LFS） | `vessel_D1000_L3000_t10.stp`、`vessel_20mm.msh` |
+| `Models/` | 几何与网格模型（Git LFS） | `pipe_D508_t10_L3000.stp`、`pipe_20mm.msh` |
 | `TestCases/` | 每个用例的输入卡 + 期望结果 | `T-013/`（含 `.rad`、`output/`、`expected.md`） |
 | `Version V1.0/` | 版本说明：功能清单、已知缺陷、tag、可执行包获取方式 | `V1.0_版本说明.md` |
 | `Version V2.0/` | 同上，注明相对 V1.0 的改进项 | `V2.0_版本说明.md` |
