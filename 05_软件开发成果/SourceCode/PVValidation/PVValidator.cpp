@@ -179,7 +179,7 @@ CheckResult Validator::precheck(bool hasMaterial, bool hasMesh, bool hasLoad,
     if (!hasSolverPath) {
         result.add(ErrorCode::E004_SolverUnavailable, Severity::Error,
                    QStringLiteral("求解器"),
-                   QStringLiteral("未找到 OpenRadioss 执行文件，请在设置中指定求解器路径"), true);
+                   QStringLiteral("未找到求解器执行文件，请在设置中指定求解器路径"), true);
     }
     return result;
 }

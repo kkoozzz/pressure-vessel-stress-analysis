@@ -10,7 +10,7 @@ CheckResult SolverGuard::beforeLaunch(const QString &solverExe) const
     if (solverExe.trimmed().isEmpty() || !QFileInfo::exists(solverExe)) {
         result.add(ErrorCode::E004_SolverUnavailable, Severity::Error,
                    QStringLiteral("求解器"),
-                   QStringLiteral("未找到 OpenRadioss 执行文件（%1），请检查设置中的求解器路径")
+                   QStringLiteral("未找到求解器执行文件（%1），请检查设置中的求解器路径")
                        .arg(solverExe),
                    true);
     }

@@ -11,7 +11,7 @@
 | `PVValidationTypes.h/.cpp` | 错误码 `PV-E001~E008`、严重级别、`CheckResult` 聚合、参数规则常量 `Rules` |
 | `PVValidator.h/.cpp` | 字段级校验（数字/范围）、几何/材料/内压/网格/弯头校验、求解前置条件 `precheck` |
 | `PVLog.h/.cpp` | 统一日志 `logs/pv_YYYYMMDD_HHMMSS.log`，记录错误码 + 输入快照，满足 §6.5 可追溯 |
-| `PVSolverGuard.h/.cpp` | 求解器存在性探测、starter/engine 返回码判定、超时与失败回滚、结果文件校验 |
+| `PVSolverGuard.h/.cpp` | 求解器存在性探测、`.inp` 生成/语法失败判定、超时与失败回滚、结果文件校验 |
 | `tests/main.cpp` | 32 项断言，覆盖 T-010（非法输入）、T-011（参数缺失）、T-012（求解失败） |
 
 ## 2. 校验规则（与需求一一对应）
@@ -28,8 +28,8 @@
 | 弯头 1.0D ≤ R_b < 1.5D | `validateElbow` | PV-E008 | 否（告警） |
 | 非法字符 / 空值 / `1e` | `validateNumber` | PV-E002 | 是 |
 | 材料/网格/工况/求解器缺失 | `precheck` | PV-E003 / E004 | 是 |
-| starter 返回码 ≠ 0 | `SolverGuard::afterStarter` | PV-E005 | 是 |
-| engine 失败或超时 | `SolverGuard::afterEngine` | PV-E006 | 是（触发回滚） |
+| `.inp` 生成或语法检查失败 | `SolverGuard::afterStarter` | PV-E005 | 是 |
+| ccx 非 0 退出或超时 | `SolverGuard::afterEngine` | PV-E006 | 是（触发回滚） |
 | 结果缺失/损坏 | `SolverGuard::validateResult` | PV-E007 | 是 |
 
 ## 3. 构建与自测
@@ -45,15 +45,15 @@ D:\PVBuild\Release\PVValidationTests.exe
 
 > 注意：源码为 UTF-8 无 BOM，MSVC 必须加 `/utf-8`（已在 CMakeLists 中配置），否则中文字符串常量报 C2001。
 
-## 4. 集成到 APPRadioss 的三个挂接点
+## 4. 集成到 FastCAE 基座的三个挂接点
 
-1. **参数面板**（对应 4 号模块，`GUIDialog/GUIAnalysisDialog`）：
+1. **参数面板**（对应 2 号模块，`GUIDialog/`）：
    输入框 `editingFinished` 时调用 `validator.validateNumber(...)`，`hasBlocker()` 为真则标红 + `setToolTip(issue.message)`，并阻止"确定"按钮。
-2. **求解入口**（对应 5 号模块，`OperatorsModel/OperatorOpenRadiossSolve::exec`）：
+2. **求解入口**（对应 4 号模块，`OperatorsModel/OperatorCalculiXSolve::exec`）：
    先调 `Validator::precheck(hasMaterial, hasMesh, hasLoad, hasSolverPath)`，不通过直接返回并弹提示；
    再 `SolverGuard::beforeLaunch(solverExe)`。
-3. **求解回包**：`starter` 结束后 `afterStarter(rc, tail)`；`engine` 结束后 `afterEngine(rc, timedOut)`；
-   读取结果前 `validateResult(exists, parseOk)`。回滚动作通过 `setRollback()` 注入（关闭结果视图、清理 `temp/`、恢复工程状态）。
+3. **求解回包**：`ccx -i` 退出后 `afterEngine(rc, timedOut)`（CalculiX 单进程，无 starter/engine 两段）；
+   读取结果前 `validateResult(exists, parseOk)`（校验 `.frd` 可解析）。回滚动作通过 `setRollback()` 注入（关闭结果视图、清理 `temp/`、恢复工程状态）。
 
 所有提示统一走 `CheckResult::summary()`，格式为 `[PV-E00x] 原因 + 建议`，满足 NF-05。
 
