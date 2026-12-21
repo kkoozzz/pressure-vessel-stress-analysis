@@ -66,3 +66,6 @@ vcpkg_installed/
 # test output & cache
 Testing/
 .cache/
+
+# 个人材料（不纳入仓库，单独交付）
+08_个人工作总结/
