@@ -99,5 +99,5 @@ cmake --build .\build --config Release --parallel 16
 - [评审记录模板](docs/评审记录-R.md)
 - [测试用例表（19 例）](docs/测试用例-T.md)
 - [缺陷清单](docs/缺陷清单-B.md)
-- [PVValidation 异常处理模块（分工调整前由 1 号完成）](05_软件开发成果/SourceCode/PVValidation/README.md)
+- [PVValidation 异常处理模块（已移交模块负责人）](05_软件开发成果/SourceCode/PVValidation/README.md)
 - [T-010~T-012 异常测试执行记录](05_软件开发成果/TestCases/T-010-T-012_异常测试执行记录.txt)
