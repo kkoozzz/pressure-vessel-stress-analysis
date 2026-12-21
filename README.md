@@ -81,8 +81,12 @@ cmake --build .\build --config Release --parallel 16
 ## 7. 协作文档
 
 - [需求规格说明书 v1.0](01_软件需求与设计说明书/需求规格-v1.0.md)
+- [软件质量计划 v1.0](docs/质量计划.md)
+- [评审记录 RV-01（需求与设计评审）](02_软件评审报告/评审记录-RV01-需求评审.md)
 - [协作规范（分支/提交/评审/版本）](docs/协作规范.md)
 - [环境与构建说明](docs/环境与构建.md)
 - [评审问题记录表](docs/评审记录-R.md)
 - [测试用例表（15 例）](docs/测试用例-T.md)
 - [缺陷清单](docs/缺陷清单-B.md)
+- [PVValidation 异常处理模块（1 号）](05_软件开发成果/SourceCode/PVValidation/README.md)
+- [T-010~T-012 异常测试执行记录](05_软件开发成果/TestCases/T-010-T-012_异常测试执行记录.txt)
