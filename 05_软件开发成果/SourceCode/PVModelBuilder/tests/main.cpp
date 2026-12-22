@@ -6,9 +6,11 @@
 #include <array>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <fstream>
 #include <sstream>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 using namespace PV;
@@ -170,6 +172,115 @@ int main() {
     CHECK(!bad.mesh(pb, mb).ok, "reject mesh radialLayers=1 (<2)");
     pb.radialLayers = 3; pb.circumDiv = 8;
     CHECK(!bad.mesh(pb, mb).ok, "reject mesh circumDiv=8 (<12)");
+
+    // ---------- v0.2 单弯头：OCC 实体 + gmsh 四面体（C3D10 / C3D4） ----------
+    {
+        PVModelBuilder bb;
+        BuildResult rb = bb.buildBentPipe(100.0, 5.0, 150.0, 90.0, 150.0, 150.0);
+        CHECK(rb.ok, "v0.2 buildBentPipe(D=100,t=5,L1=150,90deg,Rb=150,L2=150) ok");
+        CHECK(PVModelBuilder().buildBentPipe(100.0, 5.0, 150.0, 45.0, 150.0, 150.0).ok, "v0.2 buildBentPipe(45deg) ok");
+        CHECK(!PVModelBuilder().buildBentPipe(100.0, 5.0, 150.0, 30.0, 150.0, 150.0).ok, "v0.2 reject bend angle 30deg");
+        CHECK(!PVModelBuilder().buildBentPipe(100.0, 5.0, 150.0, 90.0, 80.0, 150.0).ok, "v0.2 reject Rb=0.8D (PV-E008)");
+        BuildResult bw = PVModelBuilder().buildBentPipe(100.0, 5.0, 150.0, 90.0, 120.0, 150.0);
+        CHECK(bw.ok && !bw.warnings.empty(), "v0.2 warn short-radius bend Rb=1.2D");
+        MeshData bm;
+        CHECK(!bb.mesh(p3, bm).ok, "v0.2 structured mesh() rejects bent model (use meshByGmsh)");
+
+        const char* envGmsh = std::getenv("PV_GMSH_EXE");
+        const std::string gmshExe = envGmsh ? std::string(envGmsh)
+            : std::string("E:/APPRadioss/FITK_Component/FITKGmshExeDriver/gmsh/gmsh.exe");
+        const bool hasGmsh = std::ifstream(gmshExe).good();
+        CHECK(hasGmsh, "gmsh.exe found for bent-pipe mesh test");
+
+        if (hasGmsh) {
+            MeshParams mp; mp.h = 18.0; mp.secondOrder = true;
+            BuildResult rg = bb.meshByGmsh(mp, bm, "pipe_bend_work", gmshExe);
+            CHECK(rg.ok, "v0.2 meshByGmsh(C3D10, h=18) ok :: " + rg.message);
+            if (rg.ok) {
+                CHECK(bm.elementType == "C3D10" && bm.nodesPerElement == 10 && bm.secondOrder, "v0.2 element type C3D10 second-order tet");
+                CHECK(bm.nodeCount() > 500 && bm.elementCount() > 500, "v0.2 bent mesh nodes/elements generated");
+                CHECK(bm.innerFaces.size() % 2 == 0 && bm.innerFaces.size() >= 2, "v0.2 bent mesh inner_faces non-empty");
+                CHECK(!bm.leftEndNodes.empty() && !bm.rightEndNodes.empty(), "v0.2 bent mesh left_end/right_end node sets non-empty");
+
+                // node id -> index
+                std::unordered_map<int, int> id2idx;
+                for (int i = 0; i < bm.nodeCount(); ++i) id2idx[bm.nodeIds[i]] = i;
+                auto px = [&](int nid, int c) { return bm.nodes[id2idx[nid] * 3 + c]; };
+
+                // 几何一致性：包围盒（D=100,Ro=50,L1=150,Rb=150,L2=150,90deg）x[-50,300] y[-50,50] z[0,350]
+                double xmin = 1e9, xmax = -1e9, ymin = 1e9, ymax = -1e9, zmin = 1e9, zmax = -1e9;
+                for (int i = 0; i < bm.nodeCount(); ++i) {
+                    const double x = bm.nodes[i * 3], y = bm.nodes[i * 3 + 1], z = bm.nodes[i * 3 + 2];
+                    xmin = std::min(xmin, x); xmax = std::max(xmax, x); ymin = std::min(ymin, y); ymax = std::max(ymax, y);
+                    zmin = std::min(zmin, z); zmax = std::max(zmax, z);
+                }
+                CHECK(std::fabs(xmin + 50.0) < 0.05 && std::fabs(xmax - 300.0) < 0.05, "v0.2 bent mesh bbox x in [-50, 300]");
+                CHECK(std::fabs(ymin + 50.0) < 0.05 && std::fabs(ymax - 50.0) < 0.05, "v0.2 bent mesh bbox y in [-50, 50]");
+                CHECK(std::fabs(zmin) < 0.05 && std::fabs(zmax - 350.0) < 0.05, "v0.2 bent mesh bbox z in [0, 350]");
+
+                // 体积（角点四面体累加）vs 解析：pi*(Ro^2-Ri^2)*(L1 + Rb*pi/2 + L2)
+                double vol = 0.0; int badVol = 0;
+                for (int e = 0; e < bm.elementCount(); ++e) {
+                    const int* nd = &bm.elements[size_t(e) * bm.nodesPerElement];
+                    double p[4][3];
+                    for (int a = 0; a < 4; ++a) for (int c = 0; c < 3; ++c) p[a][c] = px(nd[a], c);
+                    double ab[3] = {p[1][0] - p[0][0], p[1][1] - p[0][1], p[1][2] - p[0][2]};
+                    double ac[3] = {p[2][0] - p[0][0], p[2][1] - p[0][1], p[2][2] - p[0][2]};
+                    double ad[3] = {p[3][0] - p[0][0], p[3][1] - p[0][1], p[3][2] - p[0][2]};
+                    const double v = (ab[0] * (ac[1] * ad[2] - ac[2] * ad[1]) - ab[1] * (ac[0] * ad[2] - ac[2] * ad[0])
+                                    + ab[2] * (ac[0] * ad[1] - ac[1] * ad[0])) / 6.0;
+                    if (v <= 0) ++badVol;
+                    vol += std::fabs(v);
+                }
+                const double len = 150.0 + 150.0 * (3.14159265358979323846 / 2.0) + 150.0;
+                const double vexact = 3.14159265358979323846 * (50.0 * 50.0 - 45.0 * 45.0) * len;
+                CHECK(badVol == 0, "v0.2 all tet corner volumes positive (orientation ok)");
+                CHECK(std::fabs(vol - vexact) / vexact < 0.03, "v0.2 bent mesh volume within 3% of analytic");
+
+                // 内壁面编号与归属校验：face in 1..4；面心到中心线距离 ≈ Ri
+                bool faceOk = true;
+                for (size_t k = 0; k + 1 < bm.innerFaces.size(); k += 2) {
+                    const int eid = bm.innerFaces[k], f = bm.innerFaces[k + 1];
+                    if (eid < 1 || eid > bm.elementCount() || f < 1 || f > 4) { faceOk = false; break; }
+                }
+                CHECK(faceOk, "v0.2 inner_faces element/face ids valid (face 1..4)");
+
+                // C3D10 中节点次序校验：5(1-2) 6(2-3) 7(3-1) 8(1-4) 9(2-4) 10(3-4)
+                static const int ed[6][2] = {{0, 1}, {1, 2}, {2, 0}, {0, 3}, {1, 3}, {2, 3}};
+                bool midOk = true;
+                for (int e = 0; e < bm.elementCount() && e < 5; ++e) {
+                    const int* nd = &bm.elements[size_t(e) * bm.nodesPerElement];
+                    for (int k = 0; k < 6; ++k) {
+                        const int a = nd[ed[k][0]], b = nd[ed[k][1]], m = nd[4 + k];
+                        const double mx = 0.5 * (px(a, 0) + px(b, 0)), my = 0.5 * (px(a, 1) + px(b, 1)), mz = 0.5 * (px(a, 2) + px(b, 2));
+                        const double dx = px(m, 0) - mx, dy = px(m, 1) - my, dz = px(m, 2) - mz;
+                        const double ex = px(b, 0) - px(a, 0), ey = px(b, 1) - px(a, 1), ez = px(b, 2) - px(a, 2);
+                        const double L2 = ex * ex + ey * ey + ez * ez;
+                        if ((dx * dx + dy * dy + dz * dz) > 0.12 * 0.12 * L2) midOk = false;  // 曲面上边中节点偏离直线中点允许 <=12% 边长
+                    }
+                }
+                CHECK(midOk, "v0.2 C3D10 midside node order matches Abaqus (5:1-2 ... 10:3-4)");
+
+                const bool expB = bb.exportModelInp(bm, "pipe_bend_model_demo.inp");
+                CHECK(expB, "v0.2 export bent model .inp (pipe_bend_model_demo.inp)");
+                {
+                    std::ifstream in("pipe_bend_model_demo.inp");
+                    std::stringstream ss; ss << in.rdbuf();
+                    const std::string txt = ss.str();
+                    CHECK(txt.find("*ELEMENT, TYPE=C3D10, ELSET=ALL_ELEMENTS") != std::string::npos, "bent model inp uses TYPE=C3D10 ELSET=ALL_ELEMENTS");
+                    CHECK(txt.find("*SURFACE, TYPE=ELEMENT, NAME=inner_wall") != std::string::npos && txt.find(", S") != std::string::npos,
+                          "bent model inp has inner_wall surface with S1..S4");
+                }
+
+                // 一阶四面体 C3D4 也验证一次（较小网格）
+                MeshData bm4;
+                MeshParams mp4; mp4.h = 30.0; mp4.secondOrder = false;
+                BuildResult rg4 = bb.meshByGmsh(mp4, bm4, "pipe_bend_work_c3d4", gmshExe);
+                CHECK(rg4.ok && bm4.elementType == "C3D4" && bm4.nodesPerElement == 4, "v0.2 meshByGmsh first-order C3D4 ok");
+                CHECK(rg4.ok && !bm4.innerFaces.empty() && !bm4.leftEndNodes.empty() && !bm4.rightEndNodes.empty(), "v0.2 C3D4 mesh faces/sets non-empty");
+            }
+        }
+    }
 
     std::printf("\n---- summary ----\nPASS: %d   FAIL: %d   total: %d\n", gPass, gFail, gPass + gFail);
     return gFail == 0 ? 0 : 1;

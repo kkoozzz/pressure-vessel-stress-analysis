@@ -1,65 +1,57 @@
-# PVModelBuilder —— 参数化管道建模与网格划分（3 号，初版 v0.1）
+# PVModelBuilder —— 参数化管道建模与网格划分（3 号，v0.2）
 
 对应分工：**3 号 —— 工程模型准备、几何建模与网格划分**；质量职责：功能测试、边界值测试。
 对应需求：FR-01（参数化几何）、FR-03（网格）、IH-01/02/05/06；接口见 `docs/接口规范.md` v0.3 §5.4。
 设计说明落点：`PVModelBuilder::build(D,t,L,bends)` / `mesh(h)`（《设计说明》§2.2）。
 
-## 1. 本版做了什么
+## 1. 版本能力
 
-| 能力 | 说明 |
-|---|---|
-| 几何参数校验 `build()` | D∈[60,2000] mm、t∈[1,50] mm、t<D/2、L>0；t>D/20 仅告警（薄壁假设）；弯头默认 Rb=1.5D 长半径，Rb<1.0D 拒绝（PV-E008）、1.0D≤Rb<1.5D 告警；登记 `SEGMENT` / `FITTING` |
-| 网格参数推导 `suggestParams()` | 由目标尺寸 `h` 推 `circumDiv / radialLayers / axialDiv`：径向层数 ≥2，总单元 ≤50 000（NF-01 上限自动缩减轴向/环向） |
-| 直管网格 `mesh()` | 结构化六面体 **C3D8**：节点按 `(z 层, 径向层, 环向)` 编号（1 起）；右手系节点序；输出 `/mesh` 所需全部数据：`nodes/node_ids/elements/element_ids` + 面组 `inner_faces`（面 6 内壁）、`end_faces`（面 1/2 管端） |
-| 调试导出 `exportMeshInp()` | 只写 `*NODE` / `*ELEMENT`（完整 `.inp` 的材料/载荷/步由 4 号 `InpWriter` 生成） |
-| 模型片段导出 `exportModelInp()` | 对接 4 号 CalculiX adapter（`*INCLUDE` 读取）：`*ELEMENT, ELSET=ALL_ELEMENTS`、`*NSET left_end/right_end`、`*SURFACE, TYPE=ELEMENT, NAME=inner_wall`（`elem, S6` 内壁面） |
+| 版本 | 能力 | 说明 |
+|---|---|---|
+| v0.1 | `build(D,t,L,bends)` + `suggestParams(h)` + `mesh()` | 直管结构化 **C3D8** 网格（48×3×10 等），右手系、面号按 CalculiX（内壁=面 6、端面=面 1/2）；`exportMeshInp()` 调试导出 |
+| v0.1.1 | `exportModelInp()` | 对接 4 号 CalculiX adapter（`*INCLUDE`）的模型片段：`ELSET=ALL_ELEMENTS`、`NSET left_end/right_end`（每行 ≤16 个）、`*SURFACE, TYPE=ELEMENT, NAME=inner_wall` |
+| **v0.2** | **`buildBentPipe(D,t,L1,angleDeg,Rb,L2)` + `meshByGmsh()`** | **90°/45° 单弯头**：OCC 实体建模（直管+弯头+直管，中空）→ STEP → `gmsh.exe` 划分 **二阶四面体 C3D10**（或一阶 C3D4）→ 自动分类 `inner_faces`（S1..S4）、`left_end/right_end`（含 C3D10 中节点）、`end_faces`；`exportModelInp()` 支持 C3D10 |
 
-**简化与待办（v0.2）**：弯头（90°/45°）/ 支管实体建模（OCC）与 **Gmsh** 调用尚未实现；多段 `SEGMENT` 暂拒绝（只支持单段直管）；FR-02 模型导入（STEP/IGES/BDF/INP）不在本模块 v0.1。
+校验口径：D∈[60,2000] mm、t∈[1,50] mm、t<D/2、L1/L2>0；t>D/20 仅告警（薄壁假设）；弯头角度仅 90°/45°，Rb 默认 1.5D、<1.0D 拒绝（PV-E008）、1.0D~1.5D 告警。
+
+**尚未包含**：支管（三通）、FR-02 模型导入（STEP/IGES/BDF/INP）、C3D10 与 4 号 `InpWriter` 的正式对接（模型片段已可用）；Q-09/Q-10 待确认后调整。
 
 ## 2. 文件
 
 | 文件 | 说明 |
 |---|---|
-| `PVModelTypes.h` | `Segment`、`Fitting`、`MeshParams`、`MeshData`、`BuildResult` |
-| `PVModelBuilder.h/.cpp` | 校验、参数推导、C3D8 网格生成、mesh-only `.inp` 导出 |
-| `tests/main.cpp` | 39 项断言：T-001 几何/网格尺寸与体积、Jacobian>0、面组有效、h=20/5 参数推导、非法输入与告警、弯头边界、模型片段内容检查 |
-| `CMakeLists.txt` | 纯 C++17 静态库 + 测试，无 Qt/第三方依赖 |
+| `PVModelTypes.h` | `Segment`、`Fitting`、`MeshParams`、`MeshData`（含 `elementType/nodesPerElement/innerFaces/endFaces/leftEndNodes/rightEndNodes`）、`BuildResult` |
+| `PVModelBuilder.h/.cpp` | 直管：校验、`suggestParams`、结构化 C3D8 `mesh()`、`exportMeshInp/exportModelInp`（通用化：支持 C3D8/C3D4/C3D10） |
+| `PVModelBent.cpp` | v0.2：OCC 扫掠实体（`BRepOffsetAPI_MakePipeShell` 外壁/内腔 + `BRepAlgoAPI_Cut` + STEP 写出）、`_wspawnv` 调 `gmsh.exe`、解析 msh2、C3D10 中节点按 Abaqus 顺序自动重排、边界分类（端面平面判定 + 到弯头中心线距离分内/外壁） |
+| `tests/main.cpp` | 63 项断言（T-001/T-002 直管 + v0.2 弯头） |
+| `CMakeLists.txt` | 纯 C++17 + OCC（`OCC_DIR` 默认 `E:/APPRadioss/Tools/Win64/OCC`）；测试运行需把 OCC `bin` 加入 PATH |
 
 ## 3. 构建与运行
 
 ```powershell
-cmake -S "05_软件开发成果\SourceCode\PVModelBuilder" -B E:\PVModelBuilderBuild `
+cmake -S "05_软件开发成果\SourceCode\PVModelBuilder" -B E:\PVModelBuilderBuild ^
   -G "Visual Studio 18 2026" -A x64 -T v143
 cmake --build E:\PVModelBuilderBuild --config Release -- "-p:Utf8GlobalDisabled=true"
-cd E:\PVModelBuilderBuild\run; ..\Release\PVModelBuilderTests.exe
+# 运行前把 E:\APPRadioss\Tools\Win64\OCC\bin 加入 PATH
+cd E:\PVModelBuilderBuild\run
+..\Release\PVModelBuilderTests.exe
 ```
 
-> 说明：`-T v143` 用 MSVC 14.44 工具集（与小组既有环境一致）；`-p:Utf8GlobalDisabled=true` 仅本机全局 `Directory.Build.props` 冲突时需要。
+- gmsh 路径默认 `E:/APPRadioss/FITK_Component/FITKGmshExeDriver/gmsh/gmsh.exe`，可用环境变量 `PV_GMSH_EXE` 覆盖；未找到 gmsh 时弯头网格测试记 FAIL（不静默跳过）。
+- 说明：`-T v143` 用 MSVC 14.44 工具集；`-p:Utf8GlobalDisabled=true` 仅本机全局 `Directory.Build.props` 冲突时需要。
 
-## 4. 实测记录（2026-12-22，本机 MSVC 14.44 / CMake 4.3.1）
+## 4. 实测记录（2026-12-22，MSVC 14.44 / CMake 4.3.1 / OCC 7.x / gmsh 4.5.4 / ccx 2.24）
 
-- **39/39 断言全 PASS**（`PVModelBuilderTests.exe`）：
-  - T-001（D=1000, t=10, L=3000）：48×3×10 → 节点 2112、单元 1440、内壁面 480、端面 288；外径误差 ≤0.1%、壁厚 10 mm、长 3000 mm；体积与解析体积偏差 −0.29%（48 边形近似圆）；全部单元体积 >0、中心 Jacobian det >0。
-  - T-002（DN500, L=50 m）：h=20 mm → 径向 2 层、单元 ≤50 000；h=5 mm 自动限幅后仍满足径向 ≥2 与 ≤50 000。
-  - DN500 短管 48×3×10 = 2112 节点 / 1440 单元，与 CalculiX 2.24 实测通过的网格拓扑一致（内壁面 = 面 6）；`pipe_mesh_demo.inp` 148 KB 导出成功。
-  - 非法输入：D=50、t=0.5、t=60、t≥D/2、L=0 全部拒绝；t=30（>D/20）告警不阻断；弯头 Rb=0.8D 拒绝、1.2D 告警、默认 1.5D 通过；径向 1 层 / 环向 8 段拒绝。
-  - 模型片段 `pipe_model_demo.inp`（155 KB）含 `ELSET=ALL_ELEMENTS`、`NSET left_end/right_end`、`SURFACE inner_wall`（`1, S6`），满足 4 号 adapter 的 `*INCLUDE` 契约。
+**63/63 断言全 PASS**（`PVModelBuilderTests.exe`）：
+- 直管 T-001（D=1000,t=10,L=3000）：48×3×10 → 2112 节点 / 1440 单元；外径误差 ≤0.1%、体积 −0.29%、全部单元中心 Jacobian>0；T-002（DN500,L=50m）h=20/5 推导满足径向 ≥2、≤50 000 单元；DN500 48×3×10 与 CalculiX 实测网格一致。
+- **v0.2 弯头**（D=100,t=5,L1=150,90°,Rb=150,L2=150,h=18）：C3D10 **7987 节点 / 3964 单元**；包围盒 x[−50,300] y[−50,50] z[0,350] 精确；四面体体积和与解析 `π(Ro²−Ri²)(L1+Rb·π/2+L2)` 偏差 **<3%**；内壁面 `inner_faces` 面号 1..4 合法；`left_end/right_end` 非空；C3D10 中节点次序（5:1-2 … 10:3-4）与 Abaqus 一致（曲面边偏差 ≤12% 边长）；`exportModelInp` 生成 `pipe_bend_model_demo.inp` 含 `TYPE=C3D10 ELSET=ALL_ELEMENTS` 与 `inner_wall`（S1..S4）；一阶 C3D4 网格同样通过。
+- 非法输入：角度 30°、Rb=0.8D 拒绝；1.2D 告警；弯头模型误用 `mesh()` 被拒（提示用 `meshByGmsh`）。
 
-### 4.1 与 4 号 adapter 联调（2026-12-22，`origin/feature/solve-calculix` @ `67fe49d`）
+**与 4 号 adapter 联调**（`feature/solve-calculix`）：`pipe_bend_model_demo.inp` 作为 `model_file` + `calculix_solver.py` + `ccx.exe` 2.24 实跑成功（`.frd` 2.9 MB）；直管段中部内壁 σθ = **19.05 MPa**（薄壁 2·100/(2·5)=20 MPa，−4.8%），max|u| = 0.218 mm。注：4 号原型结果解析 bug 见 PR #5 评论（与本网格无关）。
 
-用 `exportModelInp()` 生成的 `pipe_model.inp` + 4 号 `calculix_solver.py`（配置 D=508/t=10/L=3000、p=4 MPa）+ `ccx.exe` 2.24 实跑成功（`pipe_pressure.frd` 794 KB）。用本项目可信解析读真实 `.frd` 中截面（z=1500，周向平均）：
+## 5. 后续（v0.3）
 
-| 量 | 实跑结果 | 对照 |
-|---|---|---|
-| σθ 内壁 / 外壁 | **100.33 / 95.34 MPa** | Lamé 99.64 / 95.64（+0.7% / −0.3%） |
-| σz | 27.8 MPa | 4 号当前 deck 两端 `uz=0`（平面应变型约束）≈ ν(σθ+σr)≈29；非闭口端 47.8 |
-| ur 外壁 | 0.106 mm | Lamé 闭口 0.0983；两端约束下偏大合理 |
-| max 位移 | 0.197 mm | — |
-
-> 4 号 adapter 自报 `hoop 26.29 / axial 5.13 / max_vm 19.22 / max_disp 3630 mm` 与真实结果不符：`parse_calculix_results()` 取 `.dat` 第一条数据行（1 号单元第 1 积分点，位于左端全固定处）并把 `max/min(abs(法向分量))` 当 hoop/axial；位移分支误读。已在 PR #5 留言说明，网格与面组本身工作正常。
-
-## 5. 后续（v0.2 / D3 前）
-
-1. 与 2 号确认 PVUI 第 1 页补弯头角度/R_b、支管字段（接口规范 Q-09）；与 4 号确认 `/mesh` + 面组 → `InpWriter` 分工（Q-06）。
-2. 弯头/支管：OCC 建模（`FITKGeoCompOCC` 或 `Tools/Win64/OCC`）+ Gmsh（`FITK_Component/FITKGmshExeDriver/gmsh/gmsh.exe`）划分，保持 `/mesh` 与面组接口不变。
-3. Q-10（IH-06 的 `h ≤ min(t)/2` 与 T-002 的 h=20 mm 冲突）待与 1 号/4 号定口径后调整 `suggestParams`。
+1. 支管（三通）OCC 建模 + gmsh；多弯头路径（当前单弯头）。
+2. FR-02 模型导入（STEP/IGES 几何、BDF/INP 网格）。
+3. Q-10 定口径后统一 `h` 语义（T-002 要求二阶四面体：本模块 `-order 2` 默认即 C3D10）。
+4. 与 4 号 `InpWriter` 对接 `elementType=C3D10` 的 `*DLOAD` / 面号（S1..S4）。

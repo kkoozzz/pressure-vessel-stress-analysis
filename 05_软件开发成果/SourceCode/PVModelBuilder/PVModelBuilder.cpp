@@ -29,26 +29,6 @@ bool checkSegment(const Segment& s, std::vector<std::string>& warns, std::string
     return true;
 }
 
-double hexVolume(const std::vector<double>& n, const int* ids) {
-    // 六面体 6 四面体分解（节点 0..7 -> 节点号 1..8）
-    static const int tets[6][4] = {
-        {0, 1, 2, 6}, {0, 2, 3, 6}, {0, 3, 7, 6},
-        {0, 7, 4, 6}, {0, 4, 5, 6}, {0, 5, 1, 6}};
-    auto p = [&](int local) { int idx = (ids[local] - 1) * 3; return std::array<double, 3>{n[idx], n[idx + 1], n[idx + 2]}; };
-    double vol = 0.0;
-    for (const auto& t : tets) {
-        auto a = p(t[0]), b = p(t[1]), c = p(t[2]), d = p(t[3]);
-        double ab[3] = {b[0] - a[0], b[1] - a[1], b[2] - a[2]};
-        double ac[3] = {c[0] - a[0], c[1] - a[1], c[2] - a[2]};
-        double ad[3] = {d[0] - a[0], d[1] - a[1], d[2] - a[2]};
-        double det = ab[0] * (ac[1] * ad[2] - ac[2] * ad[1])
-                   - ab[1] * (ac[0] * ad[2] - ac[2] * ad[0])
-                   + ab[2] * (ac[0] * ad[1] - ac[1] * ad[0]);
-        vol += det / 6.0;
-    }
-    return vol;
-}
-
 }  // namespace
 
 BuildResult PVModelBuilder::build(double D, double t, double L, const std::vector<Fitting>& fittings) {
@@ -58,7 +38,7 @@ BuildResult PVModelBuilder::build(double D, double t, double L, const std::vecto
 BuildResult PVModelBuilder::build(const std::vector<Segment>& segments, const std::vector<Fitting>& fittings) {
     BuildResult r;
     if (segments.empty()) { r.message = "至少需要 1 个管段 SEGMENT"; return r; }
-    if (segments.size() != 1) { r.message = "v0.1 仅支持单段直管；多段/弯头/支管见 v0.2（设计说明 PVModelBuilder）"; return r; }
+    if (segments.size() != 1) { r.message = "直管 build() 仅支持单段；带弯头请用 buildBentPipe()"; return r; }
 
     std::string err;
     if (!checkSegment(segments.front(), r.warnings, err)) { r.message = err; return r; }
@@ -74,8 +54,10 @@ BuildResult PVModelBuilder::build(const std::vector<Segment>& segments, const st
 
     _segments = segments;
     _fittings = fittings;
+    _bend = BentGeometry{};
+    _bent = false;
     r.ok = true;
-    r.message = "几何参数校验通过（v0.1 直管；弯头/支管实体建模见 v0.2）";
+    r.message = "几何参数校验通过（直管；弯头实体建模请用 buildBentPipe）";
     return r;
 }
 
@@ -101,6 +83,7 @@ MeshParams PVModelBuilder::suggestParams(double D, double t, double L, double h)
 
 BuildResult PVModelBuilder::mesh(const MeshParams& p, MeshData& out) const {
     BuildResult r;
+    if (_bent) { r.message = "弯头模型请使用 meshByGmsh()（结构化 C3D8 mesh() 仅用于直管）"; return r; }
     if (!isBuilt()) { r.message = "尚未 build：请先调用 build(D,t,L,...)"; return r; }
     if (p.circumDiv < 12) { r.message = "环向分段 circumDiv 须 >= 12"; return r; }
     if (p.radialLayers < 2) { r.message = "管壁径向层数须 >= 2（需求 IH-06/FR-03）"; return r; }
@@ -117,6 +100,9 @@ BuildResult PVModelBuilder::mesh(const MeshParams& p, MeshData& out) const {
     out.radialLayers = Nr;
     out.axialDiv = Nz;
     out.hMm = p.h;
+    out.elementType = "C3D8";
+    out.nodesPerElement = 8;
+    out.secondOrder = false;
 
     const int N = Nt * (Nr + 1) * (Nz + 1);
     const int M = Nt * Nr * Nz;
@@ -143,6 +129,10 @@ BuildResult PVModelBuilder::mesh(const MeshParams& p, MeshData& out) const {
             }
         }
     }
+    for (int j = 0; j <= Nr; ++j)
+        for (int i = 0; i < Nt; ++i) { out.leftEndNodes.push_back(nid(i, j, 0)); out.rightEndNodes.push_back(nid(i, j, Nz)); }
+    std::sort(out.leftEndNodes.begin(), out.leftEndNodes.end());
+    std::sort(out.rightEndNodes.begin(), out.rightEndNodes.end());
 
     // 单元：右手系节点序 -> 面 1=1-2-3-4(k-)，面 2=5-8-7-6(k+)，面 6=4-8-5-1(j- 内壁)
     int eid = 0;
@@ -167,29 +157,29 @@ BuildResult PVModelBuilder::mesh(const MeshParams& p, MeshData& out) const {
 }
 
 bool PVModelBuilder::exportModelInp(const MeshData& m, const std::string& path) const {
+    const int stride = m.nodesPerElement > 0 ? m.nodesPerElement : 8;
     const int Nt = m.circumDiv, Nr = m.radialLayers, Nz = m.axialDiv;
-    if (Nt <= 0 || Nr <= 0 || Nz <= 0) return false;
-    if (m.nodeCount() != Nt * (Nr + 1) * (Nz + 1) || m.elementCount() != Nt * Nr * Nz) return false;
+    const bool structured = (Nt > 0 && Nr > 0 && Nz > 0);
+    if (structured && (m.nodeCount() != Nt * (Nr + 1) * (Nz + 1) || m.elementCount() != Nt * Nr * Nz)) return false;
+    if (m.nodeCount() == 0 || m.elementCount() == 0) return false;
 
     std::ofstream f(path);
     if (!f) return false;
 
-    f << "** PVModelBuilder straight-pipe model fragment for CalculiX adapter (4 号, *INCLUDE)\n";
-    f << "** units: mm-N-MPa ; pipe axis = +Z ; pressure face = inner_wall (C3D8 S6)\n";
+    f << "** PVModelBuilder model fragment for CalculiX adapter (4 号, *INCLUDE)\n";
+    f << "** units: mm-N-MPa ; element type = " << m.elementType << " ; pressure face = inner_wall\n";
     f << "*NODE\n";
     f << std::setprecision(10);
     for (size_t i = 0; i < m.nodeIds.size(); ++i)
         f << m.nodeIds[i] << ", " << m.nodes[i * 3] << ", " << m.nodes[i * 3 + 1] << ", " << m.nodes[i * 3 + 2] << "\n";
 
-    f << "*ELEMENT, TYPE=C3D8, ELSET=ALL_ELEMENTS\n";
+    f << "*ELEMENT, TYPE=" << m.elementType << ", ELSET=ALL_ELEMENTS\n";
     for (size_t i = 0; i < m.elementIds.size(); ++i) {
         f << m.elementIds[i];
-        for (int k = 0; k < 8; ++k) f << ", " << m.elements[i * 8 + k];
+        for (int k = 0; k < stride; ++k) f << ", " << m.elements[i * stride + k];
         f << "\n";
     }
 
-    // 节点编号公式与 mesh() 一致：(k*(Nr+1)+j)*Nt + (i % Nt) + 1
-    auto nid = [Nt, Nr](int i, int j, int k) { return ((k * (Nr + 1) + j) * Nt + (i % Nt)) + 1; };
     auto writeSet = [&f](const char* name, const std::vector<int>& ids) {
         f << "*NSET, NSET=" << name << "\n";
         for (size_t a = 0; a < ids.size(); a += 16) {
@@ -198,9 +188,14 @@ bool PVModelBuilder::exportModelInp(const MeshData& m, const std::string& path) 
             f << "\n";
         }
     };
-    std::vector<int> left, right;
-    for (int j = 0; j <= Nr; ++j)
-        for (int i = 0; i < Nt; ++i) { left.push_back(nid(i, j, 0)); right.push_back(nid(i, j, Nz)); }
+    std::vector<int> left = m.leftEndNodes, right = m.rightEndNodes;
+    if ((left.empty() || right.empty()) && structured) {
+        // 结构化直管：节点编号公式 (k*(Nr+1)+j)*Nt + (i % Nt) + 1
+        auto nid = [Nt, Nr](int i, int j, int k) { return ((k * (Nr + 1) + j) * Nt + (i % Nt)) + 1; };
+        left.clear(); right.clear();
+        for (int j = 0; j <= Nr; ++j)
+            for (int i = 0; i < Nt; ++i) { left.push_back(nid(i, j, 0)); right.push_back(nid(i, j, Nz)); }
+    }
     writeSet("left_end", left);
     writeSet("right_end", right);
 
@@ -211,17 +206,18 @@ bool PVModelBuilder::exportModelInp(const MeshData& m, const std::string& path) 
 }
 
 bool PVModelBuilder::exportMeshInp(const MeshData& m, const std::string& path) const {
+    const int stride = m.nodesPerElement > 0 ? m.nodesPerElement : 8;
     std::ofstream f(path);
     if (!f) return false;
-    f << "** PVModelBuilder v0.1 mesh-only export (debug; full .inp is generated by InpWriter)\n";
+    f << "** PVModelBuilder mesh-only export (debug; full .inp is generated by InpWriter)\n";
     f << "*NODE\n";
     f << std::setprecision(10);
     for (size_t i = 0; i < m.nodeIds.size(); ++i)
         f << m.nodeIds[i] << ", " << m.nodes[i * 3] << ", " << m.nodes[i * 3 + 1] << ", " << m.nodes[i * 3 + 2] << "\n";
-    f << "*ELEMENT, TYPE=C3D8, ELSET=EALL\n";
+    f << "*ELEMENT, TYPE=" << m.elementType << ", ELSET=EALL\n";
     for (size_t i = 0; i < m.elementIds.size(); ++i) {
         f << m.elementIds[i];
-        for (int k = 0; k < 8; ++k) f << ", " << m.elements[i * 8 + k];
+        for (int k = 0; k < stride; ++k) f << ", " << m.elements[i * stride + k];
         f << "\n";
     }
     return bool(f);

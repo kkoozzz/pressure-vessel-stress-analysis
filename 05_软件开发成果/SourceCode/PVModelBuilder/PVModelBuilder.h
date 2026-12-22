@@ -7,47 +7,62 @@
 
 namespace PV {
 
-// 3 号：参数化管道建模与网格划分（FR-01 / FR-03 初版）。
-//   build(D,t,L,fittings)  校验几何参数并登记 SEGMENT / FITTING（对齐 IH-01/02/05/06 口径）
-//   suggestParams(D,t,L,h) 由目标单元尺寸 h 推导网格参数（受 5 万单元上限约束）
-//   mesh(params, out)      生成直管结构化六面体 C3D8 网格 + 内壁/端面面组
-// 说明：v0.1 只做直管（最小算例 D3 闭环所需）；弯头/支管的 OCC 建模与 Gmsh 划分列入 v0.2。
+// 3 号：参数化管道建模与网格划分（FR-01 / FR-03）。
+//   v0.1：直管 build(D,t,L) + suggestParams + mesh()（结构化 C3D8）+ 模型片段导出
+//   v0.2：单弯头 buildBentPipe(D,t,L1,angleDeg,Rb,L2)（OCC 实体建模：直管 + 弯头 + 直管）
+//         + meshByGmsh()（gmsh.exe 划分二阶四面体 C3D10 / 一阶 C3D4，自动识别 inner_wall / left_end / right_end）
 class PVModelBuilder {
 public:
-    // 单段直管（D,t,L）
+    struct BentGeometry {
+        double D = 0.0, t = 0.0;      // 外径 / 壁厚 mm
+        double L1 = 0.0;              // 入口直管起点到弯头起点（沿 +Z）
+        double angleDeg = 90.0;       // 弯头角度：45 或 90
+        double Rb = 0.0;              // 弯头曲率半径 mm（>=1.5D 长半径）
+        double L2 = 0.0;              // 弯头出口直管长度（沿出口切线方向）
+    };
+
+    // ---------- v0.1：直管 ----------
     BuildResult build(double D, double t, double L,
                       const std::vector<Fitting>& fittings = {});
 
-    // 多段（数据字典 SEGMENT[1..n]）；v0.1 只支持 1 段
     BuildResult build(const std::vector<Segment>& segments,
                       const std::vector<Fitting>& fittings = {});
 
-    // 由目标单元尺寸 h 推导 MeshParams：
-    //   circumDiv = clamp(round(pi*(D-t)/h), 12, 96)
-    //   radialLayers = max(2, ceil(t/h))            // 径向 >= 2
-    //   axialDiv = clamp(ceil(L/h), 1, 200)
-    //   总单元数 > 50000 时按比例缩减 axialDiv，再缩减 circumDiv
     static MeshParams suggestParams(double D, double t, double L, double h);
 
-    // 生成直管 C3D8 网格（要求已 build 且 radialLayers >= 2）
+    // 直管结构化 C3D8 网格（要求已 build 且 radialLayers >= 2；弯头模型请用 meshByGmsh）
     BuildResult mesh(const MeshParams& params, MeshData& out) const;
 
-    // 调试导出：只写 *NODE / *ELEMENT（供快速跑 ccx 验证；正式 .inp 由 4 号 InpWriter 生成）
+    // 调试导出：只写 *NODE / *ELEMENT
     bool exportMeshInp(const MeshData& m, const std::string& path) const;
 
-    // 导出对接 4 号 CalculiX adapter（feature/solve-calculix，*INCLUDE 读取）的模型片段 .inp：
-    //   *NODE / *ELEMENT, TYPE=C3D8, ELSET=ALL_ELEMENTS
-    //   *NSET, NSET=left_end / *NSET, NSET=right_end（每行 <=16 个节点号）
-    //   *SURFACE, TYPE=ELEMENT, NAME=inner_wall（每行 "elem_id, S6"，S6 = C3D8 第 6 面 = 内壁）
+    // 导出对接 4 号 CalculiX adapter（*INCLUDE 读取）的模型片段 .inp：
+    //   *NODE / *ELEMENT, TYPE=<C3D8|C3D4|C3D10>, ELSET=ALL_ELEMENTS
+    //   *NSET left_end / right_end（每行 <=16 个节点号）
+    //   *SURFACE, TYPE=ELEMENT, NAME=inner_wall（C3D8: "elem, S6"；四面体: "elem, S1..S4"）
     bool exportModelInp(const MeshData& m, const std::string& path) const;
+
+    // ---------- v0.2：单弯头（90°/45°） ----------
+    // 入口直管 L1（沿 +Z，自原点起）→ 弯头（XZ 平面内向 +X 转 angleDeg，曲率半径 Rb）→ 出口直管 L2
+    BuildResult buildBentPipe(double D, double t, double L1, double angleDeg, double Rb, double L2);
+
+    // 用 OCC 生成弯头实体（STEP）并调用 gmsh.exe 划分网格（四面体 C3D10/C3D4），
+    // 自动分类内壁面（inner_faces）与进/出口端面集（left_end/right_end）。
+    // workDir：中间文件目录（需已存在或自动创建）；gmshExe：gmsh.exe 路径；params.h：目标单元尺寸（>0）
+    BuildResult meshByGmsh(const MeshParams& params, MeshData& out, const std::string& workDir,
+                           const std::string& gmshExe) const;
 
     const std::vector<Segment>& segments() const { return _segments; }
     const std::vector<Fitting>& fittings() const { return _fittings; }
     bool isBuilt() const { return !_segments.empty(); }
+    bool isBent() const { return _bent; }
+    BentGeometry bentGeometry() const { return _bend; }
 
 private:
     std::vector<Segment> _segments;
     std::vector<Fitting> _fittings;
+    BentGeometry _bend;
+    bool _bent = false;
 };
 
 }  // namespace PV
