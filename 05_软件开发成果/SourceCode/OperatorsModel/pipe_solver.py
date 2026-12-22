@@ -99,9 +99,8 @@ class PipePressureSolver:
             displacement = ((1 - 2 * self.poisson_ratio) * self.lame_A * radius
                             + (1 + self.poisson_ratio) * self.lame_B / radius) / self.elastic_modulus
         else:
-            displacement = ((1 + self.poisson_ratio)
-                            * (self.lame_A * radius + (1 - 2 * self.poisson_ratio) * self.lame_B / radius)
-                            / self.elastic_modulus)
+            displacement = (((1 - self.poisson_ratio) * self.lame_A * radius
+                             + (1 + self.poisson_ratio) * self.lame_B / radius) / self.elastic_modulus)
         return StressPoint(radius, radial, hoop, axial, displacement,
                            self._von_mises(radial, hoop, axial))
 

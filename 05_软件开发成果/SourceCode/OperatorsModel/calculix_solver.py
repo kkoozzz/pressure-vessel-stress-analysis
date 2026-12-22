@@ -1,12 +1,7 @@
-"""CalculiX integration for the straight-pipe pressure example.
-
-This module is the project-facing adapter around the existing CalculiX solver.
-It owns the input-deck contract, process invocation, result extraction, and
-thin-wall verification. The finite-element algorithm remains in CalculiX.
-"""
-
+"""Portable CalculiX process adapter for the course pressure-pipe project."""
 from __future__ import annotations
-
+import argparse
+import csv
 import json
 import math
 import os
@@ -18,23 +13,22 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any, Sequence
 
-from parameter_settings import ParameterSettings
+from parameter_settings import ParameterSettings, validate_config
+from calculix_mesh import MeshError, closed_end_reference, identifier, read_mesh
+from calculix_results import CalculiXResultError, ParsedResults, parse_calculix_results
+from pipe_solver import PipePressureSolver
 
 
 class CalculiXError(RuntimeError):
-    """Base error for input, process, or result failures."""
+    code = 'PV-E006'
 
 
 class CalculiXInputError(CalculiXError):
-    """The project configuration cannot produce a valid input deck."""
+    code = 'PV-E005'
 
 
 class CalculiXExecutionError(CalculiXError):
-    """The CalculiX process could not complete successfully."""
-
-
-class CalculiXResultError(CalculiXError):
-    """CalculiX completed but no usable requested result was found."""
+    pass
 
 
 @dataclass(frozen=True)
@@ -47,7 +41,7 @@ class TheoreticalCheck:
     axial_relative_error_percent: float | None
     tolerance_percent: float
     passed: bool
-    note: str = ""
+    note: str = ''
 
 
 @dataclass(frozen=True)
@@ -56,11 +50,15 @@ class CalculiXResult:
     work_directory: str
     dat_file: str
     frd_file: str
-    max_displacement_mm: float | None
-    max_von_mises_stress_MPa: float | None
+    max_displacement_mm: float
+    max_von_mises_stress_MPa: float
     hoop_stress_MPa: float | None
     axial_stress_MPa: float | None
     theory_check: TheoreticalCheck
+    reference_check: dict
+    section: dict
+    nodal_file: str
+    time: float
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -68,274 +66,290 @@ class CalculiXResult:
     def save(self, path: str | os.PathLike[str]) -> None:
         target = Path(path)
         target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_text(json.dumps(self.to_dict(), ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        target.write_text(json.dumps(self.to_dict(), ensure_ascii=False, indent=2, allow_nan=False)+'\n', encoding='utf-8')
 
 
-@dataclass(frozen=True)
-class ParsedResults:
-    max_displacement_mm: float | None
-    max_von_mises_stress_MPa: float | None
-    hoop_stress_MPa: float | None
-    axial_stress_MPa: float | None
+def _job_name(value: str) -> str:
+    if not re.fullmatch(r'[A-Za-z][A-Za-z0-9_]{0,39}', value):
+        raise CalculiXInputError('Job name must be 1-40 ASCII letters, digits or underscores, starting with a letter')
+    return value
 
 
-class CalculiXAdapter:
-    """Generate and run a CalculiX job from :class:`ParameterSettings`."""
-
-    def __init__(self, settings: ParameterSettings, *, work_directory: str | os.PathLike[str] | None = None,
-                 executable: str = "ccx", keep_files: bool = True, tolerance_percent: float = 10.0):
-        if tolerance_percent <= 0:
-            raise ValueError("tolerance_percent must be positive")
-        self.settings = settings
-        self.executable = executable
-        self.keep_files = keep_files
-        self.tolerance_percent = float(tolerance_percent)
-        self._temporary_directory: tempfile.TemporaryDirectory[str] | None = None
-        if work_directory is None:
-            self._temporary_directory = tempfile.TemporaryDirectory(prefix="calculix_pipe_")
-            self.work_directory = Path(self._temporary_directory.name)
-        else:
-            self.work_directory = Path(work_directory)
-            self.work_directory.mkdir(parents=True, exist_ok=True)
-
-    @classmethod
-    def from_file(cls, path: str | os.PathLike[str], **kwargs: Any) -> "CalculiXAdapter":
-        return cls(ParameterSettings.from_file(path), **kwargs)
-
-    def close(self) -> None:
-        if self._temporary_directory is not None:
-            self._temporary_directory.cleanup()
-            self._temporary_directory = None
-
-    def __enter__(self) -> "CalculiXAdapter":
-        return self
-
-    def __exit__(self, *_: Any) -> None:
-        self.close()
-
-    def _model_path(self) -> Path:
-        model_file = Path(str(self.settings.config["model"]["model_file"]))
-        candidates = [model_file, Path.cwd() / model_file, Path(__file__).resolve().parent / model_file]
-        for candidate in candidates:
-            if candidate.is_file():
-                return candidate.resolve()
-        raise CalculiXInputError(f"模型文件不存在：{model_file}。请先提供网格/模型文件")
-
-    def _validate_contract(self) -> tuple[dict[str, Any], dict[str, Any], Path]:
-        try:
-            validate_warnings = self.settings.warnings
-            _ = validate_warnings
-            model = self.settings.config["model"]
-            material = self.settings.config["material"]
-            case = self.settings.active_load_case()
-            mesh = self._model_path()
-        except (KeyError, IndexError, OSError) as exc:
-            raise CalculiXInputError(f"参数或模型文件不完整：{exc}") from exc
-        if not case.get("active", False):
-            raise CalculiXInputError("当前没有启用的荷载工况")
-        for name in ("pressure_face_set", "left_end_set", "right_end_set"):
-            if not str(model.get(name, "")).strip():
-                raise CalculiXInputError(f"缺少模型面集合名称：{name}")
-        if float(case["internal_pressure_MPa"]) < 0:
-            raise CalculiXInputError("内压不能为负值")
-        if not str(material.get("name", "")).strip():
-            raise CalculiXInputError("缺少材料名称")
-        return model, case, mesh
-
-    def build_input_deck(self, job_name: str = "pipe_pressure") -> Path:
-        """Write a CalculiX ``.inp`` deck and return its path.
-
-        The included model must define element set ``ALL_ELEMENTS`` and the
-        node/surface sets named in ``analysis_config.json``. Those are the
-        stable interface between the model-management and solver modules.
-        """
-        model, case, mesh = self._validate_contract()
-        material = self.settings.config["material"]
-        analysis = self.settings.config["analysis"]
-        deck = self.work_directory / f"{job_name}.inp"
-        mesh_include = mesh.as_posix().replace("\\", "/")
-        pressure = float(case["internal_pressure_MPa"])
-        lines = [
-            "*HEADING",
-            "Straight pipe internal pressure analysis generated by the project adapter",
-            f"** PROJECT {self.settings.config['project']['project_id']}",
-            f"** UNIT SYSTEM {self.settings.config['project']['unit_system']}",
-            f"*INCLUDE, INPUT={mesh_include}",
-            "*MATERIAL, NAME=PIPE_MATERIAL",
-            "*ELASTIC",
-            f"{float(material['elastic_modulus_MPa']):.12g}, {float(material['poisson_ratio']):.12g}",
-            "*SOLID SECTION, ELSET=ALL_ELEMENTS, MATERIAL=PIPE_MATERIAL",
-            ",",
-            f"*STEP, NLGEOM={'YES' if analysis.get('large_deformation') else 'NO'}",
-            "*STATIC",
-            "1., 1., 1e-06, 1.",
-            f"** INTERNAL PRESSURE {pressure:.12g} MPa ON {model['pressure_face_set']}",
-            "*DSLOAD",
-            f"{model['pressure_face_set']}, P, {pressure:.12g}",
-            f"** BOUNDARY CONDITION ON {model['left_end_set']}",
-            "*BOUNDARY",
-            f"{model['left_end_set']}, 1, 3, 0.",
-            f"** AXIAL SUPPORT ON {model['right_end_set']}",
-            f"{model['right_end_set']}, 2, 3, 0.",
-            "*NODE FILE",
-            "U",
-            "*EL FILE",
-            "S, E",
-            "*NODE PRINT",
-            "U",
-            "*EL PRINT, ELSET=ALL_ELEMENTS, FREQUENCY=1",
-            "S",
-            "*END STEP",
-        ]
-        deck.write_text("\n".join(lines) + "\n", encoding="ascii")
-        return deck
-
-    def _find_executable(self) -> str:
-        executable = shutil.which(self.executable)
-        if executable:
-            return executable
-        candidate = Path(self.executable)
-        if candidate.is_file():
-            return str(candidate.resolve())
-        raise CalculiXExecutionError(
-            f"找不到 CalculiX 可执行文件：{self.executable}。请安装 CalculiX 并将 ccx 加入 PATH，或传入 executable 参数")
-
-    def run(self, job_name: str = "pipe_pressure") -> CalculiXResult:
-        deck = self.build_input_deck(job_name)
-        executable = self._find_executable()
-        command = [executable, "-i", job_name]
-        try:
-            completed = subprocess.run(command, cwd=self.work_directory, text=True, capture_output=True, timeout=300)
-        except subprocess.TimeoutExpired as exc:
-            raise CalculiXExecutionError("CalculiX 计算超过 300 秒，已终止") from exc
-        except OSError as exc:
-            raise CalculiXExecutionError(f"无法启动 CalculiX：{exc}") from exc
-        if completed.returncode != 0:
-            detail = (completed.stderr or completed.stdout or "无错误输出").strip()
-            raise CalculiXExecutionError(f"CalculiX 返回码 {completed.returncode}：{detail[-2000:]}")
-        return self.read_results(job_name)
-
-    def read_results(self, job_name: str = "pipe_pressure") -> CalculiXResult:
-        dat = self.work_directory / f"{job_name}.dat"
-        frd = self.work_directory / f"{job_name}.frd"
-        if not dat.exists() and not frd.exists():
-            raise CalculiXResultError(f"未找到 CalculiX 结果文件：{dat.name} 或 {frd.name}")
-        parsed = parse_calculix_results(dat if dat.exists() else None, frd if frd.exists() else None)
-        if parsed.max_displacement_mm is None and parsed.max_von_mises_stress_MPa is None:
-            raise CalculiXResultError("结果文件存在，但未解析到位移或应力数据。请检查输出请求和结果文件格式")
-        check = verify_against_thin_wall(self.settings, parsed.hoop_stress_MPa, parsed.axial_stress_MPa,
-                                         tolerance_percent=self.tolerance_percent)
-        return CalculiXResult(job_name, str(self.work_directory), str(dat), str(frd),
-                              parsed.max_displacement_mm, parsed.max_von_mises_stress_MPa,
-                              parsed.hoop_stress_MPa, parsed.axial_stress_MPa, check)
-
-
-def _floats(line: str) -> list[float]:
-    return [float(token.replace("D", "E").replace("d", "e")) for token in re.findall(r"[-+]?\d*\.?\d+(?:[EeDd][-+]?\d+)?", line)]
-
-
-def parse_calculix_results(dat_path: Path | None, frd_path: Path | None) -> ParsedResults:
-    """Parse common CalculiX text output patterns.
-
-    ``.dat`` is preferred because it is plain text and stable for ``*PRINT``
-    output. The parser accepts labelled stress rows and numeric rows. ``.frd``
-    parsing covers the common displacement and stress datasets emitted by
-    CalculiX, while gracefully leaving unavailable fields as ``None``.
-    """
-    displacement: list[float] = []
-    von_mises: list[float] = []
-    hoop: list[float] = []
-    axial: list[float] = []
-    for path in (dat_path, frd_path):
-        if path is None or not path.exists():
-            continue
-        text = path.read_text(encoding="utf-8", errors="ignore")
-        upper = text.upper()
-        for line in text.splitlines():
-            nums = _floats(line)
-            if not nums:
-                continue
-            line_upper = line.upper()
-            if "DISPLACEMENT" in line_upper or re.search(r"\bU[123]\b", line_upper):
-                values = nums[-3:] if len(nums) >= 3 else nums
-                displacement.append(math.sqrt(sum(v * v for v in values)))
-            if "VON" in line_upper or "MISES" in line_upper:
-                von_mises.extend(nums[-1:])
-            if "HOOP" in line_upper:
-                hoop.extend(nums[-1:])
-            if "AXIAL" in line_upper:
-                axial.extend(nums[-1:])
-        # A common *EL PRINT S row is element, integration point, S11..S33,
-        # followed by S12, S13, S23. Use principal normal components as a
-        # conservative fallback when labels are absent.
-        for line in text.splitlines():
-            nums = _floats(line)
-            if len(nums) >= 6 and ("S11" in upper or "STRESS" in upper or path.suffix.lower() == ".dat"):
-                components = nums[-6:]
-                normal = components[:3]
-                if not von_mises:
-                    s1, s2, s3 = normal
-                    von_mises.append(math.sqrt(((s1-s2)**2 + (s2-s3)**2 + (s3-s1)**2) / 2))
-                if not hoop:
-                    hoop.append(max(normal, key=abs))
-                if not axial:
-                    axial.append(min(normal, key=abs))
-        # FRD scalar/vector datasets often contain lines with exactly 3 values.
-        if path.suffix.lower() == ".frd" and not displacement:
-            for line in text.splitlines():
-                nums = _floats(line)
-                if len(nums) >= 3 and ("DISP" in upper or "U1" in upper):
-                    displacement.append(math.sqrt(sum(v * v for v in nums[-3:])))
-    return ParsedResults(max(displacement) if displacement else None,
-                         max(von_mises) if von_mises else None,
-                         max(hoop, key=abs) if hoop else None,
-                         max(axial, key=abs) if axial else None)
+def relative_error(actual: float | None, expected: float) -> float | None:
+    if actual is None or not math.isfinite(actual):
+        return None
+    if expected == 0:
+        return 0. if abs(actual) < 1e-9 else None
+    return abs(actual-expected)/abs(expected)*100
 
 
 def verify_against_thin_wall(settings: ParameterSettings, hoop_calculix: float | None,
-                             axial_calculix: float | None, *, tolerance_percent: float = 10.0) -> TheoreticalCheck:
-    model = settings.config["model"]
-    pressure = float(settings.active_load_case()["internal_pressure_MPa"])
-    diameter = float(model["outer_diameter_mm"])
-    thickness = float(model["wall_thickness_mm"])
-    hoop_theory = pressure * diameter / (2 * thickness)
-    axial_theory = pressure * diameter / (4 * thickness)
+                             axial_calculix: float | None, *, tolerance_percent: float = 5.) -> TheoreticalCheck:
+    if not math.isfinite(tolerance_percent) or tolerance_percent <= 0:
+        raise ValueError('Tolerance must be finite and positive')
+    model = settings.config['model']
+    p = float(settings.active_load_case()['internal_pressure_MPa'])
+    # Preserve the repository requirement's OUTER-diameter convention.
+    d, t = float(model['outer_diameter_mm']), float(model['wall_thickness_mm'])
+    hoop, axial = p*d/(2*t), p*d/(4*t)
+    eh, ea = relative_error(hoop_calculix,hoop), relative_error(axial_calculix,axial)
+    applicable = (settings.active_load_case().get('boundary_mode') == 'closed_end_reference'
+                  and model.get('model_type') == 'solid_pipe' and t/d <= .1
+                  and settings.config['validation'].get('enable_thin_wall_theory_check', False))
+    passed = applicable and eh is not None and ea is not None and max(eh,ea) <= tolerance_percent
+    note = 'Outer-diameter thin-wall approximation. Lamé is the primary 3D reference.'
+    if not applicable:
+        note += ' Not applicable to this boundary mode, model, thickness or disabled check.'
+    if eh is None or ea is None:
+        note += ' Incomplete/non-finite stress values.'
+    return TheoreticalCheck(hoop,axial,hoop_calculix,axial_calculix,eh,ea,tolerance_percent,passed,note)
 
-    def error(actual: float | None, expected: float) -> float | None:
-        return abs(actual - expected) / abs(expected) * 100 if actual is not None and expected else None
 
-    hoop_error = error(hoop_calculix, hoop_theory)
-    axial_error = error(axial_calculix, axial_theory)
-    available = [item for item in (hoop_error, axial_error) if item is not None]
-    passed = bool(available) and all(item <= tolerance_percent for item in available)
-    note = "CalculiX 结果缺少环向/轴向应力字段，未能完成完整校核" if len(available) < 2 else ""
-    return TheoreticalCheck(hoop_theory, axial_theory, hoop_calculix, axial_calculix,
-                           hoop_error, axial_error, tolerance_percent, passed, note)
+def verify_against_lame(settings: ParameterSettings, parsed: ParsedResults, tolerance: float = 5.) -> dict:
+    applicable = (settings.active_load_case().get('boundary_mode') == 'closed_end_reference'
+                  and settings.config['model'].get('model_type') == 'solid_pipe')
+    reference = PipePressureSolver(settings,samples=2).solve()
+    inner, outer = reference.points
+    expected = {'inner_hoop_MPa': inner.hoop_stress_MPa, 'outer_hoop_MPa': outer.hoop_stress_MPa,
+                'axial_MPa': inner.axial_stress_MPa, 'outer_radial_displacement_mm': outer.displacement_mm,
+                'inner_von_mises_MPa': inner.von_mises_stress_MPa}
+    rows = []
+    for key, theory in expected.items():
+        actual = parsed.section.get(key)
+        error = relative_error(actual, theory)
+        rows.append(dict(metric=key, reference=theory, actual=actual, relative_error_percent=error,
+                         passed=applicable and error is not None and error <= tolerance))
+    return dict(method='Lame closed ends, zero external pressure, linear elasticity', applicable=applicable,
+                tolerance_percent=tolerance, passed=applicable and all(r['passed'] for r in rows), metrics=rows)
+
+
+class CalculiXAdapter:
+    def __init__(self, settings: ParameterSettings, *, work_directory: str | os.PathLike[str] | None = None,
+                 executable: str = 'ccx', keep_files: bool = True, tolerance_percent: float = 5., timeout_seconds: float = 1800.):
+        if not math.isfinite(tolerance_percent) or tolerance_percent <= 0:
+            raise ValueError('Tolerance must be finite and positive')
+        if not math.isfinite(timeout_seconds) or timeout_seconds <= 0:
+            raise ValueError('Timeout must be finite and positive')
+        self.settings, self.executable = settings, executable
+        self.keep_files, self.tolerance_percent, self.timeout_seconds = keep_files, tolerance_percent, timeout_seconds
+        self.work_directory = Path(work_directory).resolve() if work_directory else Path(tempfile.mkdtemp(prefix='pv_results_'))
+        self.work_directory.mkdir(parents=True,exist_ok=True)
+        self.last_run_directory: Path | None = None
+        self._owned = work_directory is None
+
+    @classmethod
+    def from_file(cls, path: str | os.PathLike[str], **kwargs: Any) -> 'CalculiXAdapter':
+        return cls(ParameterSettings.from_file(path), **kwargs)
+
+    def close(self) -> None:
+        if self._owned and not self.keep_files and self.work_directory.is_dir():
+            shutil.rmtree(self.work_directory)
+            self._owned = False
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_):
+        self.close()
+
+    def _model_path(self) -> Path:
+        path = Path(self.settings.config['model']['model_file'])
+        base = getattr(self.settings, 'source_directory', Path.cwd())
+        candidate = path if path.is_absolute() else base / path
+        if not candidate.is_file():
+            raise CalculiXInputError(f'Mesh file does not exist {candidate}')
+        return candidate.resolve()
+
+    def build_input_deck(self, job_name: str = 'pipe_pressure', *, directory: Path | None = None) -> Path:
+        _job_name(job_name)
+        try:
+            validate_config(self.settings.config)  # Revalidate mutable settings before every job.
+            c = self.settings.config
+            if c['project']['unit_system'] != 'N-mm-MPa':
+                raise CalculiXInputError('Only N-mm-MPa is supported')
+            a = c['analysis']
+            if a['analysis_type'] != 'static_linear' or a['large_deformation'] or a['nonlinear']:
+                raise CalculiXInputError('This adapter supports small-deformation static linear elasticity')
+            if not set(a['requested_outputs']) <= {'displacement','stress_tensor','von_mises_stress'}:
+                raise CalculiXInputError('Unsupported requested output')
+            active = [case for case in c['load_cases'] if case.get('active') is True]
+            if len(active) != 1:
+                raise CalculiXInputError('Exactly one active load case is required per job')
+            case, model, material = active[0], c['model'], c['material']
+            source = self._model_path()
+            mesh = read_mesh(source)
+            if 'PV_ALL_NODES' in mesh.nsets:
+                raise CalculiXInputError('PV_ALL_NODES is reserved for the adapter')
+            pressure_faces = [identifier(s) for s in case['pressure_faces']]
+            if len(set(pressure_faces)) != len(pressure_faces):
+                raise CalculiXInputError('Duplicate pressure surfaces')
+            for surface in pressure_faces:
+                if not mesh.surfaces.get(surface):
+                    raise CalculiXInputError(f'Missing pressure surface {surface}')
+            mode = case.get('boundary_mode','configured')
+            ends = []
+            if mode == 'closed_end_reference':
+                if case['boundary_conditions']:
+                    raise CalculiXInputError('Automatic reference mode requires an empty boundary_conditions list')
+                if model.get('model_type') != 'solid_pipe':
+                    raise CalculiXInputError('Reference mode supports straight solid_pipe only')
+                if pressure_faces != [identifier(model['pressure_face_set'])]:
+                    raise CalculiXInputError('Reference mode requires only the inner-wall pressure surface')
+                boundary, ends = closed_end_reference(mesh,model)
+                # Every loaded reference face must lie on the inner cylinder.
+                from calculix_mesh import HEX_FACES
+                ri = float(model['outer_diameter_mm'])/2-float(model['wall_thickness_mm'])
+                for element, face in mesh.surfaces[pressure_faces[0]]:
+                    nodes = mesh.elements[element][1]
+                    if any(abs(math.hypot(*mesh.nodes[nodes[i]][:2])-ri) > ri*1e-7 for i in HEX_FACES[face-1]):
+                        raise CalculiXInputError('Reference pressure surface is not on the inner radius')
+            elif mode == 'configured':
+                boundary = []
+                constraints = {}
+                for bc in case['boundary_conditions']:
+                    target = identifier(bc['target_set'])
+                    if target not in mesh.nsets or bc['type'] not in {'displacement','axial_support'}:
+                        raise CalculiXInputError(f'Unknown boundary set or type {target}')
+                    for dof, key in enumerate(('ux_mm','uy_mm','uz_mm'),1):
+                        value = bc.get(key)
+                        if value is not None:
+                            if isinstance(value, bool) or not isinstance(value, (float,int)):
+                                raise CalculiXInputError('Boundary value must be numeric')
+                            value = float(value)
+                            if not math.isfinite(value):
+                                raise CalculiXInputError('Boundary value must be finite')
+                            for node in mesh.nsets[target]:
+                                old = constraints.setdefault((node,dof),value)
+                                if old != value:
+                                    raise CalculiXInputError('Conflicting displacement constraints')
+                            boundary.append(f'{target}, {dof}, {dof}, {value:.12g}')
+                if not boundary:
+                    raise CalculiXInputError('No displacement constraints')
+            else:
+                raise CalculiXInputError(f'Unknown boundary mode {mode}')
+            directory = directory or self.work_directory
+            directory.mkdir(parents=True,exist_ok=True)
+            # Canonical standalone ASCII fragment avoids personal paths, spaces,
+            # non-ASCII comments, and external include dependencies in solver input.
+            mesh_name = f'{job_name}_mesh.inp'
+            (directory/mesh_name).write_text('\n'.join(line for line in source.read_text(encoding='utf-8-sig').splitlines()
+                                                       if not line.strip().startswith('**'))+'\n',encoding='ascii')
+            p = float(case['internal_pressure_MPa'])  # Net pressure, NOT absolute pressure.
+            lines = ['*HEADING','PV CalculiX static linear pressure job',f'*INCLUDE, INPUT={mesh_name}',
+                     '*MATERIAL, NAME=PIPE_MATERIAL','*ELASTIC',
+                     f"{float(material['elastic_modulus_MPa']):.12g}, {float(material['poisson_ratio']):.12g}",
+                     '*SOLID SECTION, ELSET=ALL_ELEMENTS, MATERIAL=PIPE_MATERIAL',',',
+                     '*NSET, NSET=PV_ALL_NODES']
+            ids = sorted(mesh.nodes)
+            lines += [', '.join(map(str,ids[i:i+16])) for i in range(0,len(ids),16)]
+            lines += ['*STEP','*STATIC','1., 1.','*BOUNDARY',*boundary,'*DLOAD']
+            for surface in pressure_faces:
+                lines += [f'{element}, P{face}, {p:.12g}' for element,face in mesh.surfaces[surface]]
+            if ends:
+                ro, ri = float(model['outer_diameter_mm'])/2, float(model['outer_diameter_mm'])/2-float(model['wall_thickness_mm'])
+                end_pressure = p*ri*ri/(ro*ro-ri*ri)
+                lines += ['** Closed-end equivalent tensile traction, outward at both annuli']
+                lines += [f'{element}, P{face}, {-end_pressure:.12g}' for element,face in ends]
+            lines += ['*NODE FILE','U','*EL FILE','S','*NODE PRINT, NSET=PV_ALL_NODES','U',
+                      '*EL PRINT, ELSET=ALL_ELEMENTS','S','*END STEP']
+            deck = directory/f'{job_name}.inp'
+            deck.write_text('\n'.join(lines)+'\n',encoding='ascii')
+            return deck
+        except (ValueError, KeyError, IndexError, TypeError, OSError) as exc:
+            raise CalculiXInputError(f'Invalid input {exc}') from exc
+
+    def _find_executable(self) -> str:
+        found = shutil.which(self.executable)
+        if found:
+            return str(Path(found).resolve())
+        raise CalculiXExecutionError(f'PV-E004 CalculiX unavailable {self.executable}')
+
+    def run(self, job_name: str = 'pipe_pressure') -> CalculiXResult:
+        _job_name(job_name)
+        executable = self._find_executable()
+        # Unique directories prevent stale results from a previous job being used.
+        output = Path(tempfile.mkdtemp(prefix=f'{job_name}_',dir=self.work_directory))
+        self.last_run_directory = output
+        # CalculiX's Fortran file handling needs an ASCII staging path on Windows.
+        with tempfile.TemporaryDirectory(prefix='pv_ccx_') as temporary:
+            stage = Path(temporary)
+            if not str(stage).isascii():
+                raise CalculiXExecutionError('Set TEMP to a writable ASCII path for CalculiX staging')
+            self.build_input_deck(job_name,directory=stage)
+            try:
+                result = subprocess.run([executable,'-i',job_name],cwd=stage,capture_output=True,
+                                        timeout=self.timeout_seconds)
+                stdout, stderr = result.stdout, result.stderr
+            except subprocess.TimeoutExpired as exc:
+                stdout, stderr = exc.stdout or b'', exc.stderr or b''
+                (stage/'ccx.log').write_bytes(stdout+b'\nSTDERR\n'+stderr+b'\nTIMEOUT\n')
+                for file in stage.iterdir():
+                    if file.is_file():
+                        shutil.copyfile(file,output/file.name)
+                raise CalculiXExecutionError(f'PV-E006 CalculiX timed out after {self.timeout_seconds:g} seconds. Logs {output}') from exc
+            except OSError as exc:
+                (output/'ccx.log').write_text(str(exc),encoding='utf-8')
+                raise CalculiXExecutionError(f'PV-E006 Cannot start CalculiX {exc}') from exc
+            text = stdout.decode('utf-8',errors='replace')+'\nSTDERR\n'+stderr.decode('utf-8',errors='replace')
+            (stage/'ccx.log').write_text(text,encoding='utf-8')
+            for file in stage.iterdir():
+                if file.is_file():
+                    shutil.copyfile(file,output/file.name)
+            if result.returncode != 0 or re.search(r'\*ERROR\b',text,re.I) or 'Job finished' not in text:
+                raise CalculiXExecutionError(f'PV-E006 Solver failed (exit {result.returncode}). Logs {output}/ccx.log')
+        return self.read_results(job_name,directory=output)
+
+    def read_results(self, job_name: str = 'pipe_pressure', *, directory: Path | None = None) -> CalculiXResult:
+        _job_name(job_name)
+        directory = directory or self.work_directory
+        dat, frd = directory/f'{job_name}.dat', directory/f'{job_name}.frd'
+        if not frd.is_file() or frd.stat().st_size == 0:
+            raise CalculiXResultError('PV-E007 Missing/empty FRD')
+        parsed = parse_calculix_results(dat if dat.is_file() else None,frd,
+                                        cylindrical=self.settings.config['model'].get('model_type') == 'solid_pipe')
+        if parsed.max_displacement_mm is None or parsed.max_von_mises_stress_MPa is None:
+            raise CalculiXResultError('PV-E007 Missing displacement or stress')
+        if parsed.time is None or abs(parsed.time-1.) > 1e-6:
+            raise CalculiXResultError('PV-E007 Static step did not reach final time 1')
+        check = verify_against_thin_wall(self.settings,parsed.hoop_stress_MPa,parsed.axial_stress_MPa,
+                                        tolerance_percent=self.tolerance_percent)
+        reference = verify_against_lame(self.settings,parsed)
+        nodal = directory/f'result_{job_name}.csv'
+        with nodal.open('w',encoding='utf-8-sig',newline='') as stream:
+            writer = csv.writer(stream)
+            writer.writerow(['node_id','x_mm','y_mm','z_mm','ux_mm','uy_mm','uz_mm','sigma_theta_MPa','sigma_z_MPa','sigma_eq_MPa',
+                             'sxx_MPa','syy_MPa','szz_MPa','sxy_MPa','syz_MPa','szx_MPa'])
+            for n in parsed.nodes:
+                writer.writerow([n.node_id,*n.coordinates_mm,*n.displacement_mm,n.sigma_theta_MPa,n.sigma_z_MPa,n.sigma_eq_MPa,*n.stress_MPa])
+        return CalculiXResult(job_name,str(directory),str(dat),str(frd),parsed.max_displacement_mm,
+                              parsed.max_von_mises_stress_MPa,parsed.hoop_stress_MPa,parsed.axial_stress_MPa,check,
+                              reference,parsed.section,str(nodal),parsed.time)
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    import argparse
-    parser = argparse.ArgumentParser(description="CalculiX 直管内压集成工具")
-    parser.add_argument("config", nargs="?", default=str(Path(__file__).with_name("analysis_config.json")))
-    parser.add_argument("--executable", default="ccx")
-    parser.add_argument("--work-directory", default=None)
-    parser.add_argument("--job-name", default="pipe_pressure")
-    parser.add_argument("--tolerance", type=float, default=10.0)
-    parser.add_argument("-o", "--output", default="calculix_result.json")
+    parser = argparse.ArgumentParser(description='CalculiX pressure-pipe adapter')
+    parser.add_argument('config',nargs='?',default=str(Path(__file__).with_name('analysis_config.json')))
+    parser.add_argument('--executable',default=os.environ.get('CCX_EXECUTABLE','ccx'))
+    parser.add_argument('--work-directory')
+    parser.add_argument('--job-name',default='pipe_pressure')
+    parser.add_argument('--tolerance',type=float,default=5.)
+    parser.add_argument('--timeout',type=float,default=1800.)
+    parser.add_argument('-o','--output',default='calculix_result.json')
     args = parser.parse_args(argv)
     try:
-        with CalculiXAdapter.from_file(args.config, executable=args.executable,
-                                       work_directory=args.work_directory,
-                                       tolerance_percent=args.tolerance) as adapter:
+        with CalculiXAdapter.from_file(args.config,executable=args.executable,work_directory=args.work_directory,
+                                       tolerance_percent=args.tolerance,timeout_seconds=args.timeout) as adapter:
             result = adapter.run(args.job_name)
             result.save(args.output)
-            print(json.dumps(result.to_dict(), ensure_ascii=False, indent=2))
-            print(f"结果已保存：{Path(args.output).resolve()}")
+            print(json.dumps(result.to_dict(),ensure_ascii=False,indent=2,allow_nan=False))
         return 0
-    except (CalculiXError, OSError, ValueError, json.JSONDecodeError) as exc:
-        print(f"错误：{exc}")
+    except (CalculiXError,CalculiXResultError,OSError,ValueError) as exc:
+        code = 'PV-E007' if isinstance(exc,CalculiXResultError) else getattr(exc,'code','PV-E005')
+        if 'PV-E004' in str(exc):
+            code = 'PV-E004'
+        print(f'{code} {exc}')
         return 2
 
 
-if __name__ == "__main__":
+if __name__ == '__main__':
     raise SystemExit(main())

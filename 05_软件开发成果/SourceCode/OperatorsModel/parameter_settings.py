@@ -138,7 +138,7 @@ def validate_config(config: dict[str, Any], *, strict: bool = True) -> list[Para
             if not isinstance(case.get("pressure_faces"), list) or not case["pressure_faces"]:
                 errors.append(f"{prefix}.pressure_faces must contain at least one face set")
             bcs = case.get("boundary_conditions")
-            if not isinstance(bcs, list) or not bcs:
+            if not isinstance(bcs, list) or (not bcs and case.get('boundary_mode') != 'closed_end_reference'):
                 errors.append(f"{prefix}.boundary_conditions must contain at least one condition")
             else:
                 for bc_index, bc in enumerate(bcs):
@@ -152,9 +152,7 @@ def validate_config(config: dict[str, Any], *, strict: bool = True) -> list[Para
                     if bc.get("type") == "displacement":
                         for direction in ("ux_mm", "uy_mm", "uz_mm"):
                             value = bc.get(direction)
-                            if value is None:
-                                errors.append(f"{bcp}.{direction} is required for displacement")
-                            else:
+                            if value is not None:
                                 try:
                                     _number(value, f"{bcp}.{direction}", allow_zero=True)
                                 except (TypeError, ValueError) as exc:
@@ -196,7 +194,9 @@ class ParameterSettings:
             data = json.load(stream)
         if not isinstance(data, dict):
             raise ParameterValidationError(["configuration root must be an object"])
-        return cls(data)
+        settings = cls(data)
+        settings.source_directory = Path(path).resolve().parent
+        return settings
 
     def save(self, path: str | os.PathLike[str]) -> None:
         validate_config(self.config)
@@ -248,8 +248,8 @@ class ParameterSettings:
         thickness = float(model["wall_thickness_mm"])
         inner = outer - 2 * thickness
         pressure = float(case["internal_pressure_MPa"])
-        hoop = pressure * inner / (2 * thickness)
-        longitudinal = pressure * inner / (4 * thickness)
+        hoop = pressure * outer / (2 * thickness)
+        longitudinal = pressure * outer / (4 * thickness)
         allowable = float(self.config["material"]["allowable_stress_MPa"])
         return {"inner_diameter_mm": inner, "cross_section_area_mm2": math.pi * (outer**2 - inner**2) / 4,
                 "thin_wall_ratio": thickness / outer, "hoop_stress_MPa": hoop,
