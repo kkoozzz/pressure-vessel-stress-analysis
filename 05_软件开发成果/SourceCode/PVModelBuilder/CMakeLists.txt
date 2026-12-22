@@ -14,15 +14,17 @@ endif()
 add_library(PVModelBuilder STATIC
     PVModelBuilder.cpp
     PVModelBent.cpp
+    PVModelIO.cpp
 )
 target_include_directories(PVModelBuilder PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_include_directories(PVModelBuilder PRIVATE "${OCC_DIR}/include")
 target_link_directories(PVModelBuilder PUBLIC "${OCC_DIR}/lib")
 target_link_libraries(PVModelBuilder PUBLIC
     TKernel TKMath TKG2d TKG3d TKGeomBase TKGeomAlgo TKBRep TKTopAlgo TKPrim
-    TKBO TKBool TKOffset TKShHealing TKSTEP TKSTEPBase TKSTEPAttr TKSTEP209 TKXSBase TKService)
+    TKBO TKBool TKOffset TKShHealing TKSTEP TKSTEPBase TKSTEPAttr TKSTEP209 TKIGES TKXSBase TKService)
 
 add_executable(PVModelBuilderTests tests/main.cpp)
+target_include_directories(PVModelBuilderTests PRIVATE "${OCC_DIR}/include")
 target_link_libraries(PVModelBuilderTests PRIVATE PVModelBuilder)
 
 # 运行环境提示：测试 exe 需要 OCC DLL 在 PATH 中（如 E:/APPRadioss/Tools/Win64/OCC/bin），

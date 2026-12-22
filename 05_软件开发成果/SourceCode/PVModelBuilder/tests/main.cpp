@@ -2,6 +2,10 @@
 // 说明：输出用 ASCII，避免控制台代码页导致乱码；用例编号对应 docs/测试用例-T.md T-001 / T-002。
 #include "PVModelBuilder.h"
 
+#include <BRepPrimAPI_MakeBox.hxx>
+#include <IGESControl_Writer.hxx>
+#include <gp_Pnt.hxx>
+
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -272,6 +276,20 @@ int main() {
                           "bent model inp has inner_wall surface with S1..S4");
                 }
 
+                // FR-02：导入回读（INP 网格 + STEP 几何）
+                {
+                    MeshData imp; BuildResult ri = bb.importMeshInp("pipe_bend_model_demo.inp", imp);
+                    CHECK(ri.ok && imp.elementType == "C3D10" && imp.nodesPerElement == 10, "FR-02 importMeshInp(C3D10 bent) ok");
+                    CHECK(imp.elementCount() == bm.elementCount() && imp.nodeCount() == bm.nodeCount(), "FR-02 importMeshInp bent counts match original");
+                    CHECK(imp.innerFaces == bm.innerFaces && imp.leftEndNodes == bm.leftEndNodes && imp.rightEndNodes == bm.rightEndNodes,
+                          "FR-02 importMeshInp bent recovers inner_faces/left_end/right_end");
+                    GeometryInfo gi; BuildResult rg2 = bb.importGeometry("pipe_bend_work/pipe_bend.step", gi);
+                    const double thb = 3.14159265358979323846 / 2.0;
+                    const double vb = 3.14159265358979323846 * (50.0 * 50.0 - 45.0 * 45.0) * (150.0 + 150.0 * thb + 150.0);
+                    CHECK(rg2.ok && gi.solids == 1 && gi.faces > 0 && gi.valid, "FR-02 importGeometry(STEP bent pipe) solids=1 & valid");
+                    CHECK(std::fabs(gi.volume_mm3 - vb) / vb < 1e-3, "FR-02 STEP bent pipe volume matches analytic (<0.1%)");
+                }
+
                 // 一阶四面体 C3D4 也验证一次（较小网格）
                 MeshData bm4;
                 MeshParams mp4; mp4.h = 30.0; mp4.secondOrder = false;
@@ -280,6 +298,38 @@ int main() {
                 CHECK(rg4.ok && !bm4.innerFaces.empty() && !bm4.leftEndNodes.empty() && !bm4.rightEndNodes.empty(), "v0.2 C3D4 mesh faces/sets non-empty");
             }
         }
+    }
+
+    // ---------- FR-02：直管 INP 回读 / BDF / IGES / 异常 ----------
+    {
+        PVModelBuilder io;
+        MeshData imp;
+        BuildResult r1 = io.importMeshInp("pipe_model_demo.inp", imp);
+        CHECK(r1.ok && imp.elementType == "C3D8" && imp.nodesPerElement == 8, "FR-02 importMeshInp(C3D8 straight) ok");
+        CHECK(imp.nodeCount() == 2112 && imp.elementCount() == 1440, "FR-02 importMeshInp straight 2112 nodes / 1440 elems");
+        CHECK(imp.innerFaces.size() / 2 == 480 && (int)imp.leftEndNodes.size() == 192 && (int)imp.rightEndNodes.size() == 192,
+              "FR-02 importMeshInp straight recovers sets (480 faces / 192+192 nodes)");
+        GeometryInfo g0;
+        CHECK(!io.importMeshInp("no_such_file.inp", imp).ok, "FR-02 importMeshInp missing file rejected");
+        CHECK(!io.importGeometry("no_such_file.step", g0).ok, "FR-02 importGeometry missing file rejected");
+
+        {
+            std::ofstream b("tet_box.bdf");
+            b << "BEGIN BULK\nGRID,1,,0.0,0.0,0.0\nGRID,2,,10.0,0.0,0.0\nGRID,3,,0.0,10.0,0.0\nGRID,4,,0.0,0.0,10.0\nCTETRA,1,1,1,2,3,4\nENDDATA\n";
+        }
+        MeshData bm; BuildResult rb = io.importMeshBdf("tet_box.bdf", bm);
+        CHECK(rb.ok && bm.elementType == "C3D4" && bm.nodeCount() == 4 && bm.elementCount() == 1, "FR-02 importMeshBdf(CTETRA single tet) ok");
+
+        {
+            BRepPrimAPI_MakeBox box(gp_Pnt(0, 0, 0), 10.0, 20.0, 30.0);
+            IGESControl_Writer writer;
+            writer.AddShape(box.Shape());
+            writer.ComputeModel();
+            writer.Write("box_test.igs");
+        }
+        GeometryInfo gi; BuildResult rg = io.importGeometry("box_test.igs", gi);
+        // IGES 无实体拓扑概念（BRep 以曲面片传递）：按面/面积校验；STEP 才带 Solid 与体积
+        CHECK(rg.ok && gi.valid && gi.faces >= 6 && std::fabs(gi.area_mm2 - 2200.0) < 1e-3, "FR-02 importGeometry(IGES box 10x20x30) faces>=6 & area=2200");
     }
 
     std::printf("\n---- summary ----\nPASS: %d   FAIL: %d   total: %d\n", gPass, gFail, gPass + gFail);

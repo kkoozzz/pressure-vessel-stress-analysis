@@ -52,6 +52,14 @@ public:
     BuildResult meshByGmsh(const MeshParams& params, MeshData& out, const std::string& workDir,
                            const std::string& gmshExe) const;
 
+    // ---------- v0.2 FR-02：模型导入 ----------
+    // 读取 STEP/IGES 几何（按扩展名 .step/.stp/.igs/.iges），输出实体/面/边/点数量、体积、表面积、有效性
+    BuildResult importGeometry(const std::string& path, GeometryInfo& info) const;
+    // 读取 CalculiX/Abaqus 网格 .inp（*NODE + *ELEMENT TYPE=C3D4/C3D8/C3D10；解析 inner_wall 面组与 left_end/right_end 节点集）
+    BuildResult importMeshInp(const std::string& path, MeshData& out) const;
+    // 读取 Nastran .bdf 网格（GRID + CTETRA/CHEXA，自由格式单行；暂不支持混合单元类型/续行）
+    BuildResult importMeshBdf(const std::string& path, MeshData& out) const;
+
     const std::vector<Segment>& segments() const { return _segments; }
     const std::vector<Fitting>& fittings() const { return _fittings; }
     bool isBuilt() const { return !_segments.empty(); }

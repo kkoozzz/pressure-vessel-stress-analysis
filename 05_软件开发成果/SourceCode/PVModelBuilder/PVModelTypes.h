@@ -63,4 +63,12 @@ struct MeshData {
     int elementCount() const { return int(elementIds.size()); }
 };
 
+// 几何导入信息（FR-02：STEP/IGES，由 OCC 读取）
+struct GeometryInfo {
+    bool valid = false;          // OCC 几何有效性检查
+    int solids = 0, faces = 0, edges = 0, vertices = 0;
+    double volume_mm3 = 0.0;     // 实体体积（无实体时为 0）
+    double area_mm2 = 0.0;       // 表面积
+};
+
 }  // namespace PV
