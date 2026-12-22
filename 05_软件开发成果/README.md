@@ -30,3 +30,20 @@
 2. 自有功能**只写在自己的模块目录**，尽量不改上游文件；必须改时在 `SourceCode/UPSTREAM_CHANGES.md` 逐条登记「文件 - 行 - 原因」，便于代码评审与后续升级。
 3. 构建脚本统一放 `SourceCode/build.ps1`，参数化 `-ToolsDir`、`-QtDir`，禁止硬编码本机路径。
 4. 不提交 `build/`、`*.exe`、`*.dll`、`*.frd`；大文件走 Git LFS（见 `docs/协作规范.md` §5）。
+
+## 4. 发布包结构（下载即可运行）
+
+可执行文件不入库（体积与许可证原因），发布包挂在 GitHub Release，并在 `Version_V1.0/README.md` 写下载地址与 SHA256。包内目录固定为：
+
+```
+PVStress-V1.0/
+  PVStressApp.exe          # 主程序
+  bin/                     # windeployqt 与 OCC/VTK/HDF5 运行时 dll
+  Tools/Win64/             # FastCAE 运行时依赖（不满足时可从 FastCAE Tools 拷）
+  models/pipe_D508_t10.stp # 示例几何
+  case/DN500_water/        # 示例工况：pressure.csv、job.inp、期望结果
+  README.md                # 安装、运行、复现一个完整算例的步骤
+```
+
+要求：解压后**双击 exe 即可运行**，不要求用户另装 Qt；示例算例能在 3 步内跑出结果（打开 → 选算例 → 求解）。
+
