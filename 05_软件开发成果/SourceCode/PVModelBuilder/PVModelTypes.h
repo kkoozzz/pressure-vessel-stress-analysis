@@ -51,6 +51,7 @@ struct MeshData {
     std::vector<int> endFaces;       // [E*2] [element_id, face_no] 管端面（C3D8 面 1/2；四面体面 1..4）
     std::vector<int> leftEndNodes;   // 入口端节点集（left_end），升序去重
     std::vector<int> rightEndNodes;  // 出口端节点集（right_end），升序去重
+    std::vector<int> branchEndNodes; // 三通支管端节点集（branch_end），升序去重；非三通为空
     int circumDiv = 0;
     int radialLayers = 0;
     int axialDiv = 0;

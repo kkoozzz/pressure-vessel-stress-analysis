@@ -42,9 +42,21 @@ public:
     //   *SURFACE, TYPE=ELEMENT, NAME=inner_wall（C3D8: "elem, S6"；四面体: "elem, S1..S4"）
     bool exportModelInp(const MeshData& m, const std::string& path) const;
 
+    // 三通（等径/缩径）：主管沿 +Z（z∈[0, L1+L2]），支管沿 +X（x∈[0, Lb]）在 z=branchZ 处垂直引出
+    struct TeeGeometry {
+        double D = 0.0, t = 0.0;      // 主管外径 / 壁厚 mm
+        double L1 = 0.0, L2 = 0.0;    // 主管入口直管（0..L1）与出口直管（L1..L1+L2）长度
+        double branchZ = 0.0;         // 支管中心线沿主管的 Z 位置（mm）
+        double Db = 0.0, tb = 0.0;    // 支管外径 / 壁厚 mm（tb<=0 时取主管壁厚）
+        double Lb = 0.0;              // 支管长度（自 x=0 起沿 +X）
+    };
+
     // ---------- v0.2：单弯头（90°/45°） ----------
     // 入口直管 L1（沿 +Z，自原点起）→ 弯头（XZ 平面内向 +X 转 angleDeg，曲率半径 Rb）→ 出口直管 L2
     BuildResult buildBentPipe(double D, double t, double L1, double angleDeg, double Rb, double L2);
+
+    // v0.2：三通（支管）参数校验：主管 D/t/L1/L2；branchZ 需在 (Db/2, L1+L2-Db/2) 内；Db<=D；tb<Db/2
+    BuildResult buildTee(double D, double t, double L1, double L2, double branchZ, double Db, double tb, double Lb);
 
     // 用 OCC 生成弯头实体（STEP）并调用 gmsh.exe 划分网格（四面体 C3D10/C3D4），
     // 自动分类内壁面（inner_faces）与进/出口端面集（left_end/right_end）。
@@ -65,12 +77,16 @@ public:
     bool isBuilt() const { return !_segments.empty(); }
     bool isBent() const { return _bent; }
     BentGeometry bentGeometry() const { return _bend; }
+    bool isTee() const { return _tee; }
+    TeeGeometry teeGeometry() const { return _teeGeom; }
 
 private:
     std::vector<Segment> _segments;
     std::vector<Fitting> _fittings;
     BentGeometry _bend;
     bool _bent = false;
+    TeeGeometry _teeGeom;
+    bool _tee = false;
 };
 
 }  // namespace PV

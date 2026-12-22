@@ -332,6 +332,69 @@ int main() {
         CHECK(rg.ok && gi.valid && gi.faces >= 6 && std::fabs(gi.area_mm2 - 2200.0) < 1e-3, "FR-02 importGeometry(IGES box 10x20x30) faces>=6 & area=2200");
     }
 
+    // ---------- v0.2 三通（支管）：OCC 布尔 + gmsh C3D10 ----------
+    {
+        PVModelBuilder tb;
+        BuildResult rt = tb.buildTee(100.0, 5.0, 150.0, 150.0, 150.0, 100.0, 5.0, 100.0);
+        CHECK(rt.ok, "v0.2 buildTee(D=100,t=5,L=300,branchZ=150,Db=100,tb=5,Lb=100) ok");
+        CHECK(PVModelBuilder().buildTee(100.0, 5.0, 150.0, 150.0, 150.0, 60.0, 0.0, 100.0).ok,
+              "v0.2 buildTee reducing branch (Db=60, tb=0 -> default t) ok");
+        CHECK(!PVModelBuilder().buildTee(100.0, 5.0, 150.0, 150.0, 40.0, 100.0, 5.0, 100.0).ok, "v0.2 reject branchZ too close to inlet");
+        CHECK(!PVModelBuilder().buildTee(100.0, 5.0, 150.0, 150.0, 150.0, 120.0, 5.0, 100.0).ok, "v0.2 reject Db > D");
+        CHECK(!PVModelBuilder().buildTee(100.0, 5.0, 150.0, 150.0, 150.0, 100.0, 50.0, 100.0).ok, "v0.2 reject tb >= Db/2");
+        MeshData tm;
+        CHECK(!tb.mesh(p3, tm).ok, "v0.2 structured mesh() rejects tee model");
+
+        const char* envG = std::getenv("PV_GMSH_EXE");
+        const std::string gmshExe = envG ? std::string(envG)
+            : std::string("E:/APPRadioss/FITK_Component/FITKGmshExeDriver/gmsh/gmsh.exe");
+        if (std::ifstream(gmshExe).good()) {
+            MeshParams mp; mp.h = 22.0; mp.secondOrder = true;
+            BuildResult rg = tb.meshByGmsh(mp, tm, "pipe_tee_work", gmshExe);
+            CHECK(rg.ok, "v0.2 tee meshByGmsh(C3D10, h=22) ok :: " + rg.message);
+            if (rg.ok) {
+                CHECK(tm.elementType == "C3D10" && tm.nodesPerElement == 10 && tm.nodeCount() > 500 && tm.elementCount() > 500,
+                      "v0.2 tee mesh C3D10 non-empty");
+                CHECK(!tm.innerFaces.empty() && !tm.leftEndNodes.empty() && !tm.rightEndNodes.empty() && !tm.branchEndNodes.empty(),
+                      "v0.2 tee mesh sets non-empty (inner_faces/left_end/right_end/branch_end)");
+                double xmin = 1e9, xmax = -1e9, ymin = 1e9, ymax = -1e9, zmin = 1e9, zmax = -1e9;
+                for (int i = 0; i < tm.nodeCount(); ++i) {
+                    const double x = tm.nodes[i * 3], y = tm.nodes[i * 3 + 1], z = tm.nodes[i * 3 + 2];
+                    xmin = std::min(xmin, x); xmax = std::max(xmax, x); ymin = std::min(ymin, y); ymax = std::max(ymax, y);
+                    zmin = std::min(zmin, z); zmax = std::max(zmax, z);
+                }
+                CHECK(std::fabs(xmin + 50.0) < 0.05 && std::fabs(xmax - 100.0) < 0.05, "v0.2 tee bbox x in [-50, 100]");
+                CHECK(std::fabs(ymin + 50.0) < 0.05 && std::fabs(ymax - 50.0) < 0.05, "v0.2 tee bbox y in [-50, 50]");
+                CHECK(std::fabs(zmin) < 0.05 && std::fabs(zmax - 300.0) < 0.05, "v0.2 tee bbox z in [0, 300]");
+
+                std::unordered_map<int, int> tid; for (int i = 0; i < tm.nodeCount(); ++i) tid[tm.nodeIds[i]] = i;
+                auto tp = [&](int nid, int c) { return tm.nodes[tid[nid] * 3 + c]; };
+                double tvol = 0.0; int tbad = 0;
+                for (int e = 0; e < tm.elementCount(); ++e) {
+                    const int* nd = &tm.elements[size_t(e) * tm.nodesPerElement];
+                    double q[4][3]; for (int a = 0; a < 4; ++a) for (int c = 0; c < 3; ++c) q[a][c] = tp(nd[a], c);
+                    double ab[3] = {q[1][0] - q[0][0], q[1][1] - q[0][1], q[1][2] - q[0][2]};
+                    double ac[3] = {q[2][0] - q[0][0], q[2][1] - q[0][1], q[2][2] - q[0][2]};
+                    double ad[3] = {q[3][0] - q[0][0], q[3][1] - q[0][1], q[3][2] - q[0][2]};
+                    const double vv = (ab[0] * (ac[1] * ad[2] - ac[2] * ad[1]) - ab[1] * (ac[0] * ad[2] - ac[2] * ad[0])
+                                     + ab[2] * (ac[0] * ad[1] - ac[1] * ad[0])) / 6.0;
+                    if (vv <= 0) ++tbad; tvol += std::fabs(vv);
+                }
+                CHECK(tbad == 0, "v0.2 tee all tet corner volumes positive");
+                GeometryInfo gi; BuildResult rgi = tb.importGeometry("pipe_tee_work/pipe_bend.step", gi);
+                CHECK(rgi.ok && gi.solids == 1 && gi.valid, "v0.2 tee STEP solids=1 & valid");
+                CHECK(rgi.ok && std::fabs(tvol - gi.volume_mm3) / gi.volume_mm3 < 0.04, "v0.2 tee mesh volume matches OCC solid within 4%");
+
+                const bool expT = tb.exportModelInp(tm, "pipe_tee_model_demo.inp");
+                CHECK(expT, "v0.2 export tee model .inp (pipe_tee_model_demo.inp)");
+                std::ifstream tin("pipe_tee_model_demo.inp"); std::stringstream tss; tss << tin.rdbuf();
+                const std::string ttxt = tss.str();
+                CHECK(ttxt.find("*NSET, NSET=branch_end") != std::string::npos, "tee model inp has NSET branch_end");
+                CHECK(ttxt.find("*SURFACE, TYPE=ELEMENT, NAME=inner_wall") != std::string::npos, "tee model inp has inner_wall surface");
+            }
+        }
+    }
+
     std::printf("\n---- summary ----\nPASS: %d   FAIL: %d   total: %d\n", gPass, gFail, gPass + gFail);
     return gFail == 0 ? 0 : 1;
 }

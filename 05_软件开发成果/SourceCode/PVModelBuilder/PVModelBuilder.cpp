@@ -56,8 +56,10 @@ BuildResult PVModelBuilder::build(const std::vector<Segment>& segments, const st
     _fittings = fittings;
     _bend = BentGeometry{};
     _bent = false;
+    _teeGeom = TeeGeometry{};
+    _tee = false;
     r.ok = true;
-    r.message = "几何参数校验通过（直管；弯头实体建模请用 buildBentPipe）";
+    r.message = "几何参数校验通过（直管；弯头/三通实体建模请用 buildBentPipe/buildTee）";
     return r;
 }
 
@@ -83,7 +85,7 @@ MeshParams PVModelBuilder::suggestParams(double D, double t, double L, double h)
 
 BuildResult PVModelBuilder::mesh(const MeshParams& p, MeshData& out) const {
     BuildResult r;
-    if (_bent) { r.message = "弯头模型请使用 meshByGmsh()（结构化 C3D8 mesh() 仅用于直管）"; return r; }
+    if (_bent || _tee) { r.message = "弯头/三通模型请使用 meshByGmsh()（结构化 C3D8 mesh() 仅用于直管）"; return r; }
     if (!isBuilt()) { r.message = "尚未 build：请先调用 build(D,t,L,...)"; return r; }
     if (p.circumDiv < 12) { r.message = "环向分段 circumDiv 须 >= 12"; return r; }
     if (p.radialLayers < 2) { r.message = "管壁径向层数须 >= 2（需求 IH-06/FR-03）"; return r; }
@@ -198,6 +200,7 @@ bool PVModelBuilder::exportModelInp(const MeshData& m, const std::string& path) 
     }
     writeSet("left_end", left);
     writeSet("right_end", right);
+    if (!m.branchEndNodes.empty()) writeSet("branch_end", m.branchEndNodes);
 
     f << "*SURFACE, TYPE=ELEMENT, NAME=inner_wall\n";
     for (size_t i = 0; i + 1 < m.innerFaces.size(); i += 2)

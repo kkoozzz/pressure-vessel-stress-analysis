@@ -4,6 +4,8 @@
 #include "PVModelBuilder.h"
 
 #include <BRepAlgoAPI_Cut.hxx>
+#include <BRepAlgoAPI_Fuse.hxx>
+#include <BRepPrimAPI_MakeCylinder.hxx>
 #include <BRepBuilderAPI_MakeEdge.hxx>
 #include <BRepBuilderAPI_MakeWire.hxx>
 #include <BRepOffsetAPI_MakePipeShell.hxx>
@@ -156,6 +158,46 @@ uint64_t pack3(int a, int b, int c) {
     return (uint64_t(v[0]) << 42) | (uint64_t(v[1]) << 21) | uint64_t(v[2]);
 }
 
+// ---------- 三通辅助 ----------
+struct TeeCtx { double Lm = 0, zb = 0, Ro = 0, Ri = 0, Rbo = 0, Rbi = 0, Lb = 0; };
+TeeCtx makeTeeCtx(const PVModelBuilder::TeeGeometry& g) {
+    TeeCtx c;
+    c.Lm = g.L1 + g.L2; c.zb = g.branchZ; c.Ro = g.D * 0.5; c.Ri = c.Ro - g.t;
+    c.Rbo = g.Db * 0.5; c.Rbi = c.Rbo - g.tb; c.Lb = g.Lb;
+    return c;
+}
+double distToTeeAxis(const TeeCtx& c, double x, double y, double z, bool branch) {
+    if (!branch) {
+        const double zc = std::clamp(z, 0.0, c.Lm);
+        return std::sqrt(x * x + y * y + (z - zc) * (z - zc));
+    }
+    const double xc = std::clamp(x, 0.0, c.Lb);
+    return std::sqrt((x - xc) * (x - xc) + y * y + (z - c.zb) * (z - c.zb));
+}
+bool writeTeePipeStep(const PVModelBuilder::TeeGeometry& g, const std::string& stepPath, std::string& err) {
+    const double Ro = g.D * 0.5, Ri = Ro - g.t, Rbo = g.Db * 0.5, Rbi = Rbo - g.tb, Lm = g.L1 + g.L2;
+    auto mkCyl = [](const gp_Pnt& p, const gp_Dir& d, double R, double H) {
+        return BRepPrimAPI_MakeCylinder(gp_Ax2(p, d), R, H).Shape();
+    };
+    const TopoDS_Shape mo = mkCyl(gp_Pnt(0, 0, 0), gp_Dir(0, 0, 1), Ro, Lm);          // 主管外壁
+    const TopoDS_Shape bo = mkCyl(gp_Pnt(0, 0, g.branchZ), gp_Dir(1, 0, 0), Rbo, g.Lb); // 支管外壁（+X）
+    const TopoDS_Shape mi = mkCyl(gp_Pnt(0, 0, 0), gp_Dir(0, 0, 1), Ri, Lm);          // 主管内腔
+    const TopoDS_Shape bi = mkCyl(gp_Pnt(0, 0, g.branchZ), gp_Dir(1, 0, 0), Rbi, g.Lb); // 支管内腔
+    BRepAlgoAPI_Fuse fo(mo, bo); fo.Build();
+    if (!fo.IsDone()) { err = "OCC Fuse（主管+支管外壁）失败"; return false; }
+    BRepAlgoAPI_Fuse fi(mi, bi); fi.Build();
+    if (!fi.IsDone()) { err = "OCC Fuse（主管+支管内腔）失败"; return false; }
+    BRepAlgoAPI_Cut cut(fo.Shape(), fi.Shape()); cut.Build();
+    if (!cut.IsDone()) { err = "OCC Cut（三通外壁 − 内腔）失败"; return false; }
+    const TopoDS_Shape hollow = cut.Shape();
+    BRepCheck_Analyzer ca(hollow);
+    if (!ca.IsValid()) { err = "OCC 三通实体有效性检查未通过"; return false; }
+    STEPControl_Writer writer;
+    writer.Transfer(hollow, STEPControl_AsIs);
+    if (writer.Write(stepPath.c_str()) != IFSelect_RetDone) { err = "OCC STEP 写出失败: " + stepPath; return false; }
+    return true;
+}
+
 }  // namespace
 
 BuildResult PVModelBuilder::buildBentPipe(double D, double t, double L1, double angleDeg, double Rb, double L2) {
@@ -184,6 +226,8 @@ BuildResult PVModelBuilder::buildBentPipe(double D, double t, double L1, double 
     _fittings = {Fitting{angleDeg > 60.0 ? Fitting::Type::Elbow90 : Fitting::Type::Elbow45, angleDeg, RbEff, 0.3}};
     _bend = BentGeometry{D, t, L1, angleDeg, RbEff, L2};
     _bent = true;
+    _teeGeom = TeeGeometry{};
+    _tee = false;
     r.ok = true;
     r.message = "弯头管道参数校验通过（OCC 实体 + gmsh 网格请调用 meshByGmsh）";
     return r;
@@ -192,14 +236,15 @@ BuildResult PVModelBuilder::buildBentPipe(double D, double t, double L1, double 
 BuildResult PVModelBuilder::meshByGmsh(const MeshParams& params, MeshData& out, const std::string& workDir,
                                        const std::string& gmshExe) const {
     BuildResult r;
-    if (!_bent) { r.message = "meshByGmsh() 仅用于弯头模型：请先调用 buildBentPipe(...)"; return r; }
+    if (!_bent && !_tee) { r.message = "meshByGmsh() 仅用于弯头/三通模型：请先调用 buildBentPipe(...) 或 buildTee(...)"; return r; }
     if (params.h <= 0.0) { r.message = "Gmsh 网格需要目标单元尺寸 params.h > 0（mm）"; return r; }
     std::error_code ec;
     std::filesystem::create_directories(workDir, ec);
 
     const std::string step = workDir + "/pipe_bend.step";
     const std::string msh = workDir + "/pipe_bend.msh";
-    if (!writeBentPipeStep(_bend, step, r.message)) return r;
+    if (_bent) { if (!writeBentPipeStep(_bend, step, r.message)) return r; }
+    else { if (!writeTeePipeStep(_teeGeom, step, r.message)) return r; }
 
     // 调 gmsh.exe（批处理）：直接 spawn 进程（不经 cmd.exe，避免引号/正斜杠解析问题）
     {
@@ -306,53 +351,117 @@ BuildResult PVModelBuilder::meshByGmsh(const MeshParams& params, MeshData& out, 
         }
     }
 
-    const BentCtx ctx = makeCtx(_bend);
-    const double Rm = 0.5 * (ctx.Ri + ctx.Ro);
-    const double eps = 1e-6 * std::max(1.0, _bend.D);
-    auto P = [&](int nid) { const int idx = idIndex[nid] * 3; return std::array<double, 3>{nodes[idx], nodes[idx + 1], nodes[idx + 2]}; };
-
     MeshData md;
     md.nodes = nodes; md.nodeIds = nodeIds; md.elements = elems; md.elementIds = elemIds;
     md.hMm = params.h;
     md.elementType = params.secondOrder ? "C3D10" : "C3D4";
     md.nodesPerElement = stride;
     md.secondOrder = params.secondOrder;
+    auto P = [&](int nid) { const int idx = idIndex[nid] * 3; return std::array<double, 3>{nodes[idx], nodes[idx + 1], nodes[idx + 2]}; };
+    std::set<int> leftNodes, rightNodes, branchNodes;
 
-    std::set<int> leftNodes, rightNodes;
-    for (const auto& kv : fmap) {
-        if (kv.second.count != 1) continue;
-        const int e = kv.second.elem, face = kv.second.face;
-        const int* nd = &elems[size_t(e) * stride];
-        const auto p1 = P(nd[kFace[face - 1][0]]), p2 = P(nd[kFace[face - 1][1]]), p3 = P(nd[kFace[face - 1][2]]);
-        const double cx = (p1[0] + p2[0] + p3[0]) / 3.0, cy = (p1[1] + p2[1] + p3[1]) / 3.0, cz = (p1[2] + p2[2] + p3[2]) / 3.0;
-
-        // 端面判定：面上三个角点全部位于入口平面 z=0 或出口平面（沿出口方向投影 t=0）
-        bool onInlet = true, onOutlet = true;
-        for (const auto& p : {p1, p2, p3}) {
-            if (std::fabs(p[2]) > eps) onInlet = false;
-            if (std::fabs((p[0] - ctx.Ex) * ctx.dx + (p[2] - ctx.Ez) * ctx.dz - ctx.L2) > eps) onOutlet = false;
-        }
-        if (onInlet || onOutlet) {
-            md.endFaces.insert(md.endFaces.end(), {elemIds[e], face});
-            for (int k = 0; k < stride; ++k) {  // 端面上全部节点（含 C3D10 中节点）
-                const auto p = P(nd[k]);
-                if (onInlet && std::fabs(p[2]) <= eps) leftNodes.insert(nd[k]);
-                if (onOutlet && std::fabs((p[0] - ctx.Ex) * ctx.dx + (p[2] - ctx.Ez) * ctx.dz - ctx.L2) <= eps) rightNodes.insert(nd[k]);
+    if (_bent) {
+        const BentCtx ctx = makeCtx(_bend);
+        const double Rm = 0.5 * (ctx.Ri + ctx.Ro);
+        const double eps = 1e-6 * std::max(1.0, _bend.D);
+        for (const auto& kv : fmap) {
+            if (kv.second.count != 1) continue;
+            const int e = kv.second.elem, face = kv.second.face;
+            const int* nd = &elems[size_t(e) * stride];
+            const auto p1 = P(nd[kFace[face - 1][0]]), p2 = P(nd[kFace[face - 1][1]]), p3 = P(nd[kFace[face - 1][2]]);
+            const double cx = (p1[0] + p2[0] + p3[0]) / 3.0, cy = (p1[1] + p2[1] + p3[1]) / 3.0, cz = (p1[2] + p2[2] + p3[2]) / 3.0;
+            bool onInlet = true, onOutlet = true;
+            for (const auto& p : {p1, p2, p3}) {
+                if (std::fabs(p[2]) > eps) onInlet = false;
+                if (std::fabs((p[0] - ctx.Ex) * ctx.dx + (p[2] - ctx.Ez) * ctx.dz - ctx.L2) > eps) onOutlet = false;
             }
-            continue;
+            if (onInlet || onOutlet) {
+                md.endFaces.insert(md.endFaces.end(), {elemIds[e], face});
+                for (int k = 0; k < stride; ++k) {
+                    const auto p = P(nd[k]);
+                    if (onInlet && std::fabs(p[2]) <= eps) leftNodes.insert(nd[k]);
+                    if (onOutlet && std::fabs((p[0] - ctx.Ex) * ctx.dx + (p[2] - ctx.Ez) * ctx.dz - ctx.L2) <= eps) rightNodes.insert(nd[k]);
+                }
+                continue;
+            }
+            const double rr = distToCenterline(ctx, cx, cy, cz);
+            if (rr < Rm) md.innerFaces.insert(md.innerFaces.end(), {elemIds[e], face});
         }
-        // 壁面：按到中心线距离判断内壁/外壁
-        const double rr = distToCenterline(ctx, cx, cy, cz);
-        if (rr < Rm) md.innerFaces.insert(md.innerFaces.end(), {elemIds[e], face});
+    } else {
+        // 三通：主管 z∈[0,Lm]、支管 x∈[0,Lb] 于 z=zb 引出（+X）
+        const TeeCtx tc = makeTeeCtx(_teeGeom);
+        const double eps = 1e-6 * std::max(1.0, _teeGeom.D);
+        for (const auto& kv : fmap) {
+            if (kv.second.count != 1) continue;
+            const int e = kv.second.elem, face = kv.second.face;
+            const int* nd = &elems[size_t(e) * stride];
+            const auto p1 = P(nd[kFace[face - 1][0]]), p2 = P(nd[kFace[face - 1][1]]), p3 = P(nd[kFace[face - 1][2]]);
+            const double cx = (p1[0] + p2[0] + p3[0]) / 3.0, cy = (p1[1] + p2[1] + p3[1]) / 3.0, cz = (p1[2] + p2[2] + p3[2]) / 3.0;
+            bool onInlet = true, onOutlet = true, onBranch = true;
+            for (const auto& p : {p1, p2, p3}) {
+                if (std::fabs(p[2]) > eps) onInlet = false;
+                if (std::fabs(p[2] - tc.Lm) > eps) onOutlet = false;
+                if (std::fabs(p[0] - tc.Lb) > eps) onBranch = false;
+            }
+            if (onInlet || onOutlet || onBranch) {
+                md.endFaces.insert(md.endFaces.end(), {elemIds[e], face});
+                for (int k = 0; k < stride; ++k) {
+                    const auto p = P(nd[k]);
+                    if (onInlet && std::fabs(p[2]) <= eps) leftNodes.insert(nd[k]);
+                    if (onOutlet && std::fabs(p[2] - tc.Lm) <= eps) rightNodes.insert(nd[k]);
+                    if (onBranch && std::fabs(p[0] - tc.Lb) <= eps) branchNodes.insert(nd[k]);
+                }
+                continue;
+            }
+            // 壁面：距主管/支管轴线距离，比较更接近内半径还是外半径
+            const double rm = distToTeeAxis(tc, cx, cy, cz, false);
+            const double rb = distToTeeAxis(tc, cx, cy, cz, true);
+            const double cin = std::min(std::fabs(rm - tc.Ri), std::fabs(rb - tc.Rbi));
+            const double coutv = std::min(std::fabs(rm - tc.Ro), std::fabs(rb - tc.Rbo));
+            if (cin < coutv) md.innerFaces.insert(md.innerFaces.end(), {elemIds[e], face});
+        }
     }
     md.leftEndNodes.assign(leftNodes.begin(), leftNodes.end());
     md.rightEndNodes.assign(rightNodes.begin(), rightNodes.end());
+    md.branchEndNodes.assign(branchNodes.begin(), branchNodes.end());
     if (md.innerFaces.empty()) { r.message = "边界分类失败：未识别到内壁面（inner_wall）"; return r; }
     if (md.leftEndNodes.empty() || md.rightEndNodes.empty()) { r.message = "边界分类失败：未识别到进/出口端节点集"; return r; }
+    if (_tee && md.branchEndNodes.empty()) { r.message = "边界分类失败：未识别到支管端面节点集（branch_end）"; return r; }
 
     out = std::move(md);
     r.ok = true;
-    r.message = "弯头 C3D10/C3D4 网格生成成功（OCC 实体 + gmsh）";
+    r.message = _bent ? "弯头 C3D10/C3D4 网格生成成功（OCC 实体 + gmsh）" : "三通 C3D10/C3D4 网格生成成功（OCC 实体 + gmsh）";
+    return r;
+}
+
+
+BuildResult PVModelBuilder::buildTee(double D, double t, double L1, double L2, double branchZ,
+                                     double Db, double tb, double Lb) {
+    BuildResult r;
+    char buf[200];
+    if (D < 60.0 || D > 2000.0) { std::snprintf(buf, sizeof(buf), "外径 D=%.1f mm 超出允许范围 60~2000 mm（PV-E001）", D); r.message = buf; return r; }
+    if (t < 1.0 || t > 50.0)    { std::snprintf(buf, sizeof(buf), "壁厚 t=%.1f mm 超出允许范围 1~50 mm（PV-E001）", t); r.message = buf; return r; }
+    if (t >= D * 0.5)           { r.message = "壁厚 t 必须小于 D/2"; return r; }
+    if (t > D / 20.0)           { std::snprintf(buf, sizeof(buf), "壁厚 %.1f mm > D/20，不满足薄壁假设（告警不阻断）", t); r.warnings.push_back(buf); }
+    if (L1 <= 0.0 || L2 <= 0.0) { r.message = "主管入口/出口直管长度 L1、L2 必须 > 0"; return r; }
+    if (Db <= 0.0)              { r.message = "支管外径 Db 必须 > 0"; return r; }
+    if (Db > D + 1e-9)          { r.message = "支管外径 Db 不应大于主管外径 D（缩径支管请取 Db<=D）"; return r; }
+    if (tb <= 0.0) tb = t;      // 未给支管壁厚时默认同主管
+    if (tb < 1.0 || tb > 50.0)  { r.message = "支管壁厚 tb 超出允许范围 1~50 mm（PV-E001）"; return r; }
+    if (tb >= Db * 0.5)         { r.message = "支管壁厚 tb 必须小于 Db/2"; return r; }
+    if (Lb <= 0.0)              { r.message = "支管长度 Lb 必须 > 0"; return r; }
+    const double Lm = L1 + L2, Rbo = Db * 0.5;
+    if (branchZ <= Rbo || branchZ >= Lm - Rbo) {
+        std::snprintf(buf, sizeof(buf), "支管位置 branchZ=%.1f 距主管端部过近：需 %.1f < branchZ < %.1f（Db/2 以内）", branchZ, Rbo, Lm - Rbo);
+        r.message = buf; return r;
+    }
+    _teeGeom = TeeGeometry{D, t, L1, L2, branchZ, Db, tb, Lb};
+    _tee = true;
+    _bent = false; _bend = BentGeometry{};
+    _segments = {Segment{D, t, Lm, 0.0}};
+    _fittings = {Fitting{Fitting::Type::Tee, 0.0, 0.0, 1.5}};
+    r.ok = true;
+    r.message = "三通参数校验通过（OCC 实体 + gmsh 网格请调用 meshByGmsh）";
     return r;
 }
 
