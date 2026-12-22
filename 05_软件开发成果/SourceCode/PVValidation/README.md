@@ -39,7 +39,7 @@ cmake -S . -B D:/PVBuild -G "Visual Studio 17 2022" -A x64 `
   -DCMAKE_PREFIX_PATH=D:/Qt/5.14.2/msvc2017_64
 cmake --build D:/PVBuild --config Release --parallel 8
 # 运行时需 Qt5Core.dll 在 PATH
-$env:PATH = "D:\Qt\5.14.2\msvc2017_64\bin;$env:PATH"
+env:PATH = "D:Qt5.14.2msvc2017_64bin;env:PATH"
 D:\PVBuild\Release\PVValidationTests.exe
 ```
 
