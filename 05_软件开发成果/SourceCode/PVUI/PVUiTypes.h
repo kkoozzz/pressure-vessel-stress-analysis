@@ -16,11 +16,18 @@ enum class PressureSourceType {
     OutletToAmbient = 3 // 出口接外部环境，表压 0
 };
 
-// 管道几何（FR-01；单位 mm）
+// 管道几何（FR-01；单位 mm；Q-09 补弯头角度/R_b/支管字段）
 struct PipeGeometry {
     double D = 508.0;      // 外径
     double t = 10.0;       // 壁厚
     double L = 50000.0;    // 计算管长（V-004/V-005 基准：50 m）
+    double bendAngleDeg = 90.0; // 弯头角度（45°/90°）
+    double bendRb = 762.0;      // 弯头曲率半径 R_b（默认 1.5D）
+    bool hasBranch = false;     // 是否含支管（三通）
+    double branchDb = 0.0;      // 支管外径
+    double branchTb = 0.0;      // 支管壁厚
+    double branchLb = 0.0;      // 支管长度
+    double branchZ = 0.0;       // 支管位置（距入口）
 };
 
 // 材料与许用应力（FR-04；Q-04 口径）

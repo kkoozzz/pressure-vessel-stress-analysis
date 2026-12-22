@@ -1,5 +1,6 @@
 #include "PipeWizardDialog.h"
 
+#include <QCheckBox>
 #include <QComboBox>
 #include <QFormLayout>
 #include <QFrame>
@@ -251,10 +252,33 @@ QWidget *PipeWizardDialog::buildGeometryPage()
     m_D = makeEdit(QStringLiteral("508"));
     m_t = makeEdit(QStringLiteral("10"));
     m_L = makeEdit(QStringLiteral("50000"));
+    m_bendAngle = makeEdit(QStringLiteral("90"));
+    m_bendRb = makeEdit(QStringLiteral("762"));
+    m_hasBranch = new QCheckBox(QStringLiteral("含支管（三通）"), box);
+    m_branchDb = makeEdit(QStringLiteral("108"));
+    m_branchTb = makeEdit(QStringLiteral("6"));
+    m_branchLb = makeEdit(QStringLiteral("1000"));
+    m_branchZ = makeEdit(QStringLiteral("25000"));
+    for (QLineEdit *edit : {m_branchDb, m_branchTb, m_branchLb, m_branchZ})
+        edit->setEnabled(false);
+    connect(m_hasBranch, &QCheckBox::toggled, this, [this](bool on) {
+        for (QLineEdit *edit : {m_branchDb, m_branchTb, m_branchLb, m_branchZ})
+            edit->setEnabled(on);
+    });
     form->addRow(QStringLiteral("外径 D："), m_D);
     form->addRow(QStringLiteral("壁厚 t："), m_t);
     form->addRow(QStringLiteral("计算管长 L："), m_L);
-    auto *unitHint = new QLabel(QStringLiteral("单位统一为 mm；D 允许 60~2000，t 允许 1~50；t > D/20 仅提示“不满足薄壁假设”，不阻断。"), box);
+    form->addRow(QStringLiteral("弯头角度："), m_bendAngle);
+    form->addRow(QStringLiteral("弯头曲率半径 R_b："), m_bendRb);
+    form->addRow(QString(), m_hasBranch);
+    form->addRow(QStringLiteral("支管外径 D_b："), m_branchDb);
+    form->addRow(QStringLiteral("支管壁厚 t_b："), m_branchTb);
+    form->addRow(QStringLiteral("支管长度 L_b："), m_branchLb);
+    form->addRow(QStringLiteral("支管位置 z_b："), m_branchZ);
+    auto *unitHint = new QLabel(QStringLiteral(
+        "单位统一为 mm；D 允许 60~2000，t 允许 1~50；t > D/20 仅提示“不满足薄壁假设”，不阻断。"
+        "弯头角度仅支持 45° 或 90°；R_b ≥ 1.5D 为长半径，1.0D~1.5D 提示短半径，< 1.0D 拒绝。"
+        "勾选支管后填写 D_b/t_b/L_b/z_b（Q-09，FR-01）。"), box);
     unitHint->setWordWrap(true);
     unitHint->setStyleSheet(QStringLiteral("color:#4a5568;"));
     form->addRow(QString(), unitHint);
@@ -479,6 +503,13 @@ void PipeWizardDialog::loadDefaults()
     m_D->setText(QStringLiteral("508"));
     m_t->setText(QStringLiteral("10"));
     m_L->setText(QStringLiteral("50000"));
+    m_bendAngle->setText(QStringLiteral("90"));
+    m_bendRb->setText(QStringLiteral("762"));
+    m_hasBranch->setChecked(false);
+    m_branchDb->setText(QStringLiteral("108"));
+    m_branchTb->setText(QStringLiteral("6"));
+    m_branchLb->setText(QStringLiteral("1000"));
+    m_branchZ->setText(QStringLiteral("25000"));
 
     m_grade->setCurrentIndex(0);
     m_E->setText(QStringLiteral("210000"));
@@ -602,10 +633,12 @@ void PipeWizardDialog::markField(QLineEdit *edit, const PV::CheckResult &check, 
 
 bool PipeWizardDialog::collectGeometry(PipeGeometry *out, PV::CheckResult &check)
 {
-    double D = 0.0, t = 0.0, L = 0.0;
+    double D = 0.0, t = 0.0, L = 0.0, bendAngle = 0.0, bendRb = 0.0;
     const bool okD = readField(m_D, QStringLiteral("外径"), QStringLiteral("mm"), 60.0, 2000.0, true, true, &D, check);
     const bool okT = readField(m_t, QStringLiteral("壁厚"), QStringLiteral("mm"), 1.0, 50.0, true, true, &t, check);
-    (void)readField(m_L, QStringLiteral("计算管长"), QStringLiteral("mm"), 0.0, 1.0e6, false, true, &L, check);
+    const bool okL = readField(m_L, QStringLiteral("计算管长"), QStringLiteral("mm"), 0.0, 1.0e6, false, true, &L, check);
+    const bool okAngle = readField(m_bendAngle, QStringLiteral("弯头角度"), QStringLiteral("°"), 45.0, 90.0, true, true, &bendAngle, check);
+    const bool okRb = readField(m_bendRb, QStringLiteral("弯头曲率半径"), QStringLiteral("mm"), 0.0, 1.0e5, false, true, &bendRb, check);
     if (okD && okT) {
         PV::Validator validator;
         const PV::CheckResult g = validator.validateGeometry(D, t);
@@ -616,14 +649,58 @@ bool PipeWizardDialog::collectGeometry(PipeGeometry *out, PV::CheckResult &check
                           .arg(fmt(t, 2), fmt(D / 2.0, 2)), true);
         }
     }
+    if (okAngle && std::fabs(bendAngle - 45.0) > 1e-9 && std::fabs(bendAngle - 90.0) > 1e-9) {
+        check.add(PV::ErrorCode::E008_ElbowRadius, PV::Severity::Error, QStringLiteral("弯头角度"),
+                  QStringLiteral("弯头角度仅支持 45° 或 90°，当前为 %1°").arg(fmt(bendAngle, 1)), true);
+    }
+    if (okD && okRb) {
+        PV::Validator validator;
+        check.issues.append(validator.validateElbow(bendRb, D).issues);
+    }
+    bool hasBranch = m_hasBranch->isChecked();
+    double db = 0.0, tb = 0.0, lb = 0.0, bz = 0.0;
+    bool okDb = true, okTb = true, okLb = true, okBz = true;
+    if (hasBranch) {
+        okDb = readField(m_branchDb, QStringLiteral("支管外径"), QStringLiteral("mm"), 0.0, 2000.0, false, true, &db, check);
+        okTb = readField(m_branchTb, QStringLiteral("支管壁厚"), QStringLiteral("mm"), 0.0, 50.0, false, true, &tb, check);
+        okLb = readField(m_branchLb, QStringLiteral("支管长度"), QStringLiteral("mm"), 0.0, 1.0e6, false, true, &lb, check);
+        okBz = readField(m_branchZ, QStringLiteral("支管位置"), QStringLiteral("mm"), 0.0, 1.0e6, true, true, &bz, check);
+        if (okDb && okD && db > D)
+            check.add(PV::ErrorCode::E001_OutOfRange, PV::Severity::Error, QStringLiteral("支管外径"),
+                      QStringLiteral("支管外径 D_b = %1 mm 不能大于主管外径 D = %2 mm").arg(fmt(db, 1), fmt(D, 1)), true);
+        if (okTb && okDb && tb >= db / 2.0)
+            check.add(PV::ErrorCode::E001_OutOfRange, PV::Severity::Error, QStringLiteral("支管壁厚"),
+                      QStringLiteral("支管壁厚 t_b = %1 mm 必须小于支管外径的一半（%2 mm）").arg(fmt(tb, 2), fmt(db / 2.0, 2)), true);
+        if (okBz && okL && (bz <= 0.0 || bz >= L))
+            check.add(PV::ErrorCode::E001_OutOfRange, PV::Severity::Error, QStringLiteral("支管位置"),
+                      QStringLiteral("支管位置 z_b = %1 mm 必须位于主管长度 (0, %2) mm 内").arg(fmt(bz, 1), fmt(L, 1)), true);
+        else if (okBz && okDb && okL && (bz <= db / 2.0 || bz >= L - db / 2.0))
+            check.add(PV::ErrorCode::E001_OutOfRange, PV::Severity::Error, QStringLiteral("支管位置"),
+                      QStringLiteral("支管位置需避开主管端面（%1 < z_b < %2 mm）").arg(fmt(db / 2.0, 1), fmt(L - db / 2.0, 1)), true);
+    }
     markField(m_D, check, QStringLiteral("外径"));
     markField(m_t, check, QStringLiteral("壁厚"));
     markField(m_L, check, QStringLiteral("计算管长"));
+    markField(m_bendAngle, check, QStringLiteral("弯头角度"));
+    markField(m_bendRb, check, QStringLiteral("弯头曲率半径"));
+    if (hasBranch) {
+        markField(m_branchDb, check, QStringLiteral("支管外径"));
+        markField(m_branchTb, check, QStringLiteral("支管壁厚"));
+        markField(m_branchLb, check, QStringLiteral("支管长度"));
+        markField(m_branchZ, check, QStringLiteral("支管位置"));
+    }
     if (check.hasBlocker())
         return false;
     out->D = D;
     out->t = t;
     out->L = L;
+    out->bendAngleDeg = bendAngle;
+    out->bendRb = bendRb;
+    out->hasBranch = hasBranch;
+    out->branchDb = hasBranch ? db : 0.0;
+    out->branchTb = hasBranch ? tb : 0.0;
+    out->branchLb = hasBranch ? lb : 0.0;
+    out->branchZ = hasBranch ? bz : 0.0;
     return true;
 }
 
@@ -888,7 +965,13 @@ void PipeWizardDialog::refreshHandoffView()
     lines << QStringLiteral("【2 号界面 → 下游模块 数据交接摘要（接口规范 v0.2）】");
     lines << QStringLiteral("工程单位：mm–N–MPa–s–t；管轴：全局 Z；外部环境 p_ext = %1 MPa").arg(fmt(f.pExtKPa / 1000.0, 6));
     lines << QString();
-    lines << QStringLiteral("▸ 3 号（建模/网格）：直管 D=%1 mm，t=%2 mm，L=%3 mm（可扩充 90°/45° 弯头）").arg(fmt(g.D, 1), fmt(g.t, 1), fmt(g.L, 1));
+    lines << QStringLiteral("▸ 3 号（建模/网格）：D=%1 mm，t=%2 mm，L=%3 mm；弯头 %4°、R_b=%5 mm（%6D）")
+                 .arg(fmt(g.D, 1), fmt(g.t, 1), fmt(g.L, 1),
+                      fmt(g.bendAngleDeg, 0), fmt(g.bendRb, 1), fmt(g.bendRb / g.D, 2));
+    if (g.hasBranch) {
+        lines << QStringLiteral("   支管（三通）：D_b=%1 mm，t_b=%2 mm，L_b=%3 mm，位置 z_b=%4 mm")
+                     .arg(fmt(g.branchDb, 1), fmt(g.branchTb, 1), fmt(g.branchLb, 1), fmt(g.branchZ, 1));
+    }
     lines << QStringLiteral("▸ 4 号（CalculiX 封装）：E=%1 MPa，ν=%2，密度按牌号；许用应力 [σ]=%3 MPa（依据：%4）")
                  .arg(fmt(m.E, 1), fmt(m.nu, 3), fmt(m.allowable, 2), m.allowableSource);
     lines << QStringLiteral("   压力边界（只用净压）：入口 Δp=%1 MPa，出口 Δp=%2 MPa；p_abs: %3 → %4 MPa；p_ext=%5 MPa")
@@ -1015,6 +1098,27 @@ PipeGeometry PipeWizardDialog::geometryInput() const
     v = normalizeNumberText(m_L->text()).toDouble(&ok);
     if (ok && v > 0.0)
         g.L = v;
+    v = normalizeNumberText(m_bendAngle->text()).toDouble(&ok);
+    if (ok && v > 0.0)
+        g.bendAngleDeg = v;
+    v = normalizeNumberText(m_bendRb->text()).toDouble(&ok);
+    if (ok && v > 0.0)
+        g.bendRb = v;
+    g.hasBranch = m_hasBranch->isChecked();
+    if (g.hasBranch) {
+        v = normalizeNumberText(m_branchDb->text()).toDouble(&ok);
+        if (ok && v > 0.0)
+            g.branchDb = v;
+        v = normalizeNumberText(m_branchTb->text()).toDouble(&ok);
+        if (ok && v > 0.0)
+            g.branchTb = v;
+        v = normalizeNumberText(m_branchLb->text()).toDouble(&ok);
+        if (ok && v > 0.0)
+            g.branchLb = v;
+        v = normalizeNumberText(m_branchZ->text()).toDouble(&ok);
+        if (ok && v >= 0.0)
+            g.branchZ = v;
+    }
     return g;
 }
 
