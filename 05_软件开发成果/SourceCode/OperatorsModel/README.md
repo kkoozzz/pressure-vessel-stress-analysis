@@ -41,7 +41,7 @@ python "05_软件开发成果/SourceCode/OperatorsModel/calculix_solver.py" `
 
 `boundary_mode` 有两种取值。
 
-- `configured` 逐条读取 `boundary_conditions` 中的 `target_set`、类型与 `ux_mm/uy_mm/uz_mm`。数值表示指定位移，`null` 表示该方向自由。支持 `displacement` 和 `axial_support`，不会根据名称自行猜测方向。未知集合、冲突约束、无约束或不支持的类型会被拒绝。约束能否消除全部刚体运动仍由有限元求解检查。
+- `configured` 逐条读取 `boundary_conditions` 中的 `target_set`、类型与 `ux_mm/uy_mm/uz_mm`。数值表示指定位移，`null` 表示该方向自由。支持 `displacement` 和 `axial_support`，不会根据名称自行猜测方向。未知集合、冲突约束、未指定任何位移分量或不支持的类型会被拒绝。约束能否消除全部刚体运动仍由有限元求解检查。
 - `closed_end_reference` 用于 Z 轴直管 C3D8 验证算例，要求 `boundary_conditions` 为空。左端面仅约束 Uz，三个轴线交点约束横向刚体运动并保持径向自由。两端环形端面施加向外等效拉力 `p_end = p*ri²/(ro²-ri²)`，通过负的 DLOAD 压力实现。代码检查端面、半径、长度和内壁压力面是否符合基准模型。
 
 仅支持小变形线弹性静力分析，其他分析模式会明确报错。模型片段只接受 NODE、ELEMENT、NSET、ELSET、SURFACE，自包含且不允许嵌套 INCLUDE。支持读取 C3D8/C3D8R/C3D4/C3D10，真实数值验收目前覆盖 C3D8 直管，弯头与三通尚未验收。
@@ -55,7 +55,7 @@ python "05_软件开发成果/SourceCode/OperatorsModel/calculix_solver.py" `
 - `result_<job>.csv` 包含全部节点坐标、位移、环向应力、全局 SZZ、von Mises 和六个全局张量分量。前十列对齐接口草案，后六列为扩展列，消费方应按列名读取。
 - 非 `solid_pipe` 模型不生成绕全局 Z 的环向应力和径向位移。弯管局部中心线坐标转换未实现，CSV 的 `sigma_z_MPa` 仍表示全局 SZZ。
 
-Lamé 厚壁解作为闭口三维直管的主要数值基准，默认阈值 5%。外径薄壁公式继续单独报告，默认也为 5%。本算例薄壁轴向误差 5.86%，该项如实标记未通过，Lamé 五项误差均小于 1%。其他边界模式的闭口圆筒比较标记为不适用。
+Lamé 厚壁解作为闭口三维直管的主要数值基准，默认阈值 5%。外径薄壁公式继续单独报告，默认也为 5%。自动薄壁校核只含环向和轴向应力。按外径公式，轴向误差 5.86%，报告另行复算的径向位移误差 5.97%，均超限。Lamé 五项误差均小于 1%。其他边界模式的闭口圆筒比较标记为不适用。
 
 ## 依赖和交付边界
 
