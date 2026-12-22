@@ -13,7 +13,7 @@ SourceCode/
 ├─ PVSolver/            4 号：C++ 侧 CalculiX 进程封装（CalculiXProcess 等）
 ├─ OperatorsModel/      4 号：Python 求解器原型（calculix_solver.py 等）
 ├─ PVFluid/             5 号：液体库 / Re 判别 / 压降 / 压力载荷
-├─ PVPostView/          6 号：应力云图 / 路径曲线 / 路径线性化（分支 feature/post-view，待 PR）
+├─ PVPostView/          6 号：应力云图 / 路径曲线 / 路径线性化（分支 feature/post-view，PR #10 待评审）
 └─ PVValidation/        公共：错误码、输入校验、日志、求解守卫
 ```
 
@@ -56,4 +56,4 @@ cmake --build build
 | PVSolver / OperatorsModel | 4 号 | ⏳ 待 PR | 分支 `feature/solve-calculix` |
 | PVFluid | 5 号 | ⏳ 待 PR | 分支 `origin/feature/fluid-condition`（需挪入 `SourceCode/PVFluid`、修正分支名） |
 | PVProject | 7 号 | ⏳ 本地开发中 | 分支 `feature/project-io` |
-| PVPostView | 6 号 | ⏳ 待 PR | 分支 `feature/post-view`；FR-07/08/09，`PVPostViewTests` 87/87 通过，交付记录与测试记录见 `TestCases/PVPostView/` |
+| PVPostView | 6 号 | ⏳ PR #10 待评审 | 分支 `feature/post-view`；FR-07/08/09，`PVPostViewTests` 87/87 通过，交付记录与测试记录见 `TestCases/PVPostView/` |
