@@ -30,9 +30,14 @@ def main():
     parser.add_argument('--executable',default=os.environ.get('CCX_EXECUTABLE','ccx'))
     parser.add_argument('--baseline',action='store_true')
     parser.add_argument('--evidence',type=Path,default=HERE/'evidence')
+    parser.add_argument('--pressure', type=float, help='Uniform net pressure in MPa for an independent run')
     args=parser.parse_args()
+    if args.pressure is not None and (args.baseline or args.evidence.resolve() == (HERE/'evidence').resolve()):
+        parser.error('Use a separate --evidence directory and omit --baseline for custom pressure.')
     args.evidence.mkdir(parents=True,exist_ok=True)
     settings=ParameterSettings.from_file(HERE/'dn500_closed_end.json')
+    if args.pressure is not None:
+        settings.config['load_cases'][0]['internal_pressure_MPa'] = args.pressure
     with tempfile.TemporaryDirectory(prefix='pv_benchmark_') as directory:
         temporary=Path(directory)
         if args.baseline:
@@ -78,8 +83,15 @@ def main():
         # or local installation paths. Original inputs contain only relative includes.
         for key in ('work_directory','dat_file','frd_file','nodal_file'):
             if key in data: data[key]='.' if key=='work_directory' else Path(data[key]).name
+        if args.pressure is not None:
+            data['uniform_net_pressure_MPa'] = args.pressure
         data['finished_utc']=datetime.now(timezone.utc).isoformat()
-        data['solver']='CalculiX 2.24 (version also present in ccx output)'
+        if (run_directory/'ccx.log').exists():
+            lines = (run_directory/'ccx.log').read_text(encoding='utf-8',errors='replace').splitlines()
+            data['solver'] = next((line.strip().split(',')[0].replace(' Version ', ' ')
+                                   for line in lines if 'CalculiX Version ' in line), 'CalculiX (version unknown)')
+        else:
+            data['solver'] = 'CalculiX (version unknown)'
         (args.evidence/(prefix+'.json')).write_text(json.dumps(data,ensure_ascii=False,indent=2,allow_nan=False)+'\n',encoding='utf-8')
         shutil.copyfile(run_directory/(result.job_name+'.inp'),args.evidence/(prefix+'.inp'))
         # Remove the baseline's absolute include path from its archived input.

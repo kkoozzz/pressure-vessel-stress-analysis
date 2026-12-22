@@ -35,6 +35,16 @@ python "05_软件开发成果/TestCases/CalculiX/run_benchmark.py" --baseline
 
 这些命令会更新 `evidence` 中相应的记录和时间，重跑后请检查差异再提交。`--baseline` 需要完整 Git 历史，读取提交 `67fe49d` 的旧适配器。为复现旧数值错误，只对旧版输入路径采用 ASCII 临时副本，保留旧约束与旧解析代码。完整依赖部署见[模块说明](../../SourceCode/OperatorsModel/README.md)。
 
+## 复现 3.9945 MPa 结构算例
+
+在仓库根目录运行。沿用同一 DN500 网格、材料和闭口端约束，单独指定均匀净压，输出保存在 runs 下。
+
+~~~powershell
+python "05_软件开发成果/TestCases/CalculiX/run_benchmark.py" --pressure 3.9945 --evidence "05_软件开发成果/TestCases/CalculiX/runs/p39945"
+~~~
+
+[3.9945 MPa 归档](evidence/p39945)与 [4 MPa 归档](evidence)采用相同的文件名。核对输入卡中的 P6、端面负压、日志中的 Job finished 和 after.json 中的 section 即可复查两个工况。前者独立启动 ccx，压力取自团队基准，未运行流体模块。自定义压力须指定独立输出目录，避免覆盖原始 4 MPa 记录。归档使用 CalculiX 2.24，其他环境请以实际日志版本为准。
+
 ## 数据分类
 
 | 路径 | 含义 |
