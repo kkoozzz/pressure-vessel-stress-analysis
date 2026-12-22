@@ -1,17 +1,61 @@
-# 成员 4 求解器原型测试
+# 成员 4 求解器测试与复现
 
-从仓库根目录执行以下命令。
+## 已执行范围
+
+当前包含 78 项 Python 测试，其中 5 项调用真实 CalculiX，其余覆盖参数、解析、边界、输入错误与异常回归。实际逐项输出见 [python-tests.txt](evidence/python-tests.txt)，机器可读结果见 [test-results.json](evidence/test-results.json)。Qt 另有 5 个功能用例，QtTest 总数含初始化与清理为 7，见 [Qt 记录](evidence/qt-tests.txt)。
+
+原始的 [32 项测试记录](unit-test-run.txt)作为早期版本证据保留，其测试范围与当前版本不同。
+
+## 运行方法
+
+无需 CalculiX 的测试会正常执行，真实求解用例会明确显示 SKIP。
 
 ```powershell
 python -m unittest discover -s "05_软件开发成果/TestCases/CalculiX" -v
 ```
 
-测试脚本根据自身位置找到 `SourceCode/OperatorsModel`，配置文件与源码一起提交，无需设置个人绝对路径或 PYTHONPATH。
+完整执行时，在本机将 `CCX_EXECUTABLE` 设为安装包中的 `ccx.exe` 路径，再运行记录脚本。脚本不会把该路径写入共享 JSON。
 
-| 文件 | 覆盖范围 |
+```powershell
+python "05_软件开发成果/TestCases/CalculiX/run_tests.py"
+```
+
+独立运行工程算例。
+
+```powershell
+& "05_软件开发成果/TestCases/CalculiX/run_dn500.ps1" -PythonExecutable python
+```
+
+重建修复后证据，或者对早期 Git 版本进行复现。
+
+```powershell
+python "05_软件开发成果/TestCases/CalculiX/run_benchmark.py"
+python "05_软件开发成果/TestCases/CalculiX/run_benchmark.py" --baseline
+```
+
+这些命令会更新 `evidence` 中相应的记录和时间，重跑后请检查差异再提交。`--baseline` 需要完整 Git 历史，读取提交 `67fe49d` 的旧适配器。为复现旧数值错误，只对旧版输入路径采用 ASCII 临时副本，保留旧约束与旧解析代码。完整依赖部署见[模块说明](../../SourceCode/OperatorsModel/README.md)。
+
+## 数据分类
+
+| 路径 | 含义 |
 |---|---|
-| `test_parameter_settings.py` | 参数正常值、非法值、读写、理论派生量与接口导出 |
-| `test_pipe_solver.py` | Lamé 理论解边界、开闭端、采样和序列化 |
-| `test_calculix_solver.py` | 输入文本生成、模型与结果缺失、构造文本解析、理论误差函数 |
+| `dn500_closed_end.json` | 可移植算例输入 |
+| `evidence/before.json` | 旧代码的真实运行摘要，以及用新解析器读取旧 FRD 的独立结果 |
+| `evidence/baseline.frd/.dat` | 旧边界条件的真实原始输出 |
+| `evidence/after.json` | 修复后结果、薄壁比较、Lamé 比较和实际取值位置 |
+| `evidence/dn500.frd/.dat/.sta` | 修复后原始输出，可供 6、7 号独立解析 |
+| `evidence/result_dn500.csv` | 全部 2112 节点结果及六分量张量 |
+| `evidence/after.inp`、`dn500_mesh.inp` | 计算输入与相对引用网格 |
+| `evidence/before.inp` | 旧输入卡，绝对 INCLUDE 路径已改成仓库相对路径，数值卡片未改 |
+| `runs/` | 日常运行产物，Git 忽略 |
 
-测试中的退化单元与人工构造结果文本仅作为单元测试夹具，不作为真实网格或 CalculiX 输出提交。测试未启动 `ccx`，不代表真实求解、FastCAE 集成或数值正确性验收。实际运行输出见 [执行记录](unit-test-run.txt)。
+真实模型由 3 号贡献。人工构造 FRD 仅用于解析器单元测试，进程桩仅用于故障注入，均与真实 `evidence` 文件分开。`test_REAL05` 对生成卡片注入非数字材料值后实际启动 CalculiX，验证失败与日志保留。
+
+## 验收文档
+
+- [求解器验证报告与关键用例表](../../../03_软件测试报告/成员4-求解器验证报告.md)
+- [78 项实际执行结果](../../../03_软件测试报告/成员4-自动化测试执行表.md)
+- [质量改进记录](../../../04_软件质量改进报告/成员4-求解器质量改进记录.md)
+- [Qt/FastCAE 编译与接口说明](../../SourceCode/PVSolver/README.md)
+
+本目录记录成员 4 的模块测试，不代替团队正式技术评审、整套软件验收或组间交叉测试。

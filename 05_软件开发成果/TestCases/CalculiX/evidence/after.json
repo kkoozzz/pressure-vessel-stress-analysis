@@ -1,0 +1,78 @@
+{
+  "job_name": "dn500",
+  "work_directory": ".",
+  "dat_file": "dn500.dat",
+  "frd_file": "dn500.frd",
+  "max_displacement_mm": 0.29111034986796674,
+  "max_von_mises_stress_MPa": 89.01424323296393,
+  "hoop_stress_MPa": 100.07693764940966,
+  "axial_stress_MPa": 47.824275,
+  "theory_check": {
+    "hoop_stress_theory_MPa": 101.6,
+    "axial_stress_theory_MPa": 50.8,
+    "hoop_stress_calculix_MPa": 100.07693764940966,
+    "axial_stress_calculix_MPa": 47.824275,
+    "hoop_relative_error_percent": 1.4990771167227726,
+    "axial_relative_error_percent": 5.85772637795275,
+    "tolerance_percent": 5.0,
+    "passed": false,
+    "note": "Outer-diameter thin-wall approximation. Lamé is the primary 3D reference."
+  },
+  "reference_check": {
+    "method": "Lame closed ends, zero external pressure, linear elasticity",
+    "applicable": true,
+    "tolerance_percent": 5.0,
+    "passed": true,
+    "metrics": [
+      {
+        "metric": "inner_hoop_MPa",
+        "reference": 99.6401606425703,
+        "actual": 100.07693764940966,
+        "relative_error_percent": 0.43835437841792796,
+        "passed": true
+      },
+      {
+        "metric": "outer_hoop_MPa",
+        "reference": 95.6401606425703,
+        "actual": 95.08429859038343,
+        "relative_error_percent": 0.5812015041089845,
+        "passed": true
+      },
+      {
+        "metric": "axial_MPa",
+        "reference": 47.82008032128514,
+        "actual": 47.824275,
+        "relative_error_percent": 0.008771793536685585,
+        "passed": true
+      },
+      {
+        "metric": "outer_radial_displacement_mm",
+        "reference": 0.09832719372729012,
+        "actual": 0.09821574189945174,
+        "relative_error_percent": 0.1133479189363328,
+        "passed": true
+      },
+      {
+        "metric": "inner_von_mises_MPa",
+        "reference": 89.75501196876603,
+        "actual": 89.01247212713251,
+        "relative_error_percent": 0.8272962426788079,
+        "passed": true
+      }
+    ]
+  },
+  "section": {
+    "sample_z_mm": 1500.0,
+    "inner_node_count": 48,
+    "outer_node_count": 48,
+    "inner_hoop_MPa": 100.07693764940966,
+    "outer_hoop_MPa": 95.08429859038343,
+    "axial_MPa": 47.824275,
+    "outer_radial_displacement_mm": 0.09821574189945174,
+    "inner_von_mises_MPa": 89.01247212713251
+  },
+  "nodal_file": "result_dn500.csv",
+  "time": 1.0,
+  "finished_utc": "2026-12-22T06:58:44.750004+00:00",
+  "solver": "CalculiX 2.24 (version also present in ccx output)"
+}

@@ -1,0 +1,39 @@
+{
+  "job_name": "baseline",
+  "work_directory": ".",
+  "dat_file": "baseline.dat",
+  "frd_file": "baseline.frd",
+  "max_displacement_mm": 3630.0084021941325,
+  "max_von_mises_stress_MPa": 19.221023061798117,
+  "hoop_stress_MPa": 26.29168,
+  "axial_stress_MPa": 5.126315,
+  "theory_check": {
+    "hoop_stress_theory_MPa": 101.6,
+    "axial_stress_theory_MPa": 50.8,
+    "hoop_stress_calculix_MPa": 26.29168,
+    "axial_stress_calculix_MPa": 5.126315,
+    "hoop_relative_error_percent": 74.12236220472441,
+    "axial_relative_error_percent": 89.90882874015749,
+    "tolerance_percent": 10.0,
+    "passed": false,
+    "note": ""
+  },
+  "baseline_git_commit": "67fe49de97cfa0c9459d69f710047d97b8740101",
+  "reproduction_note": "ASCII mesh copy used only to bypass old absolute INCLUDE path failure. Old boundary conditions and old parser retained.",
+  "old_boundary_conditions_with_correct_parser": {
+    "max_displacement_mm": 0.19671066790227723,
+    "max_von_mises_stress_MPa": 103.03283091593607,
+    "section": {
+      "sample_z_mm": 1500.0,
+      "inner_node_count": 48,
+      "outer_node_count": 48,
+      "inner_hoop_MPa": 100.32584130968193,
+      "outer_hoop_MPa": 95.34083690988429,
+      "axial_MPa": 27.289170833333333,
+      "outer_radial_displacement_mm": 0.10595623593620708,
+      "inner_von_mises_MPa": 91.66214474656188
+    }
+  },
+  "finished_utc": "2026-12-22T06:50:56.496268+00:00",
+  "solver": "CalculiX 2.24 (version also present in ccx output)"
+}

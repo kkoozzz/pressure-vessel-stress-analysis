@@ -288,7 +288,7 @@ class CalculiXAdapter:
                 (output/'ccx.log').write_text(str(exc),encoding='utf-8')
                 raise CalculiXExecutionError(f'PV-E006 Cannot start CalculiX {exc}') from exc
             text = stdout.decode('utf-8',errors='replace')+'\nSTDERR\n'+stderr.decode('utf-8',errors='replace')
-            (stage/'ccx.log').write_text(text,encoding='utf-8')
+            (stage/'ccx.log').write_bytes(text.encode('utf-8'))
             for file in stage.iterdir():
                 if file.is_file():
                     shutil.copyfile(file,output/file.name)
