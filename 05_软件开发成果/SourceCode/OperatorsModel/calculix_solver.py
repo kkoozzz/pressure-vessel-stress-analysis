@@ -25,7 +25,7 @@ class CalculiXInputError(CalculiXError):
 
 
 class CalculiXExecutionError(CalculiXError):
-    pass
+    code = 'PV-E006'
 
 
 @dataclass(frozen=True)
@@ -344,7 +344,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         code = 'PV-E007' if isinstance(exc,CalculiXResultError) else getattr(exc,'code','PV-E005')
         if 'PV-E004' in str(exc):
             code = 'PV-E004'
-        print(f'{code} {exc}')
+        message = str(exc)
+        print(message if message.startswith(code) else f'{code} {message}')
         return 2
 
 

@@ -12,10 +12,12 @@ from pathlib import Path
 
 class CalculiXError(RuntimeError):
     """Base class for input, execution and result errors."""
+    code = "PV-E006"
 
 
 class CalculiXResultError(CalculiXError):
     """Requested solver results are missing, malformed or incomplete."""
+    code = "PV-E007"
 
 
 FLOAT = re.compile(r'[-+]?(?:\d+\.?\d*|\.\d+)(?:[EeDd][-+]?\d+)?')

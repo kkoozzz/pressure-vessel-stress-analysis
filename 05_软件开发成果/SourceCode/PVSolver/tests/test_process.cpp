@@ -1,6 +1,7 @@
 #include "CalculiXProcess.h"
 #include <QtTest>
 #include <QFile>
+#include <QFileInfo>
 #include <QJsonObject>
 #include <QSignalSpy>
 #include <QTemporaryDir>
@@ -97,7 +98,7 @@ private slots:
         QVERIFY(solver.start(o));
         QTRY_VERIFY_WITH_TIMEOUT(started.count()==1,5000);
         const QString pidFile=temporary.path()+"/sleep.pid";
-        QTRY_VERIFY_WITH_TIMEOUT(QFile::exists(pidFile),5000);
+        QTRY_VERIFY_WITH_TIMEOUT(QFileInfo(pidFile).size()>0,5000);
         QFile pidInput(pidFile);
         QVERIFY(pidInput.open(QIODevice::ReadOnly));
         const auto childPid=pidInput.readAll().trimmed().toULong();
