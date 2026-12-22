@@ -1,16 +1,32 @@
 # 05_软件开发成果 说明
 
+## 1. 模块目录与负责人（`SourceCode/` 下）
+
+| 目录 | 职责 | 关键类 / 对外接口 | 负责人 |
+|---|---|---|---|
+| `PVCase/` | 材料与工况、压力边界导入（只读）、约束 | `PVCasePanel`、`PVLoadCase`；`setPressureFromFluid(rows)` | 2 号 |
+| `PVGeometry/` | 参数化建模、Gmsh 网格、网格质量检查 | `PVModelBuilder`；`build(...)`、`mesh(h)` | 3 号 |
+| `PVSolver/` | 生成 `.inp`、调 `ccx.exe`、解析 `.frd/.dat` | `InpWriter`、`OperatorCalculiXSolve`、`FrdParser`；`run(job)` | 4 号 |
+| `PVFluid/` | 物性插值、Re 判别、损失、逐段推进、汽蚀/外压 | `PressureSolver`、`FluidLibrary`；`solve(case) -> PressureResult` | 5 号 |
+| `PVPost/` | 云图、壁厚路径线性化、曲线 | `PVPostView`、`PathLinearize`；`show(result)` | 6 号 |
+| `PVData/` | HDF5 存取、CSV/报告导出、集成打包 | `PVProject`、`ReportWriter`；`save/load`、`export` | 7 号 |
+| `PVValidation/` | 输入校验、错误码、日志（纯库，可单测） | `PVValidator`；`validate(field, value) -> Code` | 1 号 |
+
+每个模块目录内必须有 `README.md`（职责、负责人、接口、编译方法、提交范围），模板见上述七个目录现有内容。
+
+## 2. 其他子目录
+
 | 子目录 | 放什么 | 命名建议 |
 |---|---|---|
-| `SourceCode/` | FastCAE 二次开发源码（基于 FastCAE 开源基座分叉后的自有模块） | 保留上游目录结构，自有改动集中在 `PVFluid/`（流体工况）、`OperatorsModel/`（CalculiX 封装）、`GUIDialog/` 等 |
-| `Models/` | 几何与网格模型（Git LFS） | `pipe_D508_t10_L3000.stp`、`pipe_20mm.msh` |
-| `TestCases/` | 每个用例的输入卡 + 期望结果 | `T-013/`（含 `.rad`、`output/`、`expected.md`） |
-| `Version V1.0/` | 版本说明：功能清单、已知缺陷、tag、可执行包获取方式 | `V1.0_版本说明.md` |
-| `Version V2.0/` | 同上，注明相对 V1.0 的改进项 | `V2.0_版本说明.md` |
+| `Models/` | 几何与网格模型、样例 `.inp`、求解日志（Git LFS） | `pipe_D508_t10_L3000.stp`、`pipe_20mm.msh` |
+| `TestCases/` | 自测算例输入 + 期望结果 + 执行记录 | `T-0xx_模块_日期.txt`，如 `T-021_PVFluid_1223.txt` |
+| `Version_V1.0/` | 版本说明：功能清单、已知缺陷、tag、可执行包获取方式 | `V1.0_版本说明.md` |
+| `Version_V2.0/` | 同上，注明相对 V1.0 的改进项 | `V2.0_版本说明.md` |
 | `DevelopmentRecord/` | 分工表、周报、贡献记录、会议纪要 | `贡献记录.md` |
 
-## 源码引入方式（推荐）
+## 3. 源码引入与提交
 
-1. 上游 FastCAE 基座作为 `SourceCode/upstream/` 子模块或直接 vendored（注明 commit 与许可证）。
-2. 自有功能放在独立目录，尽量不改上游文件；必须改时在 `SourceCode/UPSTREAM_CHANGES.md` 逐条登记「文件 - 行 - 原因」，便于代码评审与后续升级。
+1. 上游 FastCAE 基座作为 `SourceCode/upstream/` 子模块或 vendored（注明 commit 与许可证）。
+2. 自有功能**只写在自己的模块目录**，尽量不改上游文件；必须改时在 `SourceCode/UPSTREAM_CHANGES.md` 逐条登记「文件 - 行 - 原因」，便于代码评审与后续升级。
 3. 构建脚本统一放 `SourceCode/build.ps1`，参数化 `-ToolsDir`、`-QtDir`，禁止硬编码本机路径。
+4. 不提交 `build/`、`*.exe`、`*.dll`、`*.frd`；大文件走 Git LFS（见 `docs/协作规范.md` §5）。
