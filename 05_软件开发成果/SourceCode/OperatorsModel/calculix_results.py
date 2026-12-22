@@ -10,7 +10,11 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 
 
-class CalculiXResultError(RuntimeError):
+class CalculiXError(RuntimeError):
+    """Base class for input, execution and result errors."""
+
+
+class CalculiXResultError(CalculiXError):
     """Requested solver results are missing, malformed or incomplete."""
 
 
@@ -63,8 +67,11 @@ def read_frd(path: Path) -> tuple[dict, dict, dict, float]:
     mode, name, labels, rows = '', '', [], {}
     header, latest_time, latest_key = None, None, None
     expected = None
+    terminated = False
     try:
         for line in path.read_text(encoding='ascii', errors='strict').splitlines():
+            if line.strip() == '9999':
+                terminated = True
             if line.startswith('    2C'):
                 if mode:
                     raise CalculiXResultError('Unterminated FRD block')
@@ -118,7 +125,7 @@ def read_frd(path: Path) -> tuple[dict, dict, dict, float]:
                         raise CalculiXResultError('Missing result components')
                     datasets[(header, name)] = {n: tuple(v[i] for i in indices) for n, v in rows.items()}
                 mode = ''
-        if mode or not coordinates or latest_key is None:
+        if mode or not terminated or not coordinates or latest_key is None:
             raise CalculiXResultError('Empty or truncated FRD')
         displacements = datasets.get((latest_key, 'DISP'))
         stresses = datasets.get((latest_key, 'STRESS'))

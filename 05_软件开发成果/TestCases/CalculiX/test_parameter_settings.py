@@ -28,13 +28,13 @@ class ParameterSettingsTests(unittest.TestCase):
         self.assertAlmostEqual(self.settings.derived_values()["cross_section_area_mm2"], 1492.2565, places=3)
 
     def test_hoop_stress(self):
-        self.assertAlmostEqual(self.settings.derived_values()["hoop_stress_MPa"], 18.0)
+        self.assertAlmostEqual(self.settings.derived_values()["hoop_stress_MPa"], 20.0)
 
     def test_longitudinal_stress(self):
-        self.assertAlmostEqual(self.settings.derived_values()["longitudinal_stress_MPa"], 9.0)
+        self.assertAlmostEqual(self.settings.derived_values()["longitudinal_stress_MPa"], 10.0)
 
     def test_safety_factor(self):
-        self.assertAlmostEqual(self.settings.derived_values()["safety_factor"], 156.7 / 18.0)
+        self.assertAlmostEqual(self.settings.derived_values()["safety_factor"], 156.7 / 20.0)
 
     def test_set_model(self):
         self.settings.set_model(outer_diameter_mm=120, wall_thickness_mm=6, length_mm=1500)

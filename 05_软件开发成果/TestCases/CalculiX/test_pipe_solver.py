@@ -36,6 +36,12 @@ class PipePressureSolverTests(unittest.TestCase):
         result = PipePressureSolver(self.settings, closed_ends=False, samples=3).solve()
         self.assertEqual(result.points[0].axial_stress_MPa, 0.0)
 
+    def test_open_end_displacement_satisfies_hookes_law(self):
+        solver = PipePressureSolver(self.settings,closed_ends=False,samples=2)
+        point=solver.solve().points[-1]
+        expected=point.radius_mm*(point.hoop_stress_MPa-self.settings.config['material']['poisson_ratio']*point.radial_stress_MPa)/self.settings.config['material']['elastic_modulus_MPa']
+        self.assertAlmostEqual(point.displacement_mm,expected,places=12)
+
     def test_result_has_requested_points(self):
         result = PipePressureSolver(self.settings, samples=11).solve()
         self.assertEqual(len(result.points), 11)

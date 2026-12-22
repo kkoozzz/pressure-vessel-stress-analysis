@@ -15,12 +15,9 @@ from typing import Any, Sequence
 
 from parameter_settings import ParameterSettings, validate_config
 from calculix_mesh import MeshError, closed_end_reference, identifier, read_mesh
-from calculix_results import CalculiXResultError, ParsedResults, parse_calculix_results
+from calculix_results import CalculiXError, CalculiXResultError, ParsedResults, parse_calculix_results
 from pipe_solver import PipePressureSolver
 
-
-class CalculiXError(RuntimeError):
-    code = 'PV-E006'
 
 
 class CalculiXInputError(CalculiXError):
