@@ -3,4 +3,5 @@ __pycache__/
 .venv/
 .idea/
 .vscode/
+.DS_Store
 output/
