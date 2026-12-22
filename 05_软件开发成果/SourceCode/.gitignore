@@ -1,0 +1,16 @@
+# 编译产物不入库
+build/
+out/
+output/
+CMakeFiles/
+CMakeCache.txt
+cmake_install.cmake
+*.exe
+*.dll
+*.obj
+*.pdb
+*.ilk
+*.exp
+*.lib
+*.user
+CMakeLists.txt.user
