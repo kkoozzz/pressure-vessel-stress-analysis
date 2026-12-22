@@ -2,6 +2,7 @@
 // 接口不变：输出 MeshData（nodes/nodeIds/elements/elementIds/innerFaces/endFaces/leftEndNodes/rightEndNodes），
 // 可经 exportModelInp() 生成对接 4 号 CalculiX adapter 的模型片段。
 #include "PVModelBuilder.h"
+#include "PVModelPathInternal.h"
 
 #include <BRepAlgoAPI_Cut.hxx>
 #include <BRepAlgoAPI_Fuse.hxx>
@@ -228,6 +229,7 @@ BuildResult PVModelBuilder::buildBentPipe(double D, double t, double L1, double 
     _bent = true;
     _teeGeom = TeeGeometry{};
     _tee = false;
+    _pathItems.clear(); _path = false;
     r.ok = true;
     r.message = "弯头管道参数校验通过（OCC 实体 + gmsh 网格请调用 meshByGmsh）";
     return r;
@@ -236,7 +238,7 @@ BuildResult PVModelBuilder::buildBentPipe(double D, double t, double L1, double 
 BuildResult PVModelBuilder::meshByGmsh(const MeshParams& params, MeshData& out, const std::string& workDir,
                                        const std::string& gmshExe) const {
     BuildResult r;
-    if (!_bent && !_tee) { r.message = "meshByGmsh() 仅用于弯头/三通模型：请先调用 buildBentPipe(...) 或 buildTee(...)"; return r; }
+    if (!_bent && !_tee && !_path) { r.message = "meshByGmsh() 仅用于弯头/三通/多弯头模型：请先调用 buildBentPipe/buildTee/buildPipePath"; return r; }
     if (params.h <= 0.0) { r.message = "Gmsh 网格需要目标单元尺寸 params.h > 0（mm）"; return r; }
     std::error_code ec;
     std::filesystem::create_directories(workDir, ec);
@@ -244,7 +246,11 @@ BuildResult PVModelBuilder::meshByGmsh(const MeshParams& params, MeshData& out, 
     const std::string step = workDir + "/pipe_bend.step";
     const std::string msh = workDir + "/pipe_bend.msh";
     if (_bent) { if (!writeBentPipeStep(_bend, step, r.message)) return r; }
-    else { if (!writeTeePipeStep(_teeGeom, step, r.message)) return r; }
+    else if (_tee) { if (!writeTeePipeStep(_teeGeom, step, r.message)) return r; }
+    else {
+        const Segment& s0 = _segments.front();
+        if (!pathdetail::writePathPipeStep(s0.D, s0.t, _pathItems, step, r.message)) return r;
+    }
 
     // 调 gmsh.exe（批处理）：直接 spawn 进程（不经 cmd.exe，避免引号/正斜杠解析问题）
     {
@@ -387,6 +393,47 @@ BuildResult PVModelBuilder::meshByGmsh(const MeshParams& params, MeshData& out, 
             const double rr = distToCenterline(ctx, cx, cy, cz);
             if (rr < Rm) md.innerFaces.insert(md.innerFaces.end(), {elemIds[e], face});
         }
+    } else if (_path) {
+        // 多弯头路径：入口端面 z=0（原点附近）、出口端面沿最后直管末端平面；壁面按到中心线路径距离分内/外
+        const Segment& s0 = _segments.front();
+        const double Ro = s0.D * 0.5, Ri = Ro - s0.t, Rm = 0.5 * (Ri + Ro);
+        const double eps = 1e-6 * std::max(1.0, s0.D);
+        const auto prims = pathdetail::buildPrims(_pathItems, 1.5 * s0.D);
+        double ex = 0.0, ez = 0.0, dxe = 0.0, dze = 1.0, ph = 0.0;
+        for (const auto& it : _pathItems) {
+            if (!it.isBend) { ex += it.length * std::sin(ph); ez += it.length * std::cos(ph); }
+            else {
+                const double Rb = it.Rb > 0.0 ? it.Rb : 1.5 * s0.D;
+                const double th = it.angleDeg * kPi / 180.0;
+                const double cx = ex + Rb * std::cos(ph), cz = ez - Rb * std::sin(ph);
+                ph += th;
+                ex = cx - Rb * std::cos(ph); ez = cz + Rb * std::sin(ph);
+            }
+        }
+        dxe = std::sin(ph); dze = std::cos(ph);
+        for (const auto& kv : fmap) {
+            if (kv.second.count != 1) continue;
+            const int e = kv.second.elem, face = kv.second.face;
+            const int* nd = &elems[size_t(e) * stride];
+            const auto p1 = P(nd[kFace[face - 1][0]]), p2 = P(nd[kFace[face - 1][1]]), p3 = P(nd[kFace[face - 1][2]]);
+            const double cx = (p1[0] + p2[0] + p3[0]) / 3.0, cy = (p1[1] + p2[1] + p3[1]) / 3.0, cz = (p1[2] + p2[2] + p3[2]) / 3.0;
+            bool onInlet = true, onOutlet = true;
+            for (const auto& p : {p1, p2, p3}) {
+                if (std::fabs(p[2]) > eps || std::fabs(p[0]) > Ro + eps || std::fabs(p[1]) > Ro + eps) onInlet = false;
+                if (std::fabs((p[0] - ex) * dxe + (p[2] - ez) * dze) > eps) onOutlet = false;
+            }
+            if (onInlet || onOutlet) {
+                md.endFaces.insert(md.endFaces.end(), {elemIds[e], face});
+                for (int k = 0; k < stride; ++k) {
+                    const auto p = P(nd[k]);
+                    if (onInlet && std::fabs(p[2]) <= eps && std::fabs(p[0]) <= Ro + eps && std::fabs(p[1]) <= Ro + eps) leftNodes.insert(nd[k]);
+                    if (onOutlet && std::fabs((p[0] - ex) * dxe + (p[2] - ez) * dze) <= eps) rightNodes.insert(nd[k]);
+                }
+                continue;
+            }
+            const double rr = pathdetail::distToPath(prims, cx, cy, cz);
+            if (rr < Rm) md.innerFaces.insert(md.innerFaces.end(), {elemIds[e], face});
+        }
     } else {
         // 三通：主管 z∈[0,Lm]、支管 x∈[0,Lb] 于 z=zb 引出（+X）
         const TeeCtx tc = makeTeeCtx(_teeGeom);
@@ -430,7 +477,8 @@ BuildResult PVModelBuilder::meshByGmsh(const MeshParams& params, MeshData& out, 
 
     out = std::move(md);
     r.ok = true;
-    r.message = _bent ? "弯头 C3D10/C3D4 网格生成成功（OCC 实体 + gmsh）" : "三通 C3D10/C3D4 网格生成成功（OCC 实体 + gmsh）";
+    r.message = _bent ? "弯头 C3D10/C3D4 网格生成成功（OCC 实体 + gmsh）"
+                      : (_tee ? "三通 C3D10/C3D4 网格生成成功（OCC 实体 + gmsh）" : "多弯头路径 C3D10/C3D4 网格生成成功（OCC 实体 + gmsh）");
     return r;
 }
 
@@ -458,6 +506,7 @@ BuildResult PVModelBuilder::buildTee(double D, double t, double L1, double L2, d
     _teeGeom = TeeGeometry{D, t, L1, L2, branchZ, Db, tb, Lb};
     _tee = true;
     _bent = false; _bend = BentGeometry{};
+    _path = false; _pathItems.clear();
     _segments = {Segment{D, t, Lm, 0.0}};
     _fittings = {Fitting{Fitting::Type::Tee, 0.0, 0.0, 1.5}};
     r.ok = true;

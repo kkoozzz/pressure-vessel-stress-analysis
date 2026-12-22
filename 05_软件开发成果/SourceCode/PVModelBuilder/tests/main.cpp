@@ -395,6 +395,80 @@ int main() {
         }
     }
 
+    // ---------- v0.2 多弯头路径：直管120→弯头90(Rb150)→直管100→弯头45(Rb150)→直管120 ----------
+    {
+        PVModelBuilder pb;
+        const double kPiT = 3.14159265358979323846;
+        using PI = PVModelBuilder::PathItem;
+        auto S = [](double len) { PI a; a.isBend = false; a.length = len; return a; };
+        auto B = [](double ang, double rb) { PI a; a.isBend = true; a.angleDeg = ang; a.Rb = rb; return a; };
+        const std::vector<PI> items = {S(120.0), B(90.0, 150.0), S(100.0), B(45.0, 150.0), S(120.0)};
+        BuildResult rp = pb.buildPipePath(100.0, 5.0, items);
+        CHECK(rp.ok, "v0.2 buildPipePath(90+45 two bends) ok");
+        CHECK(pb.isMultiPath() && pb.pathItems().size() == 5, "v0.2 pathItems kept (5 items)");
+        {
+            PVModelBuilder pm;
+            const std::vector<PI> ms = {S(60.0), S(60.0), B(90.0, 150.0), S(100.0), B(45.0, 150.0), S(120.0)};
+            BuildResult rm = pm.buildPipePath(100.0, 5.0, ms);
+            CHECK(rm.ok && pm.pathItems().size() == 5 && std::fabs(pm.pathItems().front().length - 120.0) < 1e-9,
+                  "v0.2 adjacent straight segments merged (60+60 -> 120)");
+        }
+        CHECK(!PVModelBuilder().buildPipePath(100.0, 5.0, {B(90.0, 150.0), S(100.0)}).ok, "v0.2 reject path starting with bend");
+        CHECK(!PVModelBuilder().buildPipePath(100.0, 5.0, {S(100.0), B(90.0, 150.0)}).ok, "v0.2 reject path ending with bend");
+        CHECK(!PVModelBuilder().buildPipePath(100.0, 5.0, {S(100.0), B(90.0, 150.0), B(45.0, 150.0), S(100.0)}).ok, "v0.2 reject adjacent bends");
+        CHECK(!PVModelBuilder().buildPipePath(100.0, 5.0, {S(100.0), B(30.0, 150.0), S(100.0)}).ok, "v0.2 reject bend angle 30");
+        CHECK(!PVModelBuilder().buildPipePath(100.0, 5.0, {S(100.0), B(90.0, 80.0), S(100.0)}).ok, "v0.2 reject Rb=0.8D");
+        CHECK(!PVModelBuilder().buildPipePath(100.0, 5.0, {S(100.0), S(0.0), S(100.0)}).ok, "v0.2 reject zero-length straight");
+        {
+            PVModelBuilder pw; const std::vector<PI> shortB = {S(100.0), B(90.0, 120.0), S(100.0)};
+            BuildResult rw = pw.buildPipePath(100.0, 5.0, shortB);
+            CHECK(rw.ok && !rw.warnings.empty(), "v0.2 warn short-radius bend in path (Rb=1.2D)");
+        }
+        MeshData pm;
+        CHECK(!pb.mesh(p3, pm).ok, "v0.2 structured mesh() rejects multi-bend path model");
+
+        const char* envP = std::getenv("PV_GMSH_EXE");
+        const std::string gmshExe = envP ? std::string(envP)
+            : std::string("E:/APPRadioss/FITK_Component/FITKGmshExeDriver/gmsh/gmsh.exe");
+        if (std::ifstream(gmshExe).good()) {
+            MeshParams mp; mp.h = 20.0; mp.secondOrder = true;
+            BuildResult rg = pb.meshByGmsh(mp, pm, "pipe_path_work", gmshExe);
+            CHECK(rg.ok, "v0.2 path meshByGmsh(C3D10, h=20) ok :: " + rg.message);
+            if (rg.ok) {
+                CHECK(pm.elementType == "C3D10" && pm.nodesPerElement == 10 && pm.nodeCount() > 1000 && pm.elementCount() > 1000,
+                      "v0.2 path mesh C3D10 non-empty");
+                CHECK(!pm.innerFaces.empty() && !pm.leftEndNodes.empty() && !pm.rightEndNodes.empty(),
+                      "v0.2 path mesh sets non-empty (inner_faces/left_end/right_end)");
+                CHECK(pm.branchEndNodes.empty(), "v0.2 path mesh has no branch_end");
+                const double totalLen = 120.0 + 100.0 + 120.0 + 150.0 * (kPiT / 2.0) + 150.0 * (kPiT / 4.0);
+                const double vexact = kPiT * (50.0 * 50.0 - 45.0 * 45.0) * totalLen;
+                std::unordered_map<int, int> pid; for (int i = 0; i < pm.nodeCount(); ++i) pid[pm.nodeIds[i]] = i;
+                auto pp = [&](int nid, int c) { return pm.nodes[pid[nid] * 3 + c]; };
+                double pvol = 0.0; int pbad = 0;
+                for (int e = 0; e < pm.elementCount(); ++e) {
+                    const int* nd = &pm.elements[size_t(e) * pm.nodesPerElement];
+                    double q[4][3]; for (int a = 0; a < 4; ++a) for (int c = 0; c < 3; ++c) q[a][c] = pp(nd[a], c);
+                    double ab[3] = {q[1][0] - q[0][0], q[1][1] - q[0][1], q[1][2] - q[0][2]};
+                    double ac[3] = {q[2][0] - q[0][0], q[2][1] - q[0][1], q[2][2] - q[0][2]};
+                    double ad[3] = {q[3][0] - q[0][0], q[3][1] - q[0][1], q[3][2] - q[0][2]};
+                    const double vv = (ab[0] * (ac[1] * ad[2] - ac[2] * ad[1]) - ab[1] * (ac[0] * ad[2] - ac[2] * ad[0])
+                                     + ab[2] * (ac[0] * ad[1] - ac[1] * ad[0])) / 6.0;
+                    if (vv <= 0) ++pbad; pvol += std::fabs(vv);
+                }
+                CHECK(pbad == 0, "v0.2 path all tet corner volumes positive");
+                CHECK(std::fabs(pvol - vexact) / vexact < 0.04, "v0.2 path mesh volume within 4% of analytic (pi*(Ro^2-Ri^2)*totalLen)");
+                GeometryInfo pgi; BuildResult prg = pb.importGeometry("pipe_path_work/pipe_bend.step", pgi);
+                CHECK(prg.ok && pgi.solids == 1 && pgi.valid, "v0.2 path STEP solids=1 & valid");
+                CHECK(prg.ok && std::fabs(pgi.volume_mm3 - vexact) / vexact < 0.005, "v0.2 path OCC solid volume within 0.5% of analytic");
+                const bool expP = pb.exportModelInp(pm, "pipe_path_model_demo.inp");
+                CHECK(expP, "v0.2 export multi-bend model .inp (pipe_path_model_demo.inp)");
+                MeshData pimp; BuildResult pri = pb.importMeshInp("pipe_path_model_demo.inp", pimp);
+                CHECK(pri.ok && pimp.elementCount() == pm.elementCount() && pimp.innerFaces == pm.innerFaces,
+                      "FR-02 importMeshInp multi-bend roundtrip matches");
+            }
+        }
+    }
+
     std::printf("\n---- summary ----\nPASS: %d   FAIL: %d   total: %d\n", gPass, gFail, gPass + gFail);
     return gFail == 0 ? 0 : 1;
 }

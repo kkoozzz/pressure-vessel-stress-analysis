@@ -15,6 +15,7 @@ add_library(PVModelBuilder STATIC
     PVModelBuilder.cpp
     PVModelBent.cpp
     PVModelIO.cpp
+    PVModelPath.cpp
 )
 target_include_directories(PVModelBuilder PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_include_directories(PVModelBuilder PRIVATE "${OCC_DIR}/include")
