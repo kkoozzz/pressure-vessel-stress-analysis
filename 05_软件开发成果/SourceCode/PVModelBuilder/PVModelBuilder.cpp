@@ -166,6 +166,50 @@ BuildResult PVModelBuilder::mesh(const MeshParams& p, MeshData& out) const {
     return r;
 }
 
+bool PVModelBuilder::exportModelInp(const MeshData& m, const std::string& path) const {
+    const int Nt = m.circumDiv, Nr = m.radialLayers, Nz = m.axialDiv;
+    if (Nt <= 0 || Nr <= 0 || Nz <= 0) return false;
+    if (m.nodeCount() != Nt * (Nr + 1) * (Nz + 1) || m.elementCount() != Nt * Nr * Nz) return false;
+
+    std::ofstream f(path);
+    if (!f) return false;
+
+    f << "** PVModelBuilder straight-pipe model fragment for CalculiX adapter (4 号, *INCLUDE)\n";
+    f << "** units: mm-N-MPa ; pipe axis = +Z ; pressure face = inner_wall (C3D8 S6)\n";
+    f << "*NODE\n";
+    f << std::setprecision(10);
+    for (size_t i = 0; i < m.nodeIds.size(); ++i)
+        f << m.nodeIds[i] << ", " << m.nodes[i * 3] << ", " << m.nodes[i * 3 + 1] << ", " << m.nodes[i * 3 + 2] << "\n";
+
+    f << "*ELEMENT, TYPE=C3D8, ELSET=ALL_ELEMENTS\n";
+    for (size_t i = 0; i < m.elementIds.size(); ++i) {
+        f << m.elementIds[i];
+        for (int k = 0; k < 8; ++k) f << ", " << m.elements[i * 8 + k];
+        f << "\n";
+    }
+
+    // 节点编号公式与 mesh() 一致：(k*(Nr+1)+j)*Nt + (i % Nt) + 1
+    auto nid = [Nt, Nr](int i, int j, int k) { return ((k * (Nr + 1) + j) * Nt + (i % Nt)) + 1; };
+    auto writeSet = [&f](const char* name, const std::vector<int>& ids) {
+        f << "*NSET, NSET=" << name << "\n";
+        for (size_t a = 0; a < ids.size(); a += 16) {
+            const size_t b = std::min(ids.size(), a + 16);
+            for (size_t i = a; i < b; ++i) f << (i == a ? "" : ", ") << ids[i];
+            f << "\n";
+        }
+    };
+    std::vector<int> left, right;
+    for (int j = 0; j <= Nr; ++j)
+        for (int i = 0; i < Nt; ++i) { left.push_back(nid(i, j, 0)); right.push_back(nid(i, j, Nz)); }
+    writeSet("left_end", left);
+    writeSet("right_end", right);
+
+    f << "*SURFACE, TYPE=ELEMENT, NAME=inner_wall\n";
+    for (size_t i = 0; i + 1 < m.innerFaces.size(); i += 2)
+        f << m.innerFaces[i] << ", S" << m.innerFaces[i + 1] << "\n";
+    return bool(f);
+}
+
 bool PVModelBuilder::exportMeshInp(const MeshData& m, const std::string& path) const {
     std::ofstream f(path);
     if (!f) return false;

@@ -35,6 +35,12 @@ public:
     // 调试导出：只写 *NODE / *ELEMENT（供快速跑 ccx 验证；正式 .inp 由 4 号 InpWriter 生成）
     bool exportMeshInp(const MeshData& m, const std::string& path) const;
 
+    // 导出对接 4 号 CalculiX adapter（feature/solve-calculix，*INCLUDE 读取）的模型片段 .inp：
+    //   *NODE / *ELEMENT, TYPE=C3D8, ELSET=ALL_ELEMENTS
+    //   *NSET, NSET=left_end / *NSET, NSET=right_end（每行 <=16 个节点号）
+    //   *SURFACE, TYPE=ELEMENT, NAME=inner_wall（每行 "elem_id, S6"，S6 = C3D8 第 6 面 = 内壁）
+    bool exportModelInp(const MeshData& m, const std::string& path) const;
+
     const std::vector<Segment>& segments() const { return _segments; }
     const std::vector<Fitting>& fittings() const { return _fittings; }
     bool isBuilt() const { return !_segments.empty(); }

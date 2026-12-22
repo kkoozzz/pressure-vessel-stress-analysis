@@ -6,6 +6,8 @@
 #include <array>
 #include <cmath>
 #include <cstdio>
+#include <fstream>
+#include <sstream>
 #include <string>
 #include <vector>
 
@@ -130,6 +132,20 @@ int main() {
 
     bool exported = b3.exportMeshInp(m3, "pipe_mesh_demo.inp");
     CHECK(exported, "DN500 export mesh-only .inp (pipe_mesh_demo.inp)");
+
+    // 对接 4 号 adapter（feature/solve-calculix）：模型片段需含 ALL_ELEMENTS / inner_wall(S6) / left_end / right_end
+    bool exportedModel = b3.exportModelInp(m3, "pipe_model_demo.inp");
+    CHECK(exportedModel, "DN500 export adapter model .inp (pipe_model_demo.inp)");
+    {
+        std::ifstream in("pipe_model_demo.inp");
+        std::stringstream ss; ss << in.rdbuf();
+        const std::string txt = ss.str();
+        CHECK(txt.find("*ELEMENT, TYPE=C3D8, ELSET=ALL_ELEMENTS") != std::string::npos, "model inp has ELSET=ALL_ELEMENTS");
+        CHECK(txt.find("*NSET, NSET=left_end") != std::string::npos && txt.find("*NSET, NSET=right_end") != std::string::npos,
+              "model inp has NSET left_end / right_end");
+        CHECK(txt.find("*SURFACE, TYPE=ELEMENT, NAME=inner_wall") != std::string::npos, "model inp has SURFACE inner_wall");
+        CHECK(txt.find("1, S6") != std::string::npos, "model inp inner_wall uses C3D8 S6 faces");
+    }
 
     // ---------- 非法输入与告警（对应 T-008/T-010 边界/异常口径） ----------
     CHECK(!PVModelBuilder().build(50.0, 10.0, 3000.0).ok, "reject D=50 (<60)");
