@@ -488,7 +488,7 @@ QWidget *PipeWizardDialog::buildHandoffPage()
     for (const QString &text : labels) {
         auto *b = new QPushButton(text, page);
         b->setEnabled(false);
-        b->setToolTip(QStringLiteral("下游模块尚未接入（接口见 docs/接口规范.md v0.2）"));
+        b->setToolTip(QStringLiteral("下游模块尚未接入（接口见 docs/接口规范.md v1.0）"));
         btns->addWidget(b);
     }
     lay->addLayout(btns);
@@ -962,7 +962,7 @@ void PipeWizardDialog::refreshHandoffView()
     const FluidCaseInput f = fluidInput();
     const FluidPreviewResult &r = m_lastFluid;
     QStringList lines;
-    lines << QStringLiteral("【2 号界面 → 下游模块 数据交接摘要（接口规范 v0.2）】");
+    lines << QStringLiteral("【2 号界面 → 下游模块 数据交接摘要（接口规范 v1.0）】");
     lines << QStringLiteral("工程单位：mm–N–MPa–s–t；管轴：全局 Z；外部环境 p_ext = %1 MPa").arg(fmt(f.pExtKPa / 1000.0, 6));
     lines << QString();
     lines << QStringLiteral("▸ 3 号（建模/网格）：D=%1 mm，t=%2 mm，L=%3 mm；弯头 %4°、R_b=%5 mm（%6D）")

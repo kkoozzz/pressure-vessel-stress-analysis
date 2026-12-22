@@ -1,7 +1,7 @@
 # PVUI —— 压力管道应力分析界面骨架（2 号）
 
 对应分工（新版）：**2 号 张质彬 —— 软件总体设计、界面及交互开发**；质量职责：需求评审、设计评审。
-对应需求：《需求规格 v1.3》FR-04、FR-05、FR-13（界面部分）、§6 异常处理；接口约定见 `docs/接口规范.md v0.2`（草案，`feature/io-spec-v02`）。
+对应需求：《需求规格 v1.4》FR-04、FR-05、FR-13（界面部分）、§6 异常处理；接口约定见 `docs/接口规范.md v1.0`（定稿，已合入 main）。
 
 ## 1. 本模块做了什么
 
@@ -64,7 +64,7 @@ cmake --build build --config Release
 1. **宿主入口（2 号负责）**：在 FastCAE（FITK）中注册 `QAction`（如 Analysis 页“Pipe Stress”），槽函数创建 `PV::PipeWizardDialog` 并 `show()`；该对话框不依赖具体求解器，可直接嵌入 `GUIDialog/` 或 `OperatorsModel/`。
 2. **校验（1 号 PVValidation）**：本骨架已链接 `../PVValidation` 静态源并调用 `PV::Validator::validateNumber / validateGeometry / validateMaterial`；全角归一化在界面入口先做（R-004）。`PVValidation` 尚无责任人，后续如需新增流体字段校验规则（IH-13~IH-15）可直接调用 `PV::CheckResult`。
 3. **流体计算（5 号 PVFluid）**：当前 `PreviewFluidCalculator::compute()` 是联调用单段预览实现（固定 5 种介质物性、单段直管）；`PVFluid` 就绪后，在 `refreshPreviewView()` / `validateStep(2)` 中用 `PVFluid` 结果替换 `PreviewFluidCalculator`，界面数据结构 `FluidCaseInput` 与接口规范 §4.1 字段一一对应，输出净压 Δp 按 §4.3。
-4. **求解（4 号 CalculiX）**：`handoffText` 已按接口规范 v0.2 生成摘要；4 号算子就绪后，把“生成 .inp / 运行 CalculiX”按钮接入 `OperatorCalculiXSolve`。
+4. **求解（4 号 CalculiX）**：`handoffText` 已按接口规范 v1.0 生成摘要；4 号算子就绪后，把“生成 .inp / 运行 CalculiX”按钮接入 `OperatorCalculiXSolve`。
 5. **后处理（6 号）/ 集成导出（7 号）**：占位按钮已预留，接入 `GraphVTKViewAdaptorField` 与 HDF5/CSV/报告导出。
 
 ## 6. 已知限制（V1.0 前待办）

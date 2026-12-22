@@ -42,7 +42,7 @@ class PipeWizardDialog : public QDialog
 public:
     explicit PipeWizardDialog(QWidget *parent = nullptr);
 
-    // 供 FastCAE 宿主或后续模块读取当前界面状态（接口规范 v0.2）
+    // 供 FastCAE 宿主或后续模块读取当前界面状态（接口规范 v1.0）
     PipeGeometry geometryInput() const;
     MaterialInput materialInput() const;
     FluidCaseInput fluidInput() const;
