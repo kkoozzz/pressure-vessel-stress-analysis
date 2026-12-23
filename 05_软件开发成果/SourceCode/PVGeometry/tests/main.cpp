@@ -1,5 +1,6 @@
 // PVModelBuilderTests: 几何/网格模块自测（FR-01 / FR-03 初版断言）
 // 说明：输出用 ASCII，避免控制台代码页导致乱码；用例编号对应 docs/测试用例-T.md T-001 / T-002。
+// Q-10 口径：直管 C3D8 的 h = 壁厚方向径向单元高度（0 < h <= t/2）；弯头/三通 gmsh 的 h = 特征尺寸。
 #include "PVModelBuilder.h"
 
 #include <BRepPrimAPI_MakeBox.hxx>
@@ -100,22 +101,41 @@ int main() {
     bool jacOk = true;
     for (int e = 0; e < m.elementCount(); ++e) if (detJCenter(m.nodes, &m.elements[e * 8]) <= 0.0) jacOk = false;
     CHECK(jacOk, "T-001 all elements Jacobian(det) > 0 at center");
+    CHECK(std::fabs(m.hMm - 10.0 / 3.0) < 1e-9 && !m.hFeatureSize, "T-001 hMm = radial height t/Nr = 10/3 mm (Q-10)");
+    {
+        MeshQualityReport qr;
+        BuildResult qres = PVModelBuilder::assessMeshQuality(m, qr);
+        CHECK(qres.ok && qr.passed && qr.degenerate == 0, "T-001 structured C3D8 mesh quality passed (no inverted elems)");
+        std::printf("  [quality T-001] elements=%d maxAspectRatio=%.2f minJac=%.4g maxSkew=%.4f\n",
+                    qr.elementCount, qr.maxAspectRatio, qr.minJacobian, qr.maxSkewness);
+    }
 
-    // ---------- T-002 网格生成：Gmsh 前的结构化直管网格（DN500 基准） ----------
+    // ---------- T-002 网格生成（Q-10 口径） ----------
+    // 直管 C3D8：h 为壁厚方向径向单元高度，0 < h <= t/2（DN500 t=10 -> h<=5）；环/轴向密度自动推导
     PVModelBuilder b2;
     r = b2.build(508.0, 10.0, 50000.0);
     CHECK(r.ok, "T-002 build(DN500, L=50m) ok");
-    MeshParams q = PVModelBuilder::suggestParams(508.0, 10.0, 50000.0, 20.0);
-    CHECK(q.radialLayers >= 2, "T-002 radial layers >= 2");
-    CHECK(q.circumDiv * q.radialLayers * q.axialDiv <= 50000, "T-002 elements <= 50000 (NF-01)");
+    MeshParams q20 = PVModelBuilder::suggestParams(508.0, 10.0, 50000.0, 20.0);
+    CHECK(!q20.valid && q20.h == 0.0, "T-002 reject straight-pipe h=20mm > t/2=5mm (Q-10/IH-06)");
+    MeshParams q5 = PVModelBuilder::suggestParams(508.0, 10.0, 50000.0, 5.0);
+    CHECK(q5.valid && std::fabs(q5.h - 5.0) < 1e-12, "T-002 suggestParams(DN500,h=5mm) valid (h<=t/2)");
+    CHECK(q5.radialLayers == 2 && q5.radialLayers >= 2, "T-002 h=5mm -> radialLayers=ceil(t/h)=2");
+    CHECK(q5.circumDiv * q5.radialLayers * q5.axialDiv <= 50000, "T-002 h=5mm respects 50000 element cap (NF-01)");
     MeshData m2;
-    r = b2.mesh(q, m2);
-    CHECK(r.ok, "T-002 mesh ok with h=20mm suggested params");
+    r = b2.mesh(q5, m2);
+    CHECK(r.ok && std::fabs(m2.hMm - 5.0) < 1e-9 && !m2.hFeatureSize, "T-002 straight C3D8 mesh uses h=5mm radial height");
     CHECK(m2.radialLayers >= 2, "T-002 mesh radial layers >= 2");
 
-    MeshParams q5 = PVModelBuilder::suggestParams(508.0, 10.0, 50000.0, 5.0);
-    CHECK(q5.radialLayers >= 2 && q5.circumDiv * q5.radialLayers * q5.axialDiv <= 50000,
-          "T-002 h=5mm still respects radial>=2 and 50000 element cap");
+    MeshParams q25 = PVModelBuilder::suggestParams(508.0, 10.0, 50000.0, 2.5);
+    CHECK(q25.valid && q25.radialLayers == 4 && q25.circumDiv * q25.radialLayers * q25.axialDiv <= 50000,
+          "T-002 h=2.5mm -> radialLayers=4, still <=50000 elements");
+
+    MeshParams badH; badH.h = 20.0; badH.radialLayers = 2; badH.circumDiv = 48; badH.axialDiv = 10;
+    MeshData badM;
+    r = b2.mesh(badH, badM);
+    CHECK(!r.ok && r.message.find("PV-E001") != std::string::npos, "T-002 mesh() rejects straight C3D8 h=20mm > t/2 (PV-E001)");
+    MeshParams badH2; badH2.h = 2.0; badH2.radialLayers = 2; badH2.circumDiv = 48; badH2.axialDiv = 10;
+    CHECK(!b2.mesh(badH2, badM).ok, "T-002 mesh() rejects radialLayers=2 with actual height 5mm > h=2mm");
 
     // DN500 短管基准（与 CalculiX 实测网格一致：48x3x10）
     PVModelBuilder b3;
@@ -197,14 +217,37 @@ int main() {
         CHECK(hasGmsh, "gmsh.exe found for bent-pipe mesh test");
 
         if (hasGmsh) {
-            MeshParams mp; mp.h = 18.0; mp.secondOrder = true;
+            MeshParams mp; mp.h = 20.0; mp.secondOrder = true;  // T-002：Gmsh 单元尺寸 20mm（特征尺寸）
             BuildResult rg = bb.meshByGmsh(mp, bm, "pipe_bend_work", gmshExe);
-            CHECK(rg.ok, "v0.2 meshByGmsh(C3D10, h=18) ok :: " + rg.message);
+            CHECK(rg.ok, "T-002/v0.2 meshByGmsh(C3D10, h=20mm feature size) ok :: " + rg.message);
             if (rg.ok) {
                 CHECK(bm.elementType == "C3D10" && bm.nodesPerElement == 10 && bm.secondOrder, "v0.2 element type C3D10 second-order tet");
                 CHECK(bm.nodeCount() > 500 && bm.elementCount() > 500, "v0.2 bent mesh nodes/elements generated");
                 CHECK(bm.innerFaces.size() % 2 == 0 && bm.innerFaces.size() >= 2, "v0.2 bent mesh inner_faces non-empty");
                 CHECK(!bm.leftEndNodes.empty() && !bm.rightEndNodes.empty(), "v0.2 bent mesh left_end/right_end node sets non-empty");
+                CHECK(std::fabs(bm.hMm - 20.0) < 1e-12 && bm.hFeatureSize, "T-002 gmsh h=20mm recorded as feature size (Q-10)");
+                {
+                    MeshQualityReport qg;
+                    BuildResult qres = PVModelBuilder::assessMeshQuality(bm, qg);
+                    CHECK(qres.ok && qg.passed && qg.degenerate == 0, "T-002 gmsh C3D10 mesh quality passed (thresholds README §5)");
+                    std::printf("  [quality T-002 h=20] elements=%d maxAspectRatio=%.3f maxSkew=%.4f minJac=%.4g minVol=%.4g maxVol=%.4g\n",
+                                qg.elementCount, qg.maxAspectRatio, qg.maxSkewness, qg.minJacobian, qg.minVolume, qg.maxVolume);
+                }
+                // T-002 网格质量对比：同一弯头 h=20mm vs h=10mm（加密一倍）
+                {
+                    MeshData bm10;
+                    MeshParams mp10; mp10.h = 10.0; mp10.secondOrder = true;
+                    BuildResult rg10 = bb.meshByGmsh(mp10, bm10, "pipe_bend_work_h10", gmshExe);
+                    CHECK(rg10.ok, "T-002 gmsh C3D10 h=10mm comparison mesh ok");
+                    if (rg10.ok) {
+                        MeshQualityReport q10;
+                        BuildResult q10r = PVModelBuilder::assessMeshQuality(bm10, q10);
+                        CHECK(q10r.ok && q10.passed && q10.degenerate == 0, "T-002 h=10mm mesh quality passed");
+                        CHECK(bm10.elementCount() > bm.elementCount(), "T-002 h=10mm has more elements than h=20mm");
+                        std::printf("  [quality T-002 h=10] elements=%d maxAspectRatio=%.3f maxSkew=%.4f minJac=%.4g minVol=%.4g maxVol=%.4g\n",
+                                    q10.elementCount, q10.maxAspectRatio, q10.maxSkewness, q10.minJacobian, q10.minVolume, q10.maxVolume);
+                    }
+                }
 
                 // node id -> index
                 std::unordered_map<int, int> id2idx;
@@ -292,10 +335,17 @@ int main() {
 
                 // 一阶四面体 C3D4 也验证一次（较小网格）
                 MeshData bm4;
-                MeshParams mp4; mp4.h = 30.0; mp4.secondOrder = false;
+                MeshParams mp4; mp4.h = 10.0; mp4.secondOrder = false;
                 BuildResult rg4 = bb.meshByGmsh(mp4, bm4, "pipe_bend_work_c3d4", gmshExe);
                 CHECK(rg4.ok && bm4.elementType == "C3D4" && bm4.nodesPerElement == 4, "v0.2 meshByGmsh first-order C3D4 ok");
                 CHECK(rg4.ok && !bm4.innerFaces.empty() && !bm4.leftEndNodes.empty() && !bm4.rightEndNodes.empty(), "v0.2 C3D4 mesh faces/sets non-empty");
+                {
+                    MeshQualityReport q4;
+                    BuildResult q4r = PVModelBuilder::assessMeshQuality(bm4, q4);
+                    CHECK(q4r.ok && q4.passed && q4.degenerate == 0, "v0.2 C3D4 mesh quality passed (thresholds README §5)");
+                    std::printf("  [quality C3D4 h=10] elements=%d maxAspectRatio=%.3f maxSkew=%.4f minJac=%.4g\n",
+                                q4.elementCount, q4.maxAspectRatio, q4.maxSkewness, q4.minJacobian);
+                }
             }
         }
     }

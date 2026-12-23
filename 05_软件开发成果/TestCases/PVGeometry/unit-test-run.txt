@@ -1,6 +1,7 @@
-# PVModelBuilderTests execution record - 2026-12-22
+# PVGeometryTests execution record - 2026-12-23
 # env: MSVC 14.44 (v143) / CMake 4.3.1 / OpenCASCADE (Tools/Win64/OCC) / gmsh 4.5.4 / ccx 2.24
-# run: add E:/APPRadioss/Tools/Win64/OCC/bin to PATH, then run E:/PVModelBuilderBuild/Release/PVModelBuilderTests.exe
+# run: add E:/APPRadioss/Tools/Win64/OCC/bin to PATH, then run E:/PVGeometryBuild/Release/PVGeometryTests.exe
+# Q-10: straight C3D8 h = radial element height (0<h<=t/2); bent/tee/path gmsh h = feature size
 PASS  T-001 build(D=1000,t=10,L=3000) ok
 PASS  T-001 no warnings for t<=D/20
 PASS  T-001 mesh ok (48x3x10)
@@ -14,12 +15,19 @@ PASS  T-001 length == 3000 mm
 PASS  T-001 mesh volume within 0.5% of analytic
 PASS  T-001 all hex volumes positive (orientation ok)
 PASS  T-001 all elements Jacobian(det) > 0 at center
+PASS  T-001 hMm = radial height t/Nr = 10/3 mm (Q-10)
+PASS  T-001 structured C3D8 mesh quality passed (no inverted elems)
+  [quality T-001] elements=1440 maxAspectRatio=90.00 minJac=8022 maxSkew=0.0000
 PASS  T-002 build(DN500, L=50m) ok
-PASS  T-002 radial layers >= 2
-PASS  T-002 elements <= 50000 (NF-01)
-PASS  T-002 mesh ok with h=20mm suggested params
+PASS  T-002 reject straight-pipe h=20mm > t/2=5mm (Q-10/IH-06)
+PASS  T-002 suggestParams(DN500,h=5mm) valid (h<=t/2)
+PASS  T-002 h=5mm -> radialLayers=ceil(t/h)=2
+PASS  T-002 h=5mm respects 50000 element cap (NF-01)
+PASS  T-002 straight C3D8 mesh uses h=5mm radial height
 PASS  T-002 mesh radial layers >= 2
-PASS  T-002 h=5mm still respects radial>=2 and 50000 element cap
+PASS  T-002 h=2.5mm -> radialLayers=4, still <=50000 elements
+PASS  T-002 mesh() rejects straight C3D8 h=20mm > t/2 (PV-E001)
+PASS  T-002 mesh() rejects radialLayers=2 with actual height 5mm > h=2mm
 PASS  DN500 benchmark mesh 2112 nodes / 1440 elems (CalculiX verified)
 PASS  DN500 inner face[0] = (elem 1, face 6)
 PASS  DN500 all inner/end face ids valid
@@ -56,11 +64,27 @@ PASS  gmsh.exe found for bent-pipe mesh test
 ******        Transferring Shape, ShapeType = 0                      ******
 ** WorkSession : Sending all data
  Step File Name : pipe_bend_work/pipe_bend.step(414 ents)  Write  Done
-PASS  v0.2 meshByGmsh(C3D10, h=18) ok :: 弯头 C3D10/C3D4 网格生成成功（OCC 实体 + gmsh）
+PASS  T-002/v0.2 meshByGmsh(C3D10, h=20mm feature size) ok :: 弯头 C3D10/C3D4 网格生成成功（OCC 实体 + gmsh）
 PASS  v0.2 element type C3D10 second-order tet
 PASS  v0.2 bent mesh nodes/elements generated
 PASS  v0.2 bent mesh inner_faces non-empty
 PASS  v0.2 bent mesh left_end/right_end node sets non-empty
+PASS  T-002 gmsh h=20mm recorded as feature size (Q-10)
+PASS  T-002 gmsh C3D10 mesh quality passed (thresholds README §5)
+  [quality T-002 h=20] elements=3273 maxAspectRatio=4.833 maxSkew=0.8503 minJac=205.5 minVol=34.25 maxVol=472.6
+
+*******************************************************************
+******        Statistics on Transfer (Write)                 ******
+
+*******************************************************************
+******        Transfer Mode = 0  I.E.  As Is       ******
+******        Transferring Shape, ShapeType = 0                      ******
+** WorkSession : Sending all data
+ Step File Name : pipe_bend_work_h10/pipe_bend.step(414 ents)  Write  Done
+PASS  T-002 gmsh C3D10 h=10mm comparison mesh ok
+PASS  T-002 h=10mm mesh quality passed
+PASS  T-002 h=10mm has more elements than h=20mm
+  [quality T-002 h=10] elements=12106 maxAspectRatio=2.648 maxSkew=0.6992 minJac=76.74 minVol=12.79 maxVol=111.2
 PASS  v0.2 bent mesh bbox x in [-50, 300]
 PASS  v0.2 bent mesh bbox y in [-50, 50]
 PASS  v0.2 bent mesh bbox z in [0, 350]
@@ -87,6 +111,8 @@ PASS  FR-02 STEP bent pipe volume matches analytic (<0.1%)
  Step File Name : pipe_bend_work_c3d4/pipe_bend.step(414 ents)  Write  Done
 PASS  v0.2 meshByGmsh first-order C3D4 ok
 PASS  v0.2 C3D4 mesh faces/sets non-empty
+PASS  v0.2 C3D4 mesh quality passed (thresholds README §5)
+  [quality C3D4 h=10] elements=12106 maxAspectRatio=2.648 maxSkew=0.6992 minJac=76.74
 PASS  FR-02 importMeshInp(C3D8 straight) ok
 PASS  FR-02 importMeshInp straight 2112 nodes / 1440 elems
 PASS  FR-02 importMeshInp straight recovers sets (480 faces / 192+192 nodes)
@@ -154,4 +180,4 @@ PASS  v0.2 export multi-bend model .inp (pipe_path_model_demo.inp)
 PASS  FR-02 importMeshInp multi-bend roundtrip matches
 
 ---- summary ----
-PASS: 114   FAIL: 0   total: 114
+PASS: 126   FAIL: 0   total: 126
