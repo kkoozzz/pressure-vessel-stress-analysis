@@ -17,6 +17,7 @@ from parameter_settings import ParameterSettings, validate_config
 from calculix_mesh import MeshError, closed_end_reference, identifier, read_mesh
 from calculix_results import CalculiXError, CalculiXResultError, ParsedResults, parse_calculix_results
 from pipe_solver import PipePressureSolver
+from pressure_result import PressureResultCorruptError, PressureResultInputError, read_pressure_result
 
 
 
@@ -122,13 +123,17 @@ def verify_against_lame(settings: ParameterSettings, parsed: ParsedResults, tole
 
 class CalculiXAdapter:
     def __init__(self, settings: ParameterSettings, *, work_directory: str | os.PathLike[str] | None = None,
-                 executable: str = 'ccx', keep_files: bool = True, tolerance_percent: float = 5., timeout_seconds: float = 1800.):
+                 executable: str = 'ccx', keep_files: bool = True, tolerance_percent: float = 5.,
+                 timeout_seconds: float = 1800., pressure_result_csv: str | os.PathLike[str] | None = None,
+                 pressure_result_metadata: str | os.PathLike[str] | None = None):
         if not math.isfinite(tolerance_percent) or tolerance_percent <= 0:
             raise ValueError('Tolerance must be finite and positive')
         if not math.isfinite(timeout_seconds) or timeout_seconds <= 0:
             raise ValueError('Timeout must be finite and positive')
         self.settings, self.executable = settings, executable
         self.keep_files, self.tolerance_percent, self.timeout_seconds = keep_files, tolerance_percent, timeout_seconds
+        self.pressure_result_csv = Path(pressure_result_csv) if pressure_result_csv else None
+        self.pressure_result_metadata = Path(pressure_result_metadata) if pressure_result_metadata else None
         self.work_directory = Path(work_directory).resolve() if work_directory else Path(tempfile.mkdtemp(prefix='pv_results_'))
         self.work_directory.mkdir(parents=True,exist_ok=True)
         self.last_run_directory: Path | None = None
@@ -137,6 +142,21 @@ class CalculiXAdapter:
     @classmethod
     def from_file(cls, path: str | os.PathLike[str], **kwargs: Any) -> 'CalculiXAdapter':
         return cls(ParameterSettings.from_file(path), **kwargs)
+
+    def _pressure_MPa(self) -> float:
+        """Resolve the structural pressure from the fluid result contract."""
+        if self.pressure_result_csv is None:
+            return float(self.settings.active_load_case()['internal_pressure_MPa'])
+        try:
+            result = read_pressure_result(
+                self.pressure_result_csv,
+                metadata_path=self.pressure_result_metadata,
+            )
+            return result.uniform_pressure_MPa()
+        except PressureResultInputError as exc:
+            raise CalculiXInputError(str(exc)) from exc
+        except PressureResultCorruptError as exc:
+            raise CalculiXResultError(str(exc)) from exc
 
     def close(self) -> None:
         if self._owned and not self.keep_files and self.work_directory.is_dir():
@@ -231,7 +251,7 @@ class CalculiXAdapter:
             mesh_name = f'{job_name}_mesh.inp'
             (directory/mesh_name).write_text('\n'.join(line for line in source.read_text(encoding='utf-8-sig').splitlines()
                                                        if not line.strip().startswith('**'))+'\n',encoding='ascii')
-            p = float(case['internal_pressure_MPa'])  # Net pressure, NOT absolute pressure.
+            p = self._pressure_MPa()  # Net pressure, NOT absolute pressure.
             lines = ['*HEADING','PV CalculiX static linear pressure job',f'*INCLUDE, INPUT={mesh_name}',
                      '*MATERIAL, NAME=PIPE_MATERIAL','*ELASTIC',
                      f"{float(material['elastic_modulus_MPa']):.12g}, {float(material['poisson_ratio']):.12g}",
@@ -331,11 +351,15 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument('--job-name',default='pipe_pressure')
     parser.add_argument('--tolerance',type=float,default=5.)
     parser.add_argument('--timeout',type=float,default=1800.)
+    parser.add_argument('--pressure-result', help='standard 11-column PressureResult CSV from the fluid module')
+    parser.add_argument('--pressure-metadata', help='JSON sidecar containing p_ext_MPa and warning flags')
     parser.add_argument('-o','--output',default='calculix_result.json')
     args = parser.parse_args(argv)
     try:
         with CalculiXAdapter.from_file(args.config,executable=args.executable,work_directory=args.work_directory,
-                                       tolerance_percent=args.tolerance,timeout_seconds=args.timeout) as adapter:
+                                       tolerance_percent=args.tolerance,timeout_seconds=args.timeout,
+                                       pressure_result_csv=args.pressure_result,
+                                       pressure_result_metadata=args.pressure_metadata) as adapter:
             result = adapter.run(args.job_name)
             result.save(args.output)
             print(json.dumps(result.to_dict(),ensure_ascii=False,indent=2,allow_nan=False))

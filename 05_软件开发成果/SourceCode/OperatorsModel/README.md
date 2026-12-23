@@ -9,6 +9,7 @@
 | `calculix_solver.py` | 配置检查、输入卡、进程调用、日志、结果与校核汇总 |
 | `calculix_mesh.py` | 检查成员 3 的 INP 网格片段、集合、连接关系与基准边界 |
 | `calculix_results.py` | ASCII FRD 数据块、节点张量、圆柱坐标转换、完整 von Mises、DAT 积分点诊断 |
+| `pressure_result.py` | 读取并校验 5 号输出的 11 列 `PressureResult` CSV，检查单位、压力关系和逐段状态 |
 | `pipe_solver.py` | 独立 Lamé 理论参考 |
 | `parameter_settings.py` | JSON 配置读取与辅助检查，保留早期参数编辑示例 |
 | `analysis_config.json` | D100、p2 的旧参数测试夹具，模型路径为占位路径 |
@@ -33,11 +34,21 @@ python "05_软件开发成果/SourceCode/OperatorsModel/calculix_solver.py" `
   --output "05_软件开发成果/TestCases/CalculiX/runs/summary.json"
 ```
 
+接入流体压力表时，显式传入 CSV 和同名 JSON 侧车文件。当前只接受整表相同的净压，逐段压力梯度会被拒绝并返回 `PV-E005`。
+
+```powershell
+python "05_软件开发成果/SourceCode/OperatorsModel/calculix_solver.py" `
+  "05_软件开发成果/TestCases/CalculiX/dn500_closed_end.json" `
+  --pressure-result "pressure_pipe.csv" `
+  --pressure-metadata "pressure_pipe.json" `
+  --executable ccx
+```
+
 共享配置不保存个人路径。`model_file` 相对于配置文件所在目录解析。网格会转存为相对引用的 ASCII 片段，求解在独立 ASCII 临时目录进行，再回存结果，已验证配置、模型和结果目录均包含中文与空格的情况。Windows 的 TEMP 仍须指向可写的 ASCII 路径。
 
 ## 输入与边界条件
 
-配置使用 N-mm-MPa，`internal_pressure_MPa` 表示作用于结构的净压 `p_abs - p_ext`。当前每个任务只接受一个启用工况和均匀、非负净压。逐段非均匀压力映射与外压稳定性分析尚未实现，调用方不能把绝压直接传入。
+配置使用 N-mm-MPa，`internal_pressure_MPa` 表示作用于结构的净压 `p_abs - p_ext`。当前每个任务只接受一个启用工况和均匀、非负净压。`pressure_result.py` 可以读取 5 号生成的标准 `pressure_<job>.csv` 及同名 JSON 侧车文件。CSV 必须有 11 个字段，结构侧会校验 `p_abs_MPa = p_g_MPa + p_ext_MPa` 和 `dp_MPa = p_abs_MPa - p_ext_MPa`。文件缺失或损坏报告 `PV-E007`，契约或压力关系错误报告 `PV-E005`。逐段压力状态会明确标为 `uniform` 或 `nonuniform`。当前求解器遇到非均匀净压会报告“逐段压力映射尚未实现，当前求解器只支持均匀压力，拒绝静默平均”，不会静默取平均值。
 
 `boundary_mode` 有两种取值。
 
