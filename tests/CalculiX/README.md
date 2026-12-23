@@ -1,0 +1,77 @@
+# 成员 4 求解器测试与复现
+
+## 已执行范围
+
+当前包含 107 项 Python 测试，其中 6 项调用真实 CalculiX，其余覆盖参数、解析、边界、输入错误与异常回归。本次完整逐项输出见 [python-tests.txt](evidence/python-tests.txt)，机器可读结果见 [test-results.json](evidence/test-results.json)。Qt 另有 5 个功能用例，QtTest 总数含初始化与清理为 7，见 [Qt 记录](evidence/qt-tests.txt)。
+
+原始的 [32 项测试记录](unit-test-run.txt)作为早期版本证据保留，其测试范围与当前版本不同。
+
+本分支另有 9 项 PressureResult 接口契约测试，夹具位于 contract/。夹具是合成数据，仅验证标准压力 CSV 的表头、字段关系、逐段编号、位置单调性和错误输入拒绝，不代表 5 号真实流体计算，也不替代流体到 CalculiX 的真实联调。
+
+另有 9 项结构侧读取测试，覆盖 11 字段、单位和压力关系校验、`PV-E005` 输入错误、`PV-E007` 缺失结果，以及均匀和非均匀压力状态。非均匀压力会明确拒绝并提示逐段映射尚未实现，测试不会把各段压力静默平均。
+
+弯头和三通相关输入回归为 `INP17`～`INP26` 共 10 项，检查参考模式拒绝、显式端面、异径闭口端推力及开口端处理等规则。它们使用合成端面集合，不代表真实三通网格。`REAL06` 使用真实直管网格比较配置模式与原参考模式的计算结果，验证等效端推力的符号和面积换算。真实弯头和三通的几何及边界计算仍待联合验收。
+
+## 运行方法
+
+无需 CalculiX 的测试会正常执行，真实求解用例会明确显示 SKIP。
+
+```powershell
+python -m unittest discover -s "tests/CalculiX" -v
+```
+
+完整执行时，在本机将 `CCX_EXECUTABLE` 设为安装包中的 `ccx.exe` 路径，再运行记录脚本。脚本不会把该路径写入共享 JSON。
+
+```powershell
+python "tests/CalculiX/run_tests.py"
+```
+
+独立运行工程算例。
+
+```powershell
+& "tests/CalculiX/run_dn500.ps1" -PythonExecutable python
+```
+
+重建修复后证据，或者对早期 Git 版本进行复现。
+
+```powershell
+python "tests/CalculiX/run_benchmark.py"
+python "tests/CalculiX/run_benchmark.py" --baseline
+```
+
+这些命令会更新 `evidence` 中相应的记录和时间，重跑后请检查差异再提交。`--baseline` 需要完整 Git 历史，读取提交 `67fe49d` 的旧适配器。为复现旧数值错误，只对旧版输入路径采用 ASCII 临时副本，保留旧约束与旧解析代码。完整依赖部署见[模块说明](../../src/OperatorsModel/README.md)。
+
+## 复现 3.9945 MPa 结构算例
+
+在仓库根目录运行。沿用同一 DN500 网格、材料和闭口端约束，单独指定均匀净压，输出保存在 runs 下。
+
+~~~powershell
+python "tests/CalculiX/run_benchmark.py" --pressure 3.9945 --evidence "tests/CalculiX/runs/p39945"
+~~~
+
+[3.9945 MPa 归档](evidence/p39945)与 [4 MPa 归档](evidence)采用相同的文件名。核对输入卡中的 P6、端面负压、日志中的 Job finished 和 after.json 中的 section 即可复查两个工况。前者独立启动 ccx，压力取自团队基准，未运行流体模块。自定义压力须指定独立输出目录，避免覆盖原始 4 MPa 记录。归档使用 CalculiX 2.24，其他环境请以实际日志版本为准。
+
+## 数据分类
+
+| 路径 | 含义 |
+|---|---|
+| `dn500_closed_end.json` | 可移植算例输入 |
+| `evidence/before.json` | 旧代码的真实运行摘要，以及用新解析器读取旧 FRD 的独立结果 |
+| `evidence/baseline.frd/.dat` | 旧边界条件的真实原始输出 |
+| `evidence/after.json` | 修复后结果、薄壁比较、Lamé 比较和实际取值位置 |
+| `evidence/dn500.frd/.dat/.sta` | 修复后原始输出，可供 6、7 号独立解析 |
+| `evidence/result_dn500.csv` | 全部 2112 节点结果及六分量张量 |
+| `evidence/after.inp`、`dn500_mesh.inp` | 计算输入与相对引用网格 |
+| `evidence/before.inp` | 旧输入卡，绝对 INCLUDE 路径已改成仓库相对路径，数值卡片未改 |
+| `runs/` | 日常运行产物，Git 忽略 |
+
+真实模型由 3 号贡献。人工构造 FRD 仅用于解析器单元测试，进程桩仅用于故障注入，均与真实 `evidence` 文件分开。`test_REAL05` 对生成卡片注入非数字材料值后实际启动 CalculiX，验证失败与日志保留。
+
+## 验收文档
+
+- [求解器验证报告与关键用例表](../../docs/test/成员4-求解器验证报告.md)
+- [78 项实际执行结果](../../docs/test/成员4-自动化测试执行表.md)
+- [质量改进记录](../../docs/quality/成员4-求解器质量改进记录.md)
+- [Qt/FastCAE 编译与接口说明](../../src/PVSolver/README.md)
+
+本目录记录成员 4 的模块测试，不代替团队正式技术评审、整套软件验收或组间交叉测试。
