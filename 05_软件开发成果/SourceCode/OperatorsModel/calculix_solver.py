@@ -200,6 +200,9 @@ class CalculiXAdapter:
             pressure_faces = [identifier(s) for s in case['pressure_faces']]
             if len(set(pressure_faces)) != len(pressure_faces):
                 raise CalculiXInputError('Duplicate pressure surfaces')
+            pressure_end_faces = [identifier(s) for s in case.get('pressure_end_faces', [])]
+            if len(set(pressure_end_faces)) != len(pressure_end_faces):
+                raise CalculiXInputError('Duplicate pressure end surfaces')
             for surface in pressure_faces:
                 if not mesh.surfaces.get(surface):
                     raise CalculiXInputError(f'Missing pressure surface {surface}')
@@ -221,6 +224,16 @@ class CalculiXAdapter:
                     if any(abs(math.hypot(*mesh.nodes[nodes[i]][:2])-ri) > ri*1e-7 for i in HEX_FACES[face-1]):
                         raise CalculiXInputError('Reference pressure surface is not on the inner radius')
             elif mode == 'configured':
+                if model.get('model_type') in {'elbow', 'tee'}:
+                    if not pressure_end_faces:
+                        raise CalculiXInputError(
+                            'Elbow and tee models require explicit pressure_end_faces in configured mode'
+                        )
+                    missing_end_faces = [surface for surface in pressure_end_faces if surface not in pressure_faces]
+                    if missing_end_faces:
+                        raise CalculiXInputError(
+                            f'Pressure end surfaces must also be listed in pressure_faces: {missing_end_faces}'
+                        )
                 boundary = []
                 constraints = {}
                 for bc in case['boundary_conditions']:
@@ -260,6 +273,8 @@ class CalculiXAdapter:
             ids = sorted(mesh.nodes)
             lines += [', '.join(map(str,ids[i:i+16])) for i in range(0,len(ids),16)]
             lines += ['*STEP','*STATIC','1., 1.','*BOUNDARY',*boundary,'*DLOAD']
+            if pressure_end_faces:
+                lines += ['** Explicit pressure end surfaces: ' + ', '.join(pressure_end_faces)]
             for surface in pressure_faces:
                 lines += [f'{element}, P{face}, {p:.12g}' for element,face in mesh.surfaces[surface]]
             if ends:

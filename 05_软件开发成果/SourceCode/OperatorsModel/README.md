@@ -50,9 +50,10 @@ python "05_软件开发成果/SourceCode/OperatorsModel/calculix_solver.py" `
 
 配置使用 N-mm-MPa，`internal_pressure_MPa` 表示作用于结构的净压 `p_abs - p_ext`。当前每个任务只接受一个启用工况和均匀、非负净压。`pressure_result.py` 可以读取 5 号生成的标准 `pressure_<job>.csv` 及同名 JSON 侧车文件。CSV 必须有 11 个字段，结构侧会校验 `p_abs_MPa = p_g_MPa + p_ext_MPa` 和 `dp_MPa = p_abs_MPa - p_ext_MPa`。文件缺失或损坏报告 `PV-E007`，契约或压力关系错误报告 `PV-E005`。逐段压力状态会明确标为 `uniform` 或 `nonuniform`。当前求解器遇到非均匀净压会报告“逐段压力映射尚未实现，当前求解器只支持均匀压力，拒绝静默平均”，不会静默取平均值。
 
-`boundary_mode` 有两种取值。
+`boundary_mode` 有两种取值。直管 `solid_pipe` 可以使用 `closed_end_reference`。弯头 `elbow` 和三通 `tee` 必须使用 `configured`，不能套用直管闭口端等效力。
 
 - `configured` 逐条读取 `boundary_conditions` 中的 `target_set`、类型与 `ux_mm/uy_mm/uz_mm`。数值表示指定位移，`null` 表示该方向自由。支持 `displacement` 和 `axial_support`，不会根据名称自行猜测方向。未知集合、冲突约束、未指定任何位移分量或不支持的类型会被拒绝。约束能否消除全部刚体运动仍由有限元求解检查。
+- 弯头和三通在 `configured` 模式下还必须在工况中提供 `pressure_end_faces`。这些集合必须同时出现在 `pressure_faces` 中，求解器会对它们施加显式内压并把集合写入输入卡。若端面采用外部等效力，必须由调用方另行提供载荷，适配器不会自动套用直管公式。
 - `closed_end_reference` 用于 Z 轴直管 C3D8 验证算例，要求 `boundary_conditions` 为空。左端面仅约束 Uz，三个轴线交点约束横向刚体运动并保持径向自由。两端环形端面施加向外等效拉力 `p_end = p*ri²/(ro²-ri²)`，通过负的 DLOAD 压力实现。代码检查端面、半径、长度和内壁压力面是否符合基准模型。
 
 仅支持小变形线弹性静力分析，其他分析模式会明确报错。模型片段只接受 NODE、ELEMENT、NSET、ELSET、SURFACE，自包含且不允许嵌套 INCLUDE。支持读取 C3D8/C3D8R/C3D4/C3D10，真实数值验收目前覆盖 C3D8 直管，弯头与三通尚未验收。

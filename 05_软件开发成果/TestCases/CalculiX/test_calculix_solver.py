@@ -204,6 +204,52 @@ class AdapterTests(unittest.TestCase):
         self.settings.active_load_case()['pressure_faces']=['inner_wall','inner_wall']
         with self.assertRaises(CalculiXInputError): self.adapter.build_input_deck()
 
+    def test_INP17_elbow_cannot_use_closed_end_reference(self):
+        self.settings.config['model']['model_type'] = 'elbow'
+        self.settings.active_load_case()['boundary_mode'] = 'closed_end_reference'
+        with self.assertRaisesRegex(CalculiXInputError, 'straight solid_pipe'):
+            self.adapter.build_input_deck()
+
+    def test_INP18_elbow_requires_explicit_pressure_end_faces(self):
+        case = self.settings.active_load_case()
+        self.settings.config['model']['model_type'] = 'elbow'
+        case.update(
+            boundary_mode='configured',
+            pressure_faces=['inner_wall'],
+            boundary_conditions=[
+                dict(bc_id='B', target_set='left_end', type='displacement',
+                     ux_mm=0.0, uy_mm=0.0, uz_mm=0.0)
+            ],
+        )
+        with self.assertRaisesRegex(CalculiXInputError, 'pressure_end_faces'):
+            self.adapter.build_input_deck()
+
+    def test_INP19_tee_configured_mode_writes_explicit_end_pressure(self):
+        case = self.settings.active_load_case()
+        self.settings.config['model']['model_type'] = 'tee'
+        alias_mesh = Path(self.temporary.name) / 'tee_alias_mesh.inp'
+        alias_mesh.write_text(
+            MESH.read_text(encoding='utf-8')
+            + '*SURFACE, TYPE=ELEMENT, NAME=left_end\n1, S1\n'
+            + '*SURFACE, TYPE=ELEMENT, NAME=right_end\n2, S1\n',
+            encoding='utf-8',
+        )
+        self.settings.config['model']['model_file'] = str(alias_mesh)
+        case.update(
+            boundary_mode='configured',
+            pressure_faces=['inner_wall', 'left_end', 'right_end'],
+            pressure_end_faces=['left_end', 'right_end'],
+            boundary_conditions=[
+                dict(bc_id='B', target_set='left_end', type='displacement',
+                     ux_mm=0.0, uy_mm=0.0, uz_mm=0.0)
+            ],
+        )
+        text = self.adapter.build_input_deck().read_text()
+        self.assertIn('Explicit pressure end surfaces: LEFT_END, RIGHT_END', text)
+        self.assertNotIn('Closed-end equivalent', text)
+        self.assertIn('LEFT_END', text)
+        self.assertIn('RIGHT_END', text)
+
     def test_INP15_mesh_missing_connectivity_node_rejected(self):
         p=Path(self.temporary.name)/'bad.inp'
         p.write_text('*NODE\n1,0,0,0\n*ELEMENT,TYPE=C3D8,ELSET=ALL_ELEMENTS\n1,1,2,3,4,5,6,7,8\n')
