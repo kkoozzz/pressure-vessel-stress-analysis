@@ -1,0 +1,225 @@
+# PVGeometryTests execution record - 2026-12-23 (v0.5 + 弯头/三通/组合建模)
+# env: MSVC 14.29 / Ninja / CMake / OpenCASCADE D:/FastCAETools/Win64/OCC / gmsh D:/FastCAETools/Win64/gmsh/gmsh.exe (PV_GMSH_EXE)
+# run: PVGeometryTests.exe -> 150/150 PASS
+PASS  T-001 build(D=1000,t=10,L=3000) ok
+PASS  T-001 no warnings for t<=D/20
+PASS  T-001 mesh ok (48x3x10)
+PASS  T-001 node count = 48*4*11 = 2112
+PASS  T-001 element count = 48*3*10 = 1440
+PASS  T-001 inner face count = Nt*Nz = 480
+PASS  T-001 end face count = 2*Nt*Nr = 288
+PASS  T-001 outer diameter error <= 0.1%
+PASS  T-001 wall thickness == 10 mm
+PASS  T-001 length == 3000 mm
+PASS  T-001 mesh volume within 0.5% of analytic
+PASS  T-001 all hex volumes positive (orientation ok)
+PASS  T-001 all elements Jacobian(det) > 0 at center
+PASS  T-001 hMm = radial height t/Nr = 10/3 mm (Q-10)
+
+*******************************************************************
+******        Statistics on Transfer (Write)                 ******
+
+*******************************************************************
+******        Transfer Mode = 0  I.E.  As Is       ******
+******        Transferring Shape, ShapeType = 0                      ******
+** WorkSession : Sending all data
+ Step File Name : pipe_straight_demo.step(202 ents)  Write  Done
+PASS  T-001 exportGeometryStep(straight) ok
+PASS  T-001 straight STEP solids=1 & volume matches analytic (<0.01%)
+PASS  T-001 structured C3D8 mesh quality passed (no inverted elems)
+  [quality T-001] elements=1440 maxAspectRatio=90.00 minJac=8022 maxSkew=0.0000
+PASS  T-002 build(DN500, L=50m) ok
+PASS  T-002 reject straight-pipe h=20mm > t/2=5mm (Q-10/IH-06)
+PASS  T-002 suggestParams(DN500,h=5mm) valid (h<=t/2)
+PASS  T-002 h=5mm -> radialLayers=ceil(t/h)=2
+PASS  T-002 h=5mm respects 50000 element cap (NF-01)
+PASS  T-002 straight C3D8 mesh uses h=5mm radial height
+PASS  T-002 mesh radial layers >= 2
+PASS  T-002 h=2.5mm -> radialLayers=4, still <=50000 elements
+PASS  T-002 mesh() rejects straight C3D8 h=20mm > t/2 (PV-E001)
+PASS  T-002 mesh() rejects radialLayers=2 with actual height 5mm > h=2mm
+PASS  DN500 benchmark mesh 2112 nodes / 1440 elems (CalculiX verified)
+PASS  DN500 inner face[0] = (elem 1, face 6)
+PASS  DN500 all inner/end face ids valid
+PASS  DN500 export mesh-only .inp (pipe_mesh_demo.inp)
+PASS  DN500 export adapter model .inp (pipe_model_demo.inp)
+PASS  model inp has ELSET=ALL_ELEMENTS
+PASS  model inp has NSET left_end / right_end
+PASS  model inp has SURFACE inner_wall
+PASS  model inp inner_wall uses C3D8 S6 faces
+PASS  reject D=50 (<60)
+PASS  reject t=0.5 (<1)
+PASS  reject t=60 (>50)
+PASS  reject t>=D/2
+PASS  reject L=0
+PASS  warn (not block) when t > D/20 (thin-wall assumption)
+PASS  elbow default Rb=0 -> treated as 1.5D long radius, accepted
+PASS  reject elbow Rb=0.8D (<1.0D, PV-E008)
+PASS  warn (not block) short-radius elbow 1.2D
+PASS  reject mesh radialLayers=1 (<2)
+PASS  reject mesh circumDiv=8 (<12)
+PASS  v0.2 buildBentPipe(D=100,t=5,L1=150,90deg,Rb=150,L2=150) ok
+PASS  v0.2 buildBentPipe(45deg) ok
+PASS  v0.2 reject bend angle 30deg
+PASS  v0.2 reject Rb=0.8D (PV-E008)
+PASS  v0.2 warn short-radius bend Rb=1.2D
+PASS  v0.2 structured mesh() rejects bent model (use meshByGmsh)
+PASS  gmsh.exe found for bent-pipe mesh test
+
+*******************************************************************
+******        Statistics on Transfer (Write)                 ******
+
+*******************************************************************
+******        Transfer Mode = 0  I.E.  As Is       ******
+******        Transferring Shape, ShapeType = 0                      ******
+** WorkSession : Sending all data
+ Step File Name : pipe_bend_work/pipe_bend.step(414 ents)  Write  Done
+PASS  T-002/v0.2 meshByGmsh(C3D10, h=20mm feature size) ok :: 弯头 C3D10/C3D4 网格生成成功（OCC 实体 + gmsh）
+PASS  v0.2 element type C3D10 second-order tet
+PASS  v0.2 bent mesh nodes/elements generated
+PASS  v0.2 bent mesh inner_faces non-empty
+PASS  v0.2 bent mesh left_end/right_end node sets non-empty
+PASS  T-002 gmsh h=20mm recorded as feature size (Q-10)
+PASS  T-002 gmsh C3D10 mesh quality passed (thresholds README §5)
+  [quality T-002 h=20] elements=3273 maxAspectRatio=4.833 maxSkew=0.8503 minJac=205.5 minVol=34.25 maxVol=472.6
+
+*******************************************************************
+******        Statistics on Transfer (Write)                 ******
+
+*******************************************************************
+******        Transfer Mode = 0  I.E.  As Is       ******
+******        Transferring Shape, ShapeType = 0                      ******
+** WorkSession : Sending all data
+ Step File Name : pipe_bend_work_h10/pipe_bend.step(414 ents)  Write  Done
+PASS  T-002 gmsh C3D10 h=10mm comparison mesh ok
+PASS  T-002 h=10mm mesh quality passed
+PASS  T-002 h=10mm has more elements than h=20mm
+  [quality T-002 h=10] elements=12106 maxAspectRatio=2.648 maxSkew=0.6992 minJac=76.74 minVol=12.79 maxVol=111.2
+PASS  v0.2 bent mesh bbox x in [-50, 300]
+PASS  v0.2 bent mesh bbox y in [-50, 50]
+PASS  v0.2 bent mesh bbox z in [0, 350]
+PASS  v0.2 all tet corner volumes positive (orientation ok)
+PASS  v0.2 bent mesh volume within 3% of analytic
+PASS  v0.2 inner_faces element/face ids valid (face 1..4)
+PASS  v0.2 C3D10 midside node order matches Abaqus (5:1-2 ... 10:3-4)
+PASS  v0.2 export bent model .inp (pipe_bend_model_demo.inp)
+PASS  bent model inp uses TYPE=C3D10 ELSET=ALL_ELEMENTS
+PASS  bent model inp has inner_wall surface with S1..S4
+PASS  FR-02 importMeshInp(C3D10 bent) ok
+PASS  FR-02 importMeshInp bent counts match original
+PASS  FR-02 importMeshInp bent recovers inner_faces/left_end/right_end
+PASS  FR-02 importGeometry(STEP bent pipe) solids=1 & valid
+PASS  FR-02 STEP bent pipe volume matches analytic (<0.1%)
+
+*******************************************************************
+******        Statistics on Transfer (Write)                 ******
+
+*******************************************************************
+******        Transfer Mode = 0  I.E.  As Is       ******
+******        Transferring Shape, ShapeType = 0                      ******
+** WorkSession : Sending all data
+ Step File Name : pipe_bend_work_c3d4/pipe_bend.step(414 ents)  Write  Done
+PASS  v0.2 meshByGmsh first-order C3D4 ok
+PASS  v0.2 C3D4 mesh faces/sets non-empty
+PASS  v0.2 C3D4 mesh quality passed (thresholds README §5)
+  [quality C3D4 h=10] elements=12106 maxAspectRatio=2.648 maxSkew=0.6992 minJac=76.74
+PASS  FR-02 importMeshInp(C3D8 straight) ok
+PASS  FR-02 importMeshInp straight 2112 nodes / 1440 elems
+PASS  FR-02 importMeshInp straight recovers sets (480 faces / 192+192 nodes)
+PASS  FR-02 importMeshInp missing file rejected
+PASS  FR-02 importGeometry missing file rejected
+PASS  FR-02 importMeshBdf(CTETRA single tet) ok
+Total number of loaded entities 49.
+PASS  FR-02 importGeometry(IGES box 10x20x30) faces>=6 & area=2200
+PASS  v0.2 buildTee(D=100,t=5,L=300,branchZ=150,Db=100,tb=5,Lb=100) ok
+PASS  v0.2 buildTee reducing branch (Db=60, tb=0 -> default t) ok
+PASS  v0.2 reject branchZ too close to inlet
+PASS  v0.2 reject Db > D
+PASS  v0.2 reject tb >= Db/2
+PASS  v0.2 structured mesh() rejects tee model
+
+*******************************************************************
+******        Statistics on Transfer (Write)                 ******
+
+*******************************************************************
+******        Transfer Mode = 0  I.E.  As Is       ******
+******        Transferring Shape, ShapeType = 0                      ******
+** WorkSession : Sending all data
+ Step File Name : pipe_tee_work/pipe_bend.step(742 ents)  Write  Done
+PASS  v0.2 tee meshByGmsh(C3D10, h=22) ok :: 三通 C3D10/C3D4 网格生成成功（OCC 实体 + gmsh）
+PASS  v0.2 tee mesh C3D10 non-empty
+PASS  v0.2 tee mesh sets non-empty (inner_faces/left_end/right_end/branch_end)
+PASS  v0.2 tee bbox x in [-50, 100]
+PASS  v0.2 tee bbox y in [-50, 50]
+PASS  v0.2 tee bbox z in [0, 300]
+PASS  v0.2 tee all tet corner volumes positive
+PASS  v0.2 tee STEP solids=1 & valid
+PASS  v0.2 tee mesh volume matches OCC solid within 4%
+PASS  v0.2 export tee model .inp (pipe_tee_model_demo.inp)
+PASS  tee model inp has NSET branch_end
+PASS  tee model inp has inner_wall surface
+PASS  v0.2 buildPipePath(90+45 two bends) ok
+PASS  v0.2 pathItems kept (5 items)
+PASS  v0.2 adjacent straight segments merged (60+60 -> 120)
+PASS  v0.2 reject path starting with bend
+PASS  v0.2 reject path ending with bend
+PASS  v0.2 reject adjacent bends
+PASS  v0.2 reject bend angle 30
+PASS  v0.2 reject Rb=0.8D
+PASS  v0.2 reject zero-length straight
+PASS  v0.2 warn short-radius bend in path (Rb=1.2D)
+PASS  v0.2 structured mesh() rejects multi-bend path model
+
+*******************************************************************
+******        Statistics on Transfer (Write)                 ******
+
+*******************************************************************
+******        Transfer Mode = 0  I.E.  As Is       ******
+******        Transferring Shape, ShapeType = 0                      ******
+** WorkSession : Sending all data
+ Step File Name : pipe_path_work/pipe_bend.step(628 ents)  Write  Done
+PASS  v0.2 path meshByGmsh(C3D10, h=20) ok :: 多弯头路径 C3D10/C3D4 网格生成成功（OCC 实体 + gmsh）
+PASS  v0.2 path mesh C3D10 non-empty
+PASS  v0.2 path mesh sets non-empty (inner_faces/left_end/right_end)
+PASS  v0.2 path mesh has no branch_end
+PASS  v0.2 path all tet corner volumes positive
+PASS  v0.2 path mesh volume within 4% of analytic (pi*(Ro^2-Ri^2)*totalLen)
+PASS  v0.2 path STEP solids=1 & valid
+PASS  v0.2 path OCC solid volume within 0.5% of analytic
+PASS  v0.2 export multi-bend model .inp (pipe_path_model_demo.inp)
+PASS  FR-02 importMeshInp multi-bend roundtrip matches
+PASS  v0.4 buildBentTee(D=100,t=5,L1=200,90deg,Rb=150,L2=150,teeS=80,Db=60,Lb=100) ok
+PASS  v0.4 combinedGeometry keeps merged path + teeS
+PASS  v0.4 buildPipeWithTee(tb=0 -> default t) ok
+PASS  v0.4 multi-bend path + tee on second straight segment ok (generic combination)
+PASS  v0.4 reject tee near bend on second straight (<Db/2 clearance)
+PASS  v0.4 reject teeS on elbow arc (must be on straight)
+PASS  v0.4 reject teeS too close to straight end (<Db/2)
+PASS  v0.4 reject Db > D
+PASS  v0.4 reject Lb <= 0
+PASS  v0.4 reject tb >= Db/2
+
+*******************************************************************
+******        Statistics on Transfer (Write)                 ******
+
+*******************************************************************
+******        Transfer Mode = 0  I.E.  As Is       ******
+******        Transferring Shape, ShapeType = 0                      ******
+** WorkSession : Sending all data
+ Step File Name : pipe_combined_work/pipe_bend.step(1668 ents)  Write  Done
+PASS  v0.4 combined meshByGmsh(C3D10, h=15) ok :: 弯头+支管组合 C3D10/C3D4 网格生成成功（OCC 实体 + gmsh）
+PASS  v0.4 combined mesh C3D10 non-empty
+PASS  v0.4 combined mesh sets non-empty (inner_faces/left_end/right_end/branch_end)
+PASS  v0.4 combined bbox x in [-50, 300]
+PASS  v0.4 combined bbox y in [-50, 50]
+PASS  v0.4 combined bbox z in [0, 400] (bend exit tube radius 50)
+PASS  v0.4 combined C3D10 mesh quality passed
+  [quality combined h=15] elements=6336 maxAspectRatio=3.519 maxSkew=0.8245 minJac=142.5
+PASS  v0.4 combined all tet corner volumes positive
+PASS  v0.4 combined STEP solids=1 & valid
+PASS  v0.4 combined mesh volume matches OCC solid within 5%
+PASS  v0.4 export combined model .inp (pipe_combined_model_demo.inp)
+PASS  v0.4 combined model inp has branch_end + inner_wall
+
+---- summary ----
+PASS: 150   FAIL: 0   total: 150

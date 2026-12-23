@@ -1,103 +1,82 @@
-# 压力管道应力分析软件（FastCAE 二次开发）
+# PVStress · 压力管道应力分析软件
 
-> 工程软件开发与质量保证 课程设计 · 第 XX 组
-> 选题：任务书推荐题目 **5「压力管道应力分析软件开发与质量保障」**
-> 基座：FastCAE 开源版（FITK 架构）+ Gmsh 网格 + **CalculiX 求解（`ccx.exe`，封装调用）** + VTK 后处理；自研流体工况模块负责介质库、Re 判别与压降。
+> **版本：V1.0**（2026-12-23）　|　适用平台：Windows 11 x64　|　求解后端：CalculiX 2.24
+>
+> 本仓库根目录按成品软件结构组织（`docs/` `src/` `tests/` `models/`，对应 `develop` 提交 `755d0fd` 的内容整理），包含**源码、文档、测试与样例模型**，不含编译产物与 `PVUI.exe` 运行包。
 
-## 1. 选题与工程背景
+PVStress 面向工业压力管道在内压、端部盲板力与支架约束下的**应力、变形与流体压降**分析。软件由流体工况计算（`PVFluid`）自动推算管道沿程压力，经参数化建模与网格划分（`PVGeometry`）、CalculiX 求解（`PVSolver` / `OperatorsModel`）、后处理云图（`PVPostView`）到数据管理与报告导出（`PVProject`）形成完整链路；界面为 FastCAE 风格单页工作台（`PVCase` / `PVUI`），校验与错误码由 `PVValidation` 统一管理。
 
-工业压力管道在内压、端部盲板力、支架约束与支管载荷下的应力与变形分析。校核三项：直管与弯头应力是否低于
-许用应力、管道挠度是否满足支架间距、弯头等应力集中部位是否超限。
+**V1.0 范围**：直管 + 弯头/三通，含单弯头、三通、多弯头路径、弯头 + 支管组合建模及 FITK 组件接入；界面当前默认直管 C3D8 网格，非直管网格经 `PVGeometry` 的 gmsh C3D10 接口提供（详见 [版本说明](docs/release/V1.0_版本说明.md) 与已知限制 P-05）。
 
-**有解析解可验证**（薄壁圆筒，外径 \(D\)、壁厚 \(t\)、内压 \(p\)）：
-\(\sigma_\theta = pD/(2t)\)、\(\sigma_z = pD/(4t)\)、\(u_r = pD^2(2-\nu)/(8tE)\)，
-悬臂管横向挠度 \(\delta = FL^3/(3EI)\)。直接用于 V-001～V-003 的数值正确性验证。
-
-## 2. 软件功能范围（对应任务书 4.2）
-
-| 模块 | 本项目实现 | 相对 FastCAE 原生功能的改造点 | 负责人 |
-|---|---|---|---|
-| 总体与界面 | 主界面框架、模块注册、参数/工况面板交互 | 管道专用的分步引导式交互 | 2 号 |
-| 模型管理 | 直管段 + 弯头参数化建模、STEP/IGES/BDF/INP 导入、Gmsh 网格 | 工程模型准备向导 | 3 号 |
-| 求解计算 | 封装 CalculiX（生成 `.inp`、调 `ccx.exe`、读 `.frd/.dat`） | 求解器封装与状态回传 | 4 号 |
-| 流体工况 | **压力计算**：压力来源（泵扬程/高位槽/入口压力）+ 介质库 + 流量 → 算流速、Re、流态、沿程与局部损失 → 输出沿程压力分布；**外部环境压力默认 101.325 kPa（标准大气压），用户可设**；**用户不可直接填内压** | 流体→结构净压传递（逐段 Δp_i=p_abs−p_ext） | 5 号 |
-| 结果展示 | 环向/轴向/等效应力云图、路径曲线、压降曲线 | 沿壁厚线性化、弯头内外拱取值 | 6 号 |
-| 数据管理 | HDF5 工程 + 结果 CSV/报告导出 | 校核报告自动生成 | 7 号 |
-| 异常处理 | 输入校验、参数缺失提示、求解失败回滚 | 统一错误码 PV-E001~E008 + 日志 | **待定（无开发责任人）** |
-
-## 3. 目录约定
+## 目录结构
 
 ```
-01_软件需求与设计说明书/     # PDF（3~5 页）；源稿见 需求规格、分析模型与图表、设计说明
-02_软件评审报告/             # PDF；问题表见 docs/评审记录-R.md
-03_软件测试报告/             # PDF；用例表见 docs/测试用例-T.md
-04_软件质量改进报告/         # PDF
-05_软件开发成果/
-  SourceCode/                # FastCAE 二次开发源码
-  Models/                    # 几何/网格模型（Git LFS）
-  TestCases/                 # 算例输入与期望结果
-  Version V1.0/              # tag v1.0 对应版本说明
-  Version V2.0/              # tag v2.0 对应版本说明
-  DevelopmentRecord/         # 分工、贡献、周报
-06_课程设计成果汇报.pptx
-07_课程设计成果汇报视频.mp4
-08_个人工作总结/             # 个人材料，不纳入仓库（.gitignore），按成员单独交付
-docs/                        # 协作规范、模板、环境说明
+PVStress/
+├─ README.md                 本文件
+├─ VERSION                   版本标识
+├─ CHANGELOG.md              版本变更摘要
+├─ docs/                     文档中心（索引见 docs/README.md）
+│  ├─ requirements/          需求规格、精简版、需求追踪
+│  ├─ design/                总体设计、设计说明、分析模型与图表、接口规范
+│  ├─ review/                评审记录（RV-01/RV-02、复评、评审模板）
+│  ├─ test/                  测试报告、验证报告、测试用例表、缺陷清单
+│  ├─ quality/               质量改进报告与改进记录
+│  ├─ management/            项目计划、质量计划、协作规范、环境与构建、交叉测试方案等
+│  ├─ release/               V1.0 版本说明
+│  ├─ records/               各成员开发/提交记录
+│  └─ presentation/          答辩 PPT 大纲、演示视频拍摄要点、界面截图
+├─ src/                      源码（一个模块一个目录，见 src/README.md）
+│  ├─ CMakeLists.txt         顶层总装构建
+│  ├─ PVCase/                界面工作台（2 号）
+│  ├─ PVGeometry/            参数化建模与网格（3 号）
+│  ├─ PVSolver/              求解器 C++ 封装（4 号）
+│  ├─ OperatorsModel/        Python 求解适配与 CalculiX 接口（4 号）
+│  ├─ PVFluid/               流体工况与压力计算（5 号）
+│  ├─ PVPostView/            后处理与应力云图（6 号）
+│  ├─ PVProject/             HDF5 存取、CSV/报告导出（7 号）
+│  └─ PVValidation/          输入校验与错误码（1 号）
+├─ tests/                    测试用例、验证证据与执行记录
+│  ├─ CalculiX/              CalculiX 求解/压力契约测试与证据
+│  ├─ PVFluid/               PVFluid 基准与单元测试记录
+│  ├─ PVGeometry/            几何/网格模块测试记录
+│  ├─ PVPostView/            后处理测试记录
+│  └─ *.md / *.txt / *.png   集成联调记录、T-001/T-002/T-010 等记录与截图
+└─ models/                   管道样例模型与样例计算文件
 ```
 
-## 4. 开发环境（基座已验证，求解器待切换）
+## 构建与运行
 
-- Windows 11 / Visual Studio 2022 (MSVC 14.44) / CMake 3.31.6 / Qt 5.14.2 msvc2017_64
-- FastCAE 基座运行时依赖：**Microsoft MPI（`msmpi.dll`，VTK 9.4 的 MPI 版本强制要求）**
-- 第三方库：OpenCASCADE 7.4、VTK 9.4、HDF5、Python 3.7 + PythonQt
-- 网格：Gmsh（已可用）
-- **求解器：CalculiX（`ccx.exe`）——新分工要求，尚未部署**；原 OpenRadioss 预编译包保留在本机，仅作对照参考
-详见 [docs/环境与构建.md](docs/环境与构建.md)。
-
-## 5. 团队分工（7 人）
-
-> 组内只分工、不设组长，无个人决策权；事项由全组议定，1 号按分工负责召集、记录与跟踪。
-
-| 编号 | 主开发职责 | 质量管理职责 |
-|---|---|---|
-| 1 号（王鸿运） | 项目规划、需求分析、进度管理 | 质量计划制定、组织技术评审、组间交叉测试协调 |
-| 2 号 | 软件总体设计、界面及交互开发 | 需求评审、设计评审 |
-| 3 号 | 工程模型准备、几何建模与网格划分 | 功能测试、边界值测试 |
-| 4 号 | 求解器集成及计算功能开发（CalculiX 封装） | 工程计算正确性验证（理论解对比） |
-| 5 号 | 流体工况模块（液体库、Re 判别、压降计算）·新增 | 接口集成测试（流体→结构压力传递） |
-| 6 号 | 后处理、可视化及应力云图展示 | 异常测试、回归测试 |
-| 7 号 (刘焱续)  | 软件功能集成、数据管理（结果导出） | 缺陷管理、质量评价及改进 |
-
-贡献度可用 `git shortlog -sn --all` 与 `git log --author=<姓名> --oneline` 佐证。
-
-> 两点待确认：①**异常处理模块（`PVValidation`）在新分工表里没有开发责任人**，代码已就绪（单测 32/32 通过），需指定接手人，否则 FR-12 悬空；②参数/工况面板按新表并入 2 号"界面及交互开发"，4 号专做求解器封装。
-
-## 6. 快速开始
+环境要求：Windows 11 x64、Visual Studio 2022 工具集 **MSVC 14.29**（`vcvars64.bat -vcvars_ver=14.29`）、Ninja + CMake、Qt 5.14.2 msvc2017_64、OpenCASCADE 7.4、HDF5、gmsh、CalculiX `ccx.exe` 2.24、Python 3.10+。详细说明见 [环境与构建](docs/management/环境与构建.md) 与 [源码说明](src/README.md)。
 
 ```powershell
-# 1) 准备 FastCAE 源码与第三方库（见 docs/环境与构建.md）
-# 2) 编译
-cmake -S .\SourceCode -B .\build -G "Visual Studio 17 2022" -A x64 `
-  -DTOOLS_DIR=D:/FastCAE/Tools -DCMAKE_PREFIX_PATH=D:/Qt/5.14.2/msvc2017_64
-cmake --build .\build --config Release --parallel 16
-# 3) 部署运行时依赖（windeployqt + Tools/Win64/*/bin + Python37）
+# 复制到纯 ASCII 路径后构建（Qt 5.14 moc 不支持中文路径）
+xcopy /E /I "src" D:\pv_src
+cmake -S D:/pv_src -B D:/pv_build -G Ninja -DCMAKE_BUILD_TYPE=Release `
+  -DCMAKE_PREFIX_PATH="D:/Qt5142/5.14.2/msvc2017_64" `
+  -DOCC_DIR="D:/FastCAETools/Win64/OCC" -DHDF5_ROOT_DIR="D:/FastCAETools/Win64/hdf5"
+cmake --build D:/pv_build
 ```
 
-## 7. 协作文档
+测试入口（详见 `src/README.md`）：
+- C++：`PVValidationTests`、`PVGeometryTests`、`PVProjectTests`、`PVPostViewTests`、`pv_solver_tests`
+- Python：`python -m unittest discover -s src/PVFluid/tests`
+- CalculiX：`tests/CalculiX/run_tests.py`
 
-- [需求说明（精简版，01 文档正文底稿）](01_软件需求与设计说明书/需求说明-精简版.md)
-- [需求规格说明书（详细规则，内容 v1.4）](01_软件需求与设计说明书/需求规格-v1.0.md)
-- [分析模型与图表（10 类图 + 数据字典 + 用例描述）](01_软件需求与设计说明书/分析模型与图表.md)
-- [设计说明（体系结构 / 5 个接口四要素 / 详细设计 / 界面）](01_软件需求与设计说明书/设计说明.md)
-- [项目计划（编制：1 号）](docs/项目计划.md)
-- [软件质量计划 v1.0](docs/质量计划.md)
-- [课程要求符合性检查（对照课件 13 章 + 教材）](docs/课程要求符合性检查.md)
-- [组间交叉测试方案](docs/交叉测试方案.md)
-- [评审记录 RV-01（需求与设计评审）](02_软件评审报告/评审记录-RV01-需求评审.md)
-- [协作规范（分支/提交/评审/版本）](docs/协作规范.md)
-- [环境与构建说明](docs/环境与构建.md)
-- [评审记录模板](docs/评审记录-R.md)
-- [测试用例表（19 例）](docs/测试用例-T.md)
-- [缺陷清单](docs/缺陷清单-B.md)
-- [PVValidation 异常处理模块（已移交模块负责人）](05_软件开发成果/SourceCode/PVValidation/README.md)
-- [T-010~T-012 异常测试执行记录](05_软件开发成果/TestCases/T-010-T-012_异常测试执行记录.txt)
+V1.0 实测汇总：C++ 337 项 + PVFluid 69 项 + CalculiX 107 项 = **513 项全部通过**；`PVUI.exe --selftest` 全链路 exit=0（详见 [版本说明](docs/release/V1.0_版本说明.md) §4 与 [集成联调测试记录](tests/V1.0_集成联调测试记录_20261223.md)）。
+
+## 文档导航
+
+- [文档总索引](docs/README.md)
+- [需求规格说明书](docs/requirements/需求规格-v1.0.md) · [需求说明（精简版）](docs/requirements/需求说明-精简版.md) · [分析模型与图表](docs/design/分析模型与图表.md)
+- [总体设计说明书](docs/design/总体设计说明书.md) · [设计说明](docs/design/设计说明.md) · [接口规范](docs/design/接口规范.md)
+- [V1.0 版本说明](docs/release/V1.0_版本说明.md) · [测试用例表](docs/test/测试用例-T.md) · [缺陷清单](docs/test/缺陷清单-B.md)
+- [软件测试报告 V1.0](docs/test/软件测试报告-V1.0.md) · [质量改进报告](docs/quality/软件质量改进报告-V1.0至V2.0.md)
+- [源码说明](src/README.md)
+- [项目概览（原根 README 归档：分工表与课程提交清单）](docs/management/项目概览-原README.md)
+
+## 版本与已知限制（摘要）
+
+- V1.0 为全模块集成基线（`develop` / `main`，标签 `v1.0`）；后续版本在 V2.0 规划中。
+- 界面“生成网格”当前固定按直管 `build(D,t,L) + mesh(C3D8)` 执行；弯头/三通/组合建模由 `PVGeometry` 模块 API 提供，界面端到端接入留待 V2.0（P-05）。
+- 求解压力边界目前取入口净压单一值（P-06）；界面无屈服强度输入，按 `1.5×[σ]` 估算（P-04）；液体库暂缺海水/原油（B-009）。
+- 完整限制与处理说明见 [版本说明 §5](docs/release/V1.0_版本说明.md) 与 [成员7 工作记录](docs/records/成员7-集成与数据管理工作记录.md)。

@@ -1,0 +1,46 @@
+CalculiX prototype unit test execution
+Executed at 2026-12-22T09:17:20+08:00
+Python 3.14.6 on Windows 11
+Command from repository root
+python -m unittest discover -s "tests/CalculiX" -v
+Scope includes unit tests only. No ccx process was launched.
+Return code 0
+
+
+test_deck_generation_with_fake_mesh (test_calculix_solver.CalculiXIntegrationTests.test_deck_generation_with_fake_mesh) ... ok
+test_missing_model_is_reported (test_calculix_solver.CalculiXIntegrationTests.test_missing_model_is_reported) ... ok
+test_missing_result_is_reported (test_calculix_solver.CalculiXIntegrationTests.test_missing_result_is_reported) ... ok
+test_result_parser_dat (test_calculix_solver.CalculiXIntegrationTests.test_result_parser_dat) ... ok
+test_theory_check (test_calculix_solver.CalculiXIntegrationTests.test_theory_check) ... ok
+test_theory_check_failure (test_calculix_solver.CalculiXIntegrationTests.test_theory_check_failure) ... ok
+test_active_case (test_parameter_settings.ParameterSettingsTests.test_active_case) ... ok
+test_cross_section_area (test_parameter_settings.ParameterSettingsTests.test_cross_section_area) ... ok
+test_excessive_wall_thickness_is_rejected (test_parameter_settings.ParameterSettingsTests.test_excessive_wall_thickness_is_rejected) ... ok
+test_fastcae_payload (test_parameter_settings.ParameterSettingsTests.test_fastcae_payload) ... ok
+test_hoop_stress (test_parameter_settings.ParameterSettingsTests.test_hoop_stress) ... ok
+test_inner_diameter (test_parameter_settings.ParameterSettingsTests.test_inner_diameter) ... ok
+test_invalid_poisson_ratio_is_rejected (test_parameter_settings.ParameterSettingsTests.test_invalid_poisson_ratio_is_rejected) ... ok
+test_longitudinal_stress (test_parameter_settings.ParameterSettingsTests.test_longitudinal_stress) ... ok
+test_missing_material_is_rejected (test_parameter_settings.ParameterSettingsTests.test_missing_material_is_rejected) ... ok
+test_negative_pressure_is_rejected (test_parameter_settings.ParameterSettingsTests.test_negative_pressure_is_rejected) ... ok
+test_non_active_case_returns_warning (test_parameter_settings.ParameterSettingsTests.test_non_active_case_returns_warning) ... ok
+test_safety_factor (test_parameter_settings.ParameterSettingsTests.test_safety_factor) ... ok
+test_save_and_reload (test_parameter_settings.ParameterSettingsTests.test_save_and_reload) ... ok
+test_set_analysis (test_parameter_settings.ParameterSettingsTests.test_set_analysis) ... ok
+test_set_material (test_parameter_settings.ParameterSettingsTests.test_set_material) ... ok
+test_set_model (test_parameter_settings.ParameterSettingsTests.test_set_model) ... ok
+test_summary_contains_project_name (test_parameter_settings.ParameterSettingsTests.test_summary_contains_project_name) ... ok
+test_thick_wall_returns_warning (test_parameter_settings.ParameterSettingsTests.test_thick_wall_returns_warning) ... ok
+test_valid_configuration (test_parameter_settings.ParameterSettingsTests.test_valid_configuration) ... ok
+test_closed_end_axial_stress (test_pipe_solver.PipePressureSolverTests.test_closed_end_axial_stress) ... ok
+test_inner_hoop_stress_is_larger (test_pipe_solver.PipePressureSolverTests.test_inner_hoop_stress_is_larger) ... ok
+test_lame_boundary_conditions (test_pipe_solver.PipePressureSolverTests.test_lame_boundary_conditions) ... ok
+test_open_end_axial_stress (test_pipe_solver.PipePressureSolverTests.test_open_end_axial_stress) ... ok
+test_result_can_be_serialized (test_pipe_solver.PipePressureSolverTests.test_result_can_be_serialized) ... ok
+test_result_has_requested_points (test_pipe_solver.PipePressureSolverTests.test_result_has_requested_points) ... ok
+test_safety_factor_is_positive (test_pipe_solver.PipePressureSolverTests.test_safety_factor_is_positive) ... ok
+
+----------------------------------------------------------------------
+Ran 32 tests in 0.022s
+
+OK

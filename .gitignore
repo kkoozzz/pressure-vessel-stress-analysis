@@ -69,3 +69,12 @@ Testing/
 
 # 个人材料（不纳入仓库，单独交付）
 08_个人工作总结/
+
+# 建模/网格自测临时文件（勿提交仓库根目录）
+/pipe_*_work*/
+/pipe_*_demo.inp
+/tet_box.bdf
+*.miora
+
+# 个人编辑器配置
+.vscode/
