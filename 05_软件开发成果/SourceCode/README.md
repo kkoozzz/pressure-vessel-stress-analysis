@@ -64,14 +64,14 @@ cmake --build build
 | 可执行文件 | 来源 | 测试结果 |
 |---|---|---|
 | `PVValidationTests.exe` | PVValidation | 32 / 32 通过 |
-| `PVGeometryTests.exe` | PVGeometry（需 OCC DLL + `PV_GMSH_EXE`） | 150 / 150 通过（v0.5 FastCAE/FITK 接入） |
+| `PVGeometryTests.exe` | PVGeometry（需 OCC DLL + `PV_GMSH_EXE`） | 152 / 152 通过（v0.5.1 FastCAE 网格视图/BDF 导出） |
 | `PVProjectTests.exe` | PVProject（需 HDF5 DLL） | 61 / 61 通过 |
 | `PVPostViewTests.exe` | PVPostView（需 Qt DLL） | 87 / 87 通过 |
 | `pv_solver_tests.exe` | PVSolver（QtTest；配好 `CCX_EXECUTABLE/PV_ADAPTER_SCRIPT/PV_BENCHMARK_CONFIG/PV_PYTHON_EXECUTABLE` 跑真实 CalculiX） | 7 / 7 通过（含真实 `ccx` 求解） |
 | `PVUI.exe` / `PVPostViewDemo.exe` | PVCase / PVPostView | 离屏启动正常（界面骨架独立运行） |
 | Python unittest（PVFluid） | PVFluid | 52 / 52 通过 |
 
-C++ 合计 **337** 项 + Python **52** 项 = **389** 项断言/用例全部通过（PVGeometry v0.5 新增 FastCAE/FITK 接入与 STEP 导出验证；V1.0 总装记录为 301+52）。详细命令与日志摘要见
+C++ 合计 **339** 项 + Python **52** 项 = **391** 项断言/用例全部通过（PVGeometry v0.5.1：152 项 + FITK 网格转换 14 项；V1.0 总装记录为 301+52）。详细命令与日志摘要见
 `05_软件开发成果/TestCases/V1.0_总装构建与测试记录_20261223.md`。
 
 ## 模块现状（V1.0）
@@ -79,7 +79,7 @@ C++ 合计 **337** 项 + Python **52** 项 = **389** 项断言/用例全部通�
 | 模块目录 | 负责人 | 状态 | 说明 |
 |---|---|---|---|
 | PVValidation | 1 号 | ✅ 已合入 | 错误码 / 校验 / 日志 / SolverGuard，32 项测试 |
-| PVGeometry | 3 号 | ✅ 已合入 | 直管/弯头/三通/弯头+支管组合 OCC 建模 + gmsh C3D10 + 导入；**FastCAE/FITK 组件与操作器（actionPVGeometryBuild，几何 FGTImport + 网格 FITKUnstructuredMesh）**、Q-10 h 口径与质量检查，150 项测试 + FITK 网格转换 14 项 |
+| PVGeometry | 3 号 | ✅ 已合入 | 直管/弯头/三通/弯头+支管组合 OCC 建模 + gmsh C3D10 + 导入；**FastCAE/FITK 组件与操作器（actionPVGeometryBuild，几何 FGTImport + 网格 FITKUnstructuredMesh）**、Q-10 h 口径与质量检查，152 项测试 + FITK 网格转换 14 项 |
 | PVCase（PVUI） | 2 号 | ✅ 已合入 | 5 页向导式界面骨架；**尚未链接其他模块**（内置预览算法） |
 | PVSolver / OperatorsModel | 4 号 | ✅ 已合入 | Python 求解链 + Qt 进程封装，真实 DN500 算例跑通，7 项 QtTest |
 | PVFluid | 5 号 | ✅ 已迁入并合入 | Python 纯标准库，逐段压力/汽蚀/外压，52 项 unittest |

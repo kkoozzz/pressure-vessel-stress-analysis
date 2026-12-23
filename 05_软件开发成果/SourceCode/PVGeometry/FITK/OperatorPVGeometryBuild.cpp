@@ -286,7 +286,11 @@ namespace PVFITK
                 return false;
             }
             // 导出 FastCAE "Import Mesh" 可读的固定 8 列 Nastran BDF（视图显示用）
-            builder.exportMeshBdf(mesh, modelBdfPath.toStdString());
+            if (!builder.exportMeshBdf(mesh, modelBdfPath.toStdString()))
+            {
+                publishResult(false, QStringLiteral("FastCAE 网格 BDF 导出失败：%1").arg(modelBdfPath));
+                return false;
+            }
         }
         const PV::BuildResult stepRes = builder.exportGeometryStep(geometryStepPath.toStdString());
         if (!stepRes.ok)

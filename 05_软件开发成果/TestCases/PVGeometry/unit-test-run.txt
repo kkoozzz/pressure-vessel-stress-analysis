@@ -30,7 +30,7 @@ PASS  T-001 straight STEP solids=1 & volume matches analytic (<0.01%)
 PASS  T-001 structured C3D8 mesh quality passed (no inverted elems)
   [quality T-001] elements=1440 maxAspectRatio=90.00 minJac=8022 maxSkew=0.0000
 PASS  T-001 exportMeshBdf(straight C3D8 -> CHEXA) ok
-PASS  T-001 BDF has BEGIN BULK / GRID / CHEXA / ENDDATA
+PASS  T-001 BDF starts with BEGIN BULK and has GRID / CHEXA / ENDDATA (no leading comment card)
 PASS  T-002 build(DN500, L=50m) ok
 PASS  T-002 reject straight-pipe h=20mm > t/2=5mm (Q-10/IH-06)
 PASS  T-002 suggestParams(DN500,h=5mm) valid (h<=t/2)

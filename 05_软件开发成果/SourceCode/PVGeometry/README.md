@@ -123,7 +123,7 @@ cmake -S ... -DPV_FASTCAE_SOURCE_DIR=<FastCAE 应用根目录，如 E:/APPRadios
 componentList << new PVFITK::PVGeometryFITKComponent;
 ```
 
-验证：`-DPV_FASTCAE_SOURCE_DIR=E:/APPRadioss` 时 `PVGeometryFITK` 用真实 FastCAE/FITK 头文件编译通过；`PVGeometryFITKMeshTests` 运行测试 **14/14 PASS**（真实直管 C3D8→FITK Hex8 2112/1440、gmsh 弯头 C3D10→FITK Tet10 数量/类型一致、节点/单元 ID 与连接保留；详见 `TestCases/T-001_FastCAE接入_1223.txt`）。未设置该变量时仅构建独立模块与 150 项测试，不影响原有构建。
+验证：`-DPV_FASTCAE_SOURCE_DIR=E:/APPRadioss` 时 `PVGeometryFITK` 用真实 FastCAE/FITK 头文件编译通过；`PVGeometryFITKMeshTests` 运行测试 **14/14 PASS**（真实直管 C3D8→FITK Hex8 2112/1440、gmsh 弯头 C3D10→FITK Tet10 数量/类型一致、节点/单元 ID 与连接保留；详见 `TestCases/T-001_FastCAE接入_1223.txt`）。未设置该变量时仅构建独立模块与 152 项测试，不影响原有构建。
 
 ## 7. gmsh 运行时分发约定（3 号，2026-12-23 议定）
 
