@@ -6,22 +6,6 @@
     10.0
   ],
   "items": {
-    "elbow_90": {
-      "name": "90°弯头",
-      "zeta": 0.9
-    },
-    "elbow_45": {
-      "name": "45°弯头",
-      "zeta": 0.35
-    },
-    "tee_through": {
-      "name": "三通（直通）",
-      "zeta": 0.4
-    },
-    "tee_branch": {
-      "name": "三通（分支）",
-      "zeta": 1.5
-    },
     "valve_gate": {
       "name": "闸阀（全开）",
       "zeta": 0.2

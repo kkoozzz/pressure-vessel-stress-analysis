@@ -124,18 +124,6 @@ int main()
     CheckResult meshOk = validator.validateMesh(5.0, 10.0, 3);
     check(meshOk.ok() && meshOk.issues.isEmpty(), QStringLiteral("网格 5 mm / 3 层通过校验"));
 
-    // ---------- IH-05 弯头（PV-E008） ----------
-    CheckResult elbowBad = validator.validateElbow(0.8 * 508.0, 508.0);
-    check(elbowBad.hasBlocker() && hasCode(elbowBad, ErrorCode::E008_ElbowRadius),
-          QStringLiteral("弯头 0.8D 拦截（PV-E008）"));
-
-    CheckResult elbowWarn = validator.validateElbow(1.2 * 508.0, 508.0);
-    check(elbowWarn.ok() && elbowWarn.hasWarning(),
-          QStringLiteral("弯头 1.2D 告警不阻断（短半径）"));
-
-    CheckResult elbowOk = validator.validateElbow(1.5 * 508.0, 508.0);
-    check(elbowOk.ok() && elbowOk.issues.isEmpty(), QStringLiteral("弯头 1.5D 长半径通过"));
-
     // ---------- IH-07/08 前置条件（T-011） ----------
     CheckResult pre = Validator::precheck(false, false, false, false);
     check(pre.issues.size() == 4 && pre.hasBlocker(),

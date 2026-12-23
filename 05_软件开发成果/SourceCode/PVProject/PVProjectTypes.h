@@ -39,7 +39,7 @@ struct SegmentRow {
 };
 
 struct FittingRow {
-    QString type = QStringLiteral("elbow"); // elbow / tee
+    QString type = QStringLiteral("valve"); // 局部件类型（V1.0 仅保留数据结构兼容，不写入弯头/三通）
     double angleDeg = 0.0;
     double Rb_mm = 0.0;
     double zeta = 0.0;

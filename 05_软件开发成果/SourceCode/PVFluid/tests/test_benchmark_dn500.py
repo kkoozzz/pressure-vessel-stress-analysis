@@ -26,7 +26,7 @@ class TestDN500Benchmark(unittest.TestCase):
         self.assertAlmostEqual(c.p_ext_kpa, 101.325)
         self.assertEqual(c.roughness_mm, 0.0)
         self.assertEqual(c.turbulence_model, "blasius")
-        self.assertAlmostEqual(self.result.local_coefficient, 2.1, places=12)
+        self.assertAlmostEqual(self.result.local_coefficient, 1.5, places=12)
 
     def test_flow_regime_and_friction_model(self):
         r = self.result

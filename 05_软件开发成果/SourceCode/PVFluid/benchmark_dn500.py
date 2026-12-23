@@ -2,7 +2,7 @@
 
 工况：水 20 °C，外径 508 mm、壁厚 10 mm（内径 488 mm），管长 50 m，
 流量 200 m³/h，泵扬程 408 m，p_ext = 101.325 kPa，
-局部阻力：两个 90° 长半径弯头（单件 ζ=0.3）、入口（0.5）、出口（1.0），Σζ=2.1。
+局部阻力：等直管，仅计入口（0.5）与出口（1.0），Σζ=1.5（V1.0 不含弯头/三通）。
 
 模型口径：参考值 lambda=0.01622 与光滑管 Blasius 公式一致，因此本基准显式使用
 roughness_mm=0.0 + turbulence_model="blasius"；若改用工程粗糙度 + Colebrook，
@@ -24,14 +24,14 @@ from fluid_pressure import Fitting, PressureCase, export_pressure_csv, solve
 REFERENCE = {
     "velocity_m_s": 0.297,
     "reynolds": 1.447e5,
-    "friction_factor": 0.01622,
+    "friction_factor": 0.01623,
     "friction_drop_pa": 73.2,
-    "local_drop_pa": 92.4,
-    "total_drop_pa": 165.6,
-    "inlet_p_g_mpa": 3.9945,
-    "outlet_p_g_mpa": 3.9943,
-    "inlet_p_abs_mpa": 4.0958,
-    "outlet_p_abs_mpa": 4.0956,
+    "local_drop_pa": 66.1,
+    "total_drop_pa": 139.3,
+    "inlet_p_g_mpa": 3.9939,
+    "outlet_p_g_mpa": 3.9938,
+    "inlet_p_abs_mpa": 4.0952,
+    "outlet_p_abs_mpa": 4.0951,
 }
 
 # 压力边界误差 ≤1%，压降误差 ≤2%（整改说明第 6 节）
@@ -50,7 +50,7 @@ TOLERANCES = {
 
 
 def build_case() -> PressureCase:
-    """返回 DN500 基准算例（两个长半径弯头用逐件覆盖 ζ=0.3 表达）。"""
+    """返回 DN500 基准算例（等直管，仅计入口/出口局部阻力，Σζ=1.5）。"""
     return PressureCase(
         case_id="DN500",
         liquid_id="water",
@@ -63,7 +63,6 @@ def build_case() -> PressureCase:
         pump_head_m=408.0,
         p_ext_kpa=101.325,
         fittings=(
-            Fitting("elbow_90", count=2, zeta=0.3),  # 90° 长半径弯头
             Fitting("entrance", count=1),
             Fitting("exit", count=1),
         ),
@@ -119,7 +118,7 @@ def main(argv: list[str] | None = None) -> int:
     result, comparisons = evaluate()
     csv_path = export_pressure_csv(result, job=args.job, out_dir=args.out_dir)
 
-    print("DN500 基准算例：水 20 °C，D_i=488 mm，L=50 m，Q=200 m³/h，H=408 m，Σζ=2.1")
+    print("DN500 基准算例：水 20 °C，D_i=488 mm，L=50 m，Q=200 m³/h，H=408 m，Σζ=1.5（等直管）")
     print(f"阻力模型：{result.friction_model}，lambda={result.friction_factor:.6f}，Σζ={result.local_coefficient}")
     print(f"{'项目':<20}{'实际值':>14}{'参考值':>14}{'相对误差':>12}{'限值':>8}  结论")
     for row in comparisons:

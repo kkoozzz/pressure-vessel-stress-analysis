@@ -1,20 +1,21 @@
 执行命令: python3 "05_软件开发成果/SourceCode/PVFluid/benchmark_dn500.py" --out-dir "05_软件开发成果/TestCases/PVFluid"
-执行时间: 2026-12-23 11:33:45 CST
+执行时间: 2026-12-23 15:26:25 CST
 工作目录: 仓库根目录
 -------- 原始输出 --------
-DN500 基准算例：水 20 °C，D_i=488 mm，L=50 m，Q=200 m³/h，H=408 m，Σζ=2.1
-阻力模型：Blasius，lambda=0.016231，Σζ=2.1
+DN500 基准算例：水 20 °C，D_i=488 mm，L=50 m，Q=200 m³/h，H=408 m，Σζ=1.5（等直管）
+阻力模型：Blasius，lambda=0.016231，Σζ=1.5
 项目                             实际值           参考值        相对误差      限值  结论
 velocity_m_s              0.297028      0.297000      0.010%      1%  PASS
 reynolds             144400.147060 144700.000000      0.207%      1%  PASS
-friction_factor           0.016231      0.016220      0.068%      1%  PASS
+friction_factor           0.016231      0.016230      0.006%      1%  PASS
 friction_drop_pa         73.228183     73.200000      0.039%      2%  PASS
-local_drop_pa            92.470414     92.400000      0.076%      2%  PASS
-total_drop_pa           165.698597    165.600000      0.060%      2%  PASS
-inlet_p_g_mpa             3.993911      3.994500      0.015%      1%  PASS
-outlet_p_g_mpa            3.993745      3.994300      0.014%      1%  PASS
-inlet_p_abs_mpa           4.095236      4.095800      0.014%      1%  PASS
-outlet_p_abs_mpa          4.095070      4.095600      0.013%      1%  PASS
-CSV 已写出：05_软件开发成果/TestCases/PVFluid/pressure_DN500.csv
+local_drop_pa            66.050296     66.100000      0.075%      2%  PASS
+total_drop_pa           139.278479    139.300000      0.015%      2%  PASS
+inlet_p_g_mpa             3.993911      3.993900      0.000%      1%  PASS
+outlet_p_g_mpa            3.993772      3.993800      0.001%      1%  PASS
+inlet_p_abs_mpa           4.095236      4.095200      0.001%      1%  PASS
+outlet_p_abs_mpa          4.095097      4.095100      0.000%      1%  PASS
+CSV 已写出：..\..\TestCases\PVFluid\pressure_DN500.csv
 结论：全部在误差限值内
+
 -------- 退出码: 0 --------

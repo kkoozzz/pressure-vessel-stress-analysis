@@ -259,14 +259,14 @@ class TestSegmentsAndLocalLosses(unittest.TestCase):
                 zeta=0.0,
                 segments=(
                     Segment(name="直管段", length_m=20.0, zeta=0.5, z_m=2.0),
-                    Segment(name="弯头阀段", length_m=30.0, zeta=1.5, z_m=5.0),
+                    Segment(name="阀门段", length_m=30.0, zeta=1.5, z_m=5.0),
                 ),
             )
         )
         self.assertEqual(r.length_m, 50.0)
         self.assertEqual(r.local_coefficient, 2.0)
         self.assertEqual(len(r.rows), 3)
-        self.assertEqual([row.name for row in r.rows], ["入口", "直管段", "弯头阀段"])
+        self.assertEqual([row.name for row in r.rows], ["入口", "直管段", "阀门段"])
         self.assertEqual([row.x_m for row in r.rows], [0.0, 20.0, 50.0])
         self.assertEqual([row.seg for row in r.rows], [0, 1, 2])
         self.assertEqual([row.z_m for row in r.rows], [0.0, 2.0, 5.0])
@@ -293,19 +293,19 @@ class TestSegmentsAndLocalLosses(unittest.TestCase):
     def test_fittings_library_defaults_and_override(self):
         r = solve(
             PressureCase(
-                fittings=(Fitting("elbow_90", count=2), Fitting("valve_gate", count=1)),
+                fittings=(Fitting("valve_gate", count=2), Fitting("valve_check", count=1)),
                 zeta=0.0,
             )
         )
-        self.assertAlmostEqual(r.local_coefficient, 2 * 0.9 + 0.2)  # 2.0
+        self.assertAlmostEqual(r.local_coefficient, 2 * 0.2 + 2.0)  # 2.4
 
         r2 = solve(
             PressureCase(
-                fittings=(Fitting("elbow_90", count=2, zeta=1.1), Fitting("valve_gate", count=1)),
+                fittings=(Fitting("valve_gate", count=2, zeta=1.1), Fitting("valve_check", count=1)),
                 zeta=0.5,
             )
         )
-        self.assertAlmostEqual(r2.local_coefficient, 2 * 1.1 + 0.2 + 0.5)  # 2.9
+        self.assertAlmostEqual(r2.local_coefficient, 2 * 1.1 + 2.0 + 0.5)  # 4.7
 
     def test_zeta_validation(self):
         for case in (
@@ -313,8 +313,8 @@ class TestSegmentsAndLocalLosses(unittest.TestCase):
             PressureCase(zeta=10.1),
             PressureCase(fittings=(Fitting("valve_check", count=6),)),  # 2.0*6=12 > 10
             PressureCase(fittings=(Fitting("no_such_fitting"),)),
-            PressureCase(fittings=(Fitting("elbow_90", count=0),)),
-            PressureCase(fittings=(Fitting("elbow_90", zeta=-1.0),)),
+            PressureCase(fittings=(Fitting("valve_gate", count=0),)),
+            PressureCase(fittings=(Fitting("valve_gate", zeta=-1.0),)),
             PressureCase(segments=(Segment("a", 10.0, zeta=11.0),)),
             PressureCase(segments=(Segment("a", 10.0, zeta=6.0), Segment("b", 10.0, zeta=5.0))),
             PressureCase(segments=(Segment("a", 0.0),)),
@@ -438,7 +438,7 @@ class TestValidationAndInterface(unittest.TestCase):
             {"segments": (Segment("a", nan),)},
             {"segments": (Segment("a", 10.0, zeta=nan),)},
             {"segments": (Segment("a", 10.0, z_m=inf),)},
-            {"fittings": (Fitting("elbow_90", zeta=nan),)},
+            {"fittings": (Fitting("valve_gate", zeta=nan),)},
             {"n_points": float("nan")},
         ]
         for overrides in bad_overrides:

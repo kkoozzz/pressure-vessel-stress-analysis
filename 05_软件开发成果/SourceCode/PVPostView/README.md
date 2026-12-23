@@ -156,7 +156,7 @@ D:\build_pvpostview\Release\PVPostViewDemo.exe "…\dn500.frd" --component sigma
 - **PVUI 界面集成**：V1.0 集成版起已接入 2 号工作台——第 5 页“应力云图”按钮打开 `PVPostWindow` 并加载求解得到的 `result_<job>.csv`（见 §6）；`PVPostViewDemo` 仍可独立演示。
 - **压降曲线缺真实流体算例**：单元测试用构造的 `pressure_<job>.csv`（3 段）验证读取与曲线，尚无 5 号 PVFluid 对 DN500 / 50 m 算例输出的真实 CSV；待 5 号 CSV 到位后做 T-016 联调。
 - **多增量 / 多工况 `.frd`**：只取最后一个增量步；若 4 号输出多步结果需要切换步号，再扩展读取接口。
-- **弯头/三通几何**：展开与剖面按轴对称直管（柱坐标）处理；弯头内外拱取值（分工表提及）未实现，等 3 号弯头网格与 4 号求解结果到位后再评估。
+- **直管几何**：V1.0 仅等直管，展开与剖面按轴对称直管（柱坐标）处理；弯头/三通几何与弯头内外拱取值不在 V1.0 范围（V2.0 再评估）。
 - **顶层总装 configure 依赖本机 HDF5 路径**：在 6 号本机执行 `cmake -S SourceCode` 时被 `PVProject` 的 `HDF5_ROOT_DIR`（`D:/FastCAETools/Win64/hdf5`）检查拦截，未能复测总装；模块级独立构建与 87 项测试全部通过。
 
 ## 8. 交付证据
