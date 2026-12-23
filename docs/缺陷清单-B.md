@@ -13,7 +13,7 @@
 | B-006 | 网格尺寸 h 口径冲突：校验按 `0<h≤t/2`，T-002 却用 `h=20mm` | 评审 RV-02（R-002） | v1.0-dev | 严重 | 1.查看 `PVValidation/PVValidator.cpp` 的 `validateMesh` 规则 2.对照 `docs/测试用例-T.md` T-002 | 校验先按壁厚径向尺寸定义 `h`，T-002 按弯头 gmsh 特征尺寸取值，两处口径未统一 | `e84ece0`（接口规范 v1.0 Q-10 改口径）；`20e2e59`（PVGeometry v0.3：直管 `h`=径向高度 0<h≤t/2、gmsh 特征尺寸 `hFeatureSize`，T-002 用例对齐） | `PVGeometryTests` 126/126 PASS：T-002 h=20 弯头 C3D10 质量通过，直管 h=20（>t/2）拒绝并报 PV-E001；记录 `TestCases/T-002_网格质量_1223.txt` | 已修复（待 D4 复评） |
 | B-007 | V-001~V-003 理论基准用薄壁外径公式，与三维解差约 6%，超 ≤5% 判据 | 评审 RV-02（R-003） | v1.0-dev | 严重 | 1.按 σθ=pD/2t、σz=pD/4t 算薄壁外径参考值 2.与三维解/Lamé 解比对（σz、ur 差约 6%）3.套用 ≤5% 判据 | 基准沿用薄壁外径公式，其 σz、ur 与三维解有系统性偏差，未校核判据可达性 | `e84ece0`（接口规范 v1.0 §7 改 Lamé 厚壁解基准，Q-08） | 待 4 号按 3.9945 MPa 重算 V-001~V-003 预期值 | 待修复 |
 | B-008 | 5 号流体代码放在 `fluid_condition/` 非 `SourceCode/PVFluid`，远端分支名多一层 `origin/` | 评审 RV-02（R-005） | v1.0-dev | 一般 | 1.查看 `05_软件开发成果/` 目录 2.`git branch -v` 查看 `origin/origin/feature/fluid-condition` | 5 号从个人目录直接提交，未按协作规范的分支命名与 `SourceCode/<模块>` 布局 | 待提交 | 待迁移至 `SourceCode/PVFluid` 并重推分支后验证 | 待修复 |
-| B-009 | 5 号 PVFluid 液体库与 2 号界面介质表不一致：界面有“海水/原油”，PVFluid 库无对应介质（库内为 water/diesel_0/gasoline_92/glycol_50/heat_transfer_oil/hydraulic_oil_hl46） | V1.1 界面联调（P-02） | v1.1-integration | 一般 | 1.界面介质选“海水”2.触发压力预览，观察数据源标注 | 两模块介质清单各自维护，未对齐 | `release/v1.1-integration`（水/柴油/乙二醇映射到 5 号库；海水/原油回退 2 号界面预览并告警） | 待 5 号补物性或 2 号改下拉后验证 | 待修复 |
+| B-009 | 5 号 PVFluid 液体库与 2 号界面介质表不一致：界面有“海水/原油”，PVFluid 库无对应介质（库内为 water/diesel_0/gasoline_92/glycol_50/heat_transfer_oil/hydraulic_oil_hl46） | V1.0 界面联调（P-02） | release/v1.0-integration | 一般 | 1.界面介质选“海水”2.触发压力预览，观察数据源标注 | 两模块介质清单各自维护，未对齐 | `release/v1.0-integration`（水/柴油/乙二醇映射到 5 号库；海水/原油回退 2 号界面预览并告警） | 待 5 号补物性或 2 号改下拉后验证 | 待修复 |
 
 ## 统计口径（供质量改进报告使用）
 

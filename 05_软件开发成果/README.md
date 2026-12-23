@@ -6,7 +6,7 @@
 
 | 目录 | 职责 | 关键类 / 对外接口 | 负责人 |
 |---|---|---|---|
-| `PVCase/` | 材料与工况、压力边界导入（只读）、约束；界面（目标 `PVUI`，V1.1 已联调下游模块） | `PipeWizardDialog`、`PVLoadCase`；`setPressureFromFluid(rows)` | 2 号（7 号联调） |
+| `PVCase/` | 材料与工况、压力边界导入（只读）、约束；界面（目标 `PVUI`，V1.0 集成基线已联调下游模块） | `PipeWizardDialog`、`PVLoadCase`；`setPressureFromFluid(rows)` | 2 号（7 号联调） |
 | `PVGeometry/` | 参数化建模、Gmsh 网格、网格质量检查 | `PVModelBuilder`；`build(...)`、`suggestParams/mesh/meshByGmsh`、`assessMeshQuality` | 3 号 |
 | `PVSolver/`、`OperatorsModel/` | 生成 `.inp`、调 `ccx.exe`、解析 `.frd/.dat`（C++ 封装 + Python 求解链） | `CalculiXProcess`、`OperatorCalculiXSolve`、`calculix_solver.py`；`run(job)` | 4 号 |
 | `PVFluid/` | 物性插值、Re 判别、损失、逐段推进、汽蚀/外压（Python） | `PressureSolver`、`FluidLibrary`；`solve(case) -> PressureResult` | 5 号 |
@@ -15,7 +15,7 @@
 | `PVValidation/` | 输入校验、错误码、日志（纯库，可单测） | `PVValidator`；`validate(field, value) -> Code` | 1 号 |
 
 每个模块目录内必须有 `README.md`（职责、负责人、接口、编译方法、提交范围）。
-总装构建与各模块测试结果见 `SourceCode/README.md`、`TestCases/V1.0_总装构建与测试记录_20261223.md`。
+总装构建与各模块测试结果见 `SourceCode/README.md`、`TestCases/V1.0_集成联调测试记录_20261223.md`。
 
 ## 2. 其他子目录
 
@@ -23,8 +23,7 @@
 |---|---|---|
 | `Models/` | 几何与网格模型、样例 `.inp`、求解日志（Git LFS） | `pipe_D508_t10_L3000.stp`、`pipe_20mm.msh` |
 | `TestCases/` | 自测算例输入 + 期望结果 + 执行记录 | `T-0xx_模块_日期.txt`，如 `T-021_PVFluid_1223.txt` |
-| `Version_V1.0/` | 版本说明：功能清单、已知缺陷、tag、可执行包获取方式 | `V1.0_版本说明.md` |
-| `Version_V2.0/` | 同上，注明相对 V1.0 的改进项 | `V2.0_版本说明.md` |
+| `Version_V1.0/` | 版本说明：功能清单、已知缺陷、验证结果 | `V1.0_版本说明.md` |
 | `DevelopmentRecord/` | 分工表、周报、贡献记录、会议纪要 | `贡献记录.md` |
 
 ## 3. 源码引入与提交
@@ -34,9 +33,9 @@
 3. 构建脚本统一放 `SourceCode/build.ps1`，参数化 `-ToolsDir`、`-QtDir`，禁止硬编码本机路径。
 4. 不提交 `build/`、`*.exe`、`*.dll`、`*.frd`；大文件走 Git LFS（见 `docs/协作规范.md` §5）。
 
-## 4. 发布包结构（下载即可运行）
+## 4. 运行包（不入库）
 
-可执行文件不入库（体积与许可证原因），发布包挂在 GitHub Release，并在 `Version_V1.0/README.md` 写下载地址与 SHA256。包内目录固定为：
+可执行文件不入库（体积与许可证原因）。本机验收运行包在 `D:/PV_UI_V1.0/`（`run_v10.bat` 启动，含 `PVUI.exe`、`PVFluid/`、`OperatorsModel/`）；仓库内不再保留旧 `成品_可运行版/` 骨架包。如需发布到 GitHub Release，包内目录固定为：
 
 ```
 PVStress-V1.0/

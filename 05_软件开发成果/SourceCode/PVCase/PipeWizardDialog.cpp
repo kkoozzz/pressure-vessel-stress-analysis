@@ -177,7 +177,7 @@ void PressurePlot::paintEvent(QPaintEvent *event)
 
 PipeWizardDialog::PipeWizardDialog(QWidget *parent) : QDialog(parent)
 {
-    setWindowTitle(QStringLiteral("PipeStress V1.1 · 压力管道应力分析工作台"));
+    setWindowTitle(QStringLiteral("PipeStress V1.0 · 压力管道应力分析工作台"));
     setMinimumSize(1280, 760);
     resize(1440, 900);
     buildUi();
@@ -268,7 +268,7 @@ QLabel#statusText { color:#5a6b80; }
     titleCol->addWidget(sub);
     hl->addLayout(titleCol);
     hl->addStretch(1);
-    auto *verLabel = new QLabel(QStringLiteral("V1.1 全模块联调"), header);
+    auto *verLabel = new QLabel(QStringLiteral("V1.0 全模块联调"), header);
     verLabel->setStyleSheet(QStringLiteral("color:#cfe3ff;border:1px solid #3c5a7c;border-radius:3px;padding:3px 8px;"));
     hl->addWidget(verLabel);
     m_resetBtn = new QPushButton(QStringLiteral("恢复默认"), header);
@@ -1238,18 +1238,18 @@ void PipeWizardDialog::refreshHandoffView()
     lines << QStringLiteral("   告警标志：汽蚀 PV-E009=%1；外压/负净压 PV-E010=%2")
                  .arg(r.cavitationRisk ? QStringLiteral("是") : QStringLiteral("否"),
                       r.externalPressureWarn ? QStringLiteral("是") : QStringLiteral("否"));
-    lines << QStringLiteral("▸ 调用约定：ccx.exe -i <job>，输出 <job>.frd/.dat/.sta（V1.1 已由下方按钮实际调用 4 号 CalculiX 适配器）");
+    lines << QStringLiteral("▸ 调用约定：ccx.exe -i <job>，输出 <job>.frd/.dat/.sta（V1.0 已由下方按钮实际调用 4 号 CalculiX 适配器）");
     lines << QStringLiteral("▸ 6 号（后处理）：读取 _result.csv/.frd 生成 σ_vm/σ_θ/σ_z 云图、壁厚线性化、压降曲线");
     lines << QStringLiteral("▸ 7 号（集成/数据）：写入 <job>_project.h5、pressure/result CSV 与校核报告");
     lines << QString();
-    lines << QStringLiteral("── V1.1 联调流水线（3 号→4 号→6 号→7 号）──");
+    lines << QStringLiteral("── V1.0 联调流水线（3 号→4 号→6 号→7 号）──");
     if (m_pipelineLog.isEmpty())
         lines << QStringLiteral("  尚未执行。点击下方“① 生成模型/网格”开始。");
     else
         lines << m_pipelineLog;
     lines << QString();
     lines << QStringLiteral("说明：界面输入 D/t/L 决定 3 号建模网格；压力边界取 4 号适配器 net pressure=入口净压 Δp；");
-    lines << QStringLiteral("      弯头/三通 gmsh 网格尚未在界面联动（默认按直管 C3D8 网格），见 V1.1 版本说明“已知问题”。");
+    lines << QStringLiteral("      弯头/三通 gmsh 网格尚未在界面联动（默认按直管 C3D8 网格），见 V1.0 版本说明“已知问题”。");
     m_handoffText->setPlainText(lines.join(QStringLiteral("\n")));
 }
 
@@ -1372,7 +1372,7 @@ FluidCaseInput PipeWizardDialog::fluidInput() const
     return f;
 }
 
-// ============================ V1.1 多模块联调 ============================
+// ============================ V1.0 多模块联调 ============================
 
 QString PipeWizardDialog::ensureWorkDir()
 {
@@ -1873,7 +1873,7 @@ void PipeWizardDialog::runSelfTest()
         m_selfTestSummary = m_pipelineLog.join(QStringLiteral("\n"));
         return;
     }
-    // 模型/网格三维预览（V1.1 模型预览）：离屏渲染留证 + 切到第 5 页便于截图/查看
+    // 模型/网格三维预览（V1.0 模型预览）：离屏渲染留证 + 切到第 5 页便于截图/查看
     if (m_modelView) {
         if (m_modelView->width() < 320 || m_modelView->height() < 280)
             m_modelView->resize(760, 520);

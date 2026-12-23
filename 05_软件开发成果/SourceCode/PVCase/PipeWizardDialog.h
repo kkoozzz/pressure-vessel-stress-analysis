@@ -82,7 +82,7 @@ private:
     void refreshPreviewView();
     void refreshHandoffView();
 
-    // V1.1 多模块联调（3 号建模/网格 → 4 号 CalculiX → 6 号后处理 → 7 号导出）
+    // V1.0 多模块联调（3 号建模/网格 → 4 号 CalculiX → 6 号后处理 → 7 号导出）
     void onBuildMesh();
     void onRunSolver();
     void onSolverFinished(const QJsonObject &result);
@@ -151,7 +151,7 @@ private:
     QTextEdit *m_previewText = nullptr;
     PressurePlot *m_plot = nullptr;
 
-    // 页面 4：求解与结果（V1.1 已接入下游模块；V1.1 增加模型/网格三维预览）
+    // 页面 4：求解与结果（V1.0 已接入下游模块；V1.0 增加模型/网格三维预览）
     QTextEdit *m_handoffText = nullptr;
     PVModelView *m_modelView = nullptr;
     QCheckBox *m_exagCheck = nullptr;
