@@ -1,4 +1,4 @@
-# PVGeometryTests execution record - 2026-12-23 (v0.5 FastCAE/FITK integration)
+# PVGeometryTests execution record - 2026-12-23 (v0.5.1 FastCAE/FITK + BDF view export)
 # env: MSVC 14.44 (v143) / CMake 4.3.1 / OpenCASCADE (Tools/Win64/OCC) / gmsh 4.5.4 / ccx 2.24
 # run: add E:/APPRadioss/Tools/Win64/OCC/bin to PATH, then run E:/PVGeometryBuildFITK/Release/PVGeometryTests.exe
 # Q-10: straight C3D8 h = radial element height (0<h<=t/2); bent/tee/path/combined gmsh h = feature size
@@ -29,6 +29,8 @@ PASS  T-001 exportGeometryStep(straight) ok
 PASS  T-001 straight STEP solids=1 & volume matches analytic (<0.01%)
 PASS  T-001 structured C3D8 mesh quality passed (no inverted elems)
   [quality T-001] elements=1440 maxAspectRatio=90.00 minJac=8022 maxSkew=0.0000
+PASS  T-001 exportMeshBdf(straight C3D8 -> CHEXA) ok
+PASS  T-001 BDF has BEGIN BULK / GRID / CHEXA / ENDDATA
 PASS  T-002 build(DN500, L=50m) ok
 PASS  T-002 reject straight-pipe h=20mm > t/2=5mm (Q-10/IH-06)
 PASS  T-002 suggestParams(DN500,h=5mm) valid (h<=t/2)
@@ -223,4 +225,4 @@ PASS  v0.4 export combined model .inp (pipe_combined_model_demo.inp)
 PASS  v0.4 combined model inp has branch_end + inner_wall
 
 ---- summary ----
-PASS: 150   FAIL: 0   total: 150
+PASS: 152   FAIL: 0   total: 152

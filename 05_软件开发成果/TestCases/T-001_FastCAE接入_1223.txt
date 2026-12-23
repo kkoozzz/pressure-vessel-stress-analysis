@@ -67,3 +67,17 @@ FITK 网格转换运行测试（PVGeometryFITKMeshTests.exe）：
 3) 在 ComponentFactory::createComponents() 中加入：componentList << new PVFITK::PVGeometryFITKComponent;
 4) 界面动作名使用 actionPVGeometryBuild；参数与结果字段见 PVGeometry/README.md §6。
 5) FastCAE 主程序完整链接运行（点击建模 → 三维显示）需与 2 号/7 号宿主总装联调后填写实际截图与运行记录。
+
+
+五、FastCAE 网格视图接入（v0.5.1 补充，2026-12-23）
+--------------------------------------------------------------------
+1) 新增 PVModelBuilder::exportMeshBdf(path)：固定 8 列 Nastran BDF：
+   BEGIN BULK / GRID(id,0,x,y,z,0,0) / CTETRA 或 CHEXA / ENDDATA
+   （C3D8→CHEXA 8 节点；C3D4/C3D10→CTETRA 4 角点一阶预览）；
+   操作器新增 modelBdfPath 参数/结果字段，自动导出 pv_geometry_mesh.bdf。
+2) FastCAE AppRadioss 实测：
+   Import Mesh → 选择 pv_combined_fixed.bdf（组合模型 12720 节点/6336 单元）
+   → FITKRadiossMeshModel/FITKRadiossPart → GraphVTKObjectPartMesh
+   → 左侧 Part/Part-1，三维视图显示弯头+支管网格（截图 fastcae_mesh_showcase.png）。
+   说明：BDF 需使用固定 8 列字段格式；自由空格/逗号格式 FastCAE 会报 read node/element err。
+3) 测试：PVGeometryTests 152/152 PASS（新增 straight exportMeshBdf(C3D8->CHEXA) 断言）。
