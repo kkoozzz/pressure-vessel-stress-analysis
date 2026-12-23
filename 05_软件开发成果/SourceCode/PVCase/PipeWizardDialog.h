@@ -89,6 +89,7 @@ private:
     void onSolverFinished(const QJsonObject &result);
     void onSolverFailed(const QString &code, const QString &message);
     void onOpenPost();
+    void closePostView();
     void onExport();
     void appendLog(const QString &line);
     QString ensureWorkDir();

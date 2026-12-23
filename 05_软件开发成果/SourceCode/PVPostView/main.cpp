@@ -229,8 +229,17 @@ int main(int argc, char *argv[])
         window.loadResultFile(resultPath);
     if (!pressurePath.isEmpty())
         window.loadPressureFile(pressurePath);
+    auto surfaceIndexFromKey = [](const QString &k) {
+        if (k == QLatin1String("inner"))
+            return 1;
+        if (k == QLatin1String("half") || k == QLatin1String("cutaway"))
+            return 2;
+        if (k == QLatin1String("section"))
+            return 3;
+        return 0;
+    };
     window.setDisplay(componentIndexFromKey(componentKey),
-                      surfaceKey == QLatin1String("inner") ? 1 : (surfaceKey == QLatin1String("section") ? 2 : 0),
+                      surfaceIndexFromKey(surfaceKey),
                       paletteKey == QLatin1String("bwr") ? 1 : (paletteKey == QLatin1String("gray") ? 2 : 0));
     window.setCurrentTab(shotTab);
     window.show();

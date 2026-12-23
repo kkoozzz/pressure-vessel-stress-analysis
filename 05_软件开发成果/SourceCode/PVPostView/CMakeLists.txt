@@ -18,6 +18,7 @@ add_library(PVPostView STATIC
     PVFrdReader.cpp
     PVPostCalc.cpp
     PVContourWidget.cpp
+    PVStress3DView.cpp
     PVCurveWidget.cpp
     PVPostWindow.cpp
 )
