@@ -25,7 +25,7 @@ Python 需要 3.10 或更高版本，仅使用标准库，实测版本为 3.14.6
 & "tests/CalculiX/run_dn500.ps1" -PythonExecutable python
 ```
 
-输入采用[DN500 配置](../../tests/CalculiX/dn500_closed_end.json)，运行产物位于被 Git 忽略的 `tests/CalculiX/runs`。每次求解创建新子目录，保留 `.inp/.frd/.dat`、`ccx.log`、节点 CSV 与汇总 JSON。原始日志和结果默认保留。`keep_files=False` 仅清理适配器自行创建的临时结果根目录，不删除调用方提供的目录。
+输入采用[DN500 配置](../../tests/CalculiX/dn500_closed_end.json)，运行产物位于被 Git 忽略的 `TestCases/CalculiX/runs`。每次求解创建新子目录，保留 `.inp/.frd/.dat`、`ccx.log`、节点 CSV 与汇总 JSON。原始日志和结果默认保留。`keep_files=False` 仅清理适配器自行创建的临时结果根目录，不删除调用方提供的目录。
 
 ```powershell
 python "src/OperatorsModel/calculix_solver.py" `
@@ -71,7 +71,7 @@ python "src/OperatorsModel/calculix_solver.py" `
 
 闭口端采用 `F = p π Di²/4`，均布在材料环形面积 `π(Do²-Di²)/4` 上。CalculiX 的正压力指向实体内部，因此该等效端面载荷写为负值 `-p Di²/(Do²-Di²)`。此约定适用于省略端盖几何的圆形截断管口。如果模型已经包含真实端盖，其受压表面应按内壁压力建模，不能再叠加该等效端盖推力。当前不自动识别端口是否完整、端面尺寸是否与网格吻合，也不自动推断各端的支承方式。实际弯头和三通仍需与建模及界面模块核对端面集合、端口尺寸和位移约束。
 
-仅支持小变形线弹性静力分析，其他分析模式会明确报错。模型片段只接受 NODE、ELEMENT、NSET、ELSET、SURFACE，自包含且不允许嵌套 INCLUDE。支持读取 C3D8/C3D8R/C3D4/C3D10，真实数值验收覆盖 C3D8 直管；弯头/三通压力边界另见 `tests/CalculiX/` 的 107 项边界回归检查。
+仅支持小变形线弹性静力分析，其他分析模式会明确报错。模型片段只接受 NODE、ELEMENT、NSET、ELSET、SURFACE，自包含且不允许嵌套 INCLUDE。支持读取 C3D8/C3D8R/C3D4/C3D10，真实数值验收目前覆盖 C3D8 直管，弯头与三通尚未验收。
 
 ## 结果约定
 
@@ -88,4 +88,4 @@ Lamé 厚壁解作为闭口三维直管的主要数值基准，默认阈值 5%�
 
 CalculiX 下载入口为 [CalculiX 官网](https://www.calculix.de/)，Windows 包见 [Windows 构建站点](https://www.dhondt.de/)。保持程序与发行包运行库在同一目录，依赖版本和实测结果见验证报告。仓库不提交 `ccx.exe`、DLL、个人路径或构建产物，接收者须配置求解器。
 
-当前已完成 Python 求解链、Qt 进程链实测和 FastCAE 操作器对象编译。操作器注册、状态与结果回传用法见 [PVSolver 接入说明](../PVSolver/README.md)。整套 FastCAE 主界面链接运行、流体逐段压力接口、后处理界面以及团队正式评审和交叉测试尚未完成，PR 继续保持草稿。
+当前已完成 Python 求解链、Qt 进程链实测和 FastCAE 操作器对象编译。操作器注册、状态与结果回传用法见 [PVSolver 接入说明](../PVSolver/README.md)。整套 FastCAE 主界面链接运行、流体逐段压力接口、后处理界面以及团队正式评审和交叉测试尚未完成。
