@@ -68,8 +68,8 @@ struct MeshData {
     QVector<int> innerFaces;    // 2F：[element_id, face_no]（C3D8 内壁 = 面 6）
     QVector<int> endFaces;      // 2E：闭口端面组 [element_id, face_no]（面 1 / 面 2）
 
-    // HDF5 列宽：规范规定 int32[M,8]；C3D10 等超过 8 节点时按实际节点数存储
-    int elementWidth() const { return nodesPerElement > 8 ? nodesPerElement : 8; }
+    // HDF5 列宽：C3D8 规范 int32[M,8]；C3D4/C3D10 等按实际每单元节点数存储（列宽=4/10）
+    int elementWidth() const { return nodesPerElement >= 4 ? nodesPerElement : 8; }
     int nodeCount() const { return nodeIds.size(); }
     int elementCount() const { return elementIds.size(); }
 };

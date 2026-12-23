@@ -21,8 +21,10 @@ struct PipeGeometry {
     double D = 508.0;      // 外径
     double t = 10.0;       // 壁厚
     double L = 50000.0;    // 计算管长（V-004/V-005 基准：50 m）
+    bool hasBend = false;       // 是否启用单弯头（弯管）三维建模与求解
     double bendAngleDeg = 90.0; // 弯头角度（45°/90°）
     double bendRb = 762.0;      // 弯头曲率半径 R_b（默认 1.5D）
+    double bendMeshH = 100.0;   // 弯管 gmsh 网格特征尺寸 h（mm）
     bool hasBranch = false;     // 是否含支管（三通）
     double branchDb = 0.0;      // 支管外径
     double branchTb = 0.0;      // 支管壁厚

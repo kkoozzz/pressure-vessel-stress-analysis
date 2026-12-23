@@ -45,6 +45,12 @@ public:
     // 供 FastCAE 建模接口（FITK InterfaceGeometry 的 FGTImport 几何命令）与外部三维显示使用。
     BuildResult exportGeometryStep(const std::string& stepPath) const;
 
+    // 导出网格为 FastCAE 可导入的 Nastran BDF（固定 8 列格式，BEGIN BULK/ENDDATA）：
+    //   C3D8 -> CHEXA（8 节点）、C3D4 -> CTETRA（4 节点）、C3D10 -> CTETRA（取 4 角点的一阶预览网格）。
+    // 用于 FastCAE AppRadioss "Import Mesh" → FITKRadiossMeshModel/FITKRadiossPart →
+    // GraphVTKObjectPartMesh 三维网格显示（与 FITKUnstructuredMesh 转换互为补充）。
+    bool exportMeshBdf(const MeshData& m, const std::string& path) const;
+
     // 调试导出：只写 *NODE / *ELEMENT
     bool exportMeshInp(const MeshData& m, const std::string& path) const;
 

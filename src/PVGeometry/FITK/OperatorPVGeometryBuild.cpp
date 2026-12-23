@@ -1,9 +1,11 @@
 #include "OperatorPVGeometryBuild.h"
 #include "PVModelBuilder.h"
+#include "PVGeometryFITKMesh.h"
 
 #include "FITK_Kernel/FITKCore/FITKOperatorRepo.h"
 #include "FITK_Kernel/FITKAppFramework/FITKAppFramework.h"
 #include "FITK_Kernel/FITKAppFramework/FITKGlobalData.h"
+#include "FITK_Interface/FITKInterfaceModel/FITKUnstructuredMesh.h"
 #include "FITK_Interface/FITKInterfaceGeometry/FITKAbsGeoImportBase.h"
 #include "FITK_Interface/FITKInterfaceGeometry/FITKGeoCommandList.h"
 #include "FITK_Interface/FITKInterfaceGeometry/FITKGeoInterfaceFactory.h"
@@ -29,8 +31,11 @@ namespace PVFITK
             if (!env.isEmpty() && QFileInfo::exists(env))
                 return env;
             const QStringList candidates = {
+                QCoreApplication::applicationDirPath() + QStringLiteral("/runtime/gmsh/gmsh.exe"),
                 QCoreApplication::applicationDirPath() + QStringLiteral("/Tools/gmsh/gmsh.exe"),
                 QStringLiteral("E:/APPRadioss/FITK_Component/FITKGmshExeDriver/gmsh/gmsh.exe"),
+                QStringLiteral("D:/FastCAE/OpenFascae/Tools/Win64/gmsh/gmsh.exe"),
+                QStringLiteral("D:/FastCAE/OpenFascae/FITK_Apps/APPRadioss/FITK_Component/FITKGmshExeDriver/gmsh/gmsh.exe"),
                 QStringLiteral("D:/FastCAETools/Win64/gmsh/gmsh.exe"),
                 QStringLiteral("C:/Program Files/gmsh/bin/gmsh.exe")
             };
@@ -129,17 +134,20 @@ namespace PVFITK
         argValue(QStringLiteral("mesh"), doMesh);
         bool doRegister = true;
         argValue(QStringLiteral("registerFastCAEGeometry"), doRegister);
-        QString workDir, gmshExe, modelInpPath, geometryStepPath;
+        QString workDir, gmshExe, modelInpPath, geometryStepPath, modelBdfPath;
         argValue(QStringLiteral("workDir"), workDir);
         argValue(QStringLiteral("gmshExe"), gmshExe);
         argValue(QStringLiteral("modelInpPath"), modelInpPath);
         argValue(QStringLiteral("geometryStepPath"), geometryStepPath);
+        argValue(QStringLiteral("modelBdfPath"), modelBdfPath);
         if (workDir.isEmpty())
             workDir = QDir::currentPath() + QStringLiteral("/pv_geometry_work");
         if (modelInpPath.isEmpty())
             modelInpPath = workDir + QStringLiteral("/pv_geometry_model.inp");
         if (geometryStepPath.isEmpty())
             geometryStepPath = workDir + QStringLiteral("/pv_geometry.step");
+        if (modelBdfPath.isEmpty())
+            modelBdfPath = workDir + QStringLiteral("/pv_geometry_mesh.bdf");
         QDir().mkpath(workDir);
 
         // ---------- 2. 调用 3 号 PVGeometry 建模内核 ----------
@@ -280,12 +288,35 @@ namespace PVFITK
                 publishResult(false, QStringLiteral("模型片段导出失败：%1").arg(modelInpPath));
                 return false;
             }
+            // 导出 FastCAE "Import Mesh" 可读的固定 8 列 Nastran BDF（视图显示用）
+            builder.exportMeshBdf(mesh, modelBdfPath.toStdString());
         }
         const PV::BuildResult stepRes = builder.exportGeometryStep(geometryStepPath.toStdString());
         if (!stepRes.ok)
         {
             publishResult(false, QString::fromStdString(stepRes.message));
             return false;
+        }
+
+        // ---------- 4.5 网格转 FastCAE/FITK 网格数据（Interface::FITKUnstructuredMesh） ----------
+        bool fitkMeshCreated = false;
+        bool fastcaeMeshRegistered = false;
+        QString fitkMeshMessage;
+        Interface::FITKUnstructuredMesh *fitkMesh = nullptr;
+        if (doMesh)
+        {
+            fitkMesh = PVGeometryFITKMesh::toFITKMesh(mesh, QStringLiteral("PVGeometryMesh_%1").arg(kind), fitkMeshMessage);
+            if (fitkMesh)
+            {
+                fitkMeshCreated = true;
+                if (PVGeometryFITKMesh::storeInComponent(fitkMesh, QStringLiteral("PVGeometryMesh"), fitkMeshMessage))
+                    fastcaeMeshRegistered = true;
+                else
+                {
+                    delete fitkMesh;
+                    fitkMesh = nullptr;
+                }
+            }
         }
 
         // ---------- 5. 写入 FastCAE 几何命令管理器（FITK 建模接口） ----------
@@ -301,9 +332,21 @@ namespace PVFITK
         result.insert(QStringLiteral("kind"), kind);
         result.insert(QStringLiteral("geometryStepPath"), geometryStepPath);
         result.insert(QStringLiteral("modelInpPath"), modelInpPath);
+        if (doMesh) result.insert(QStringLiteral("modelBdfPath"), modelBdfPath);
         result.insert(QStringLiteral("fastcaeGeometryRegistered"), fastcaeRegistered);
         if (!fastcaeMessage.isEmpty())
             result.insert(QStringLiteral("fastcaeMessage"), fastcaeMessage);
+        result.insert(QStringLiteral("fitkMeshCreated"), fitkMeshCreated);
+        result.insert(QStringLiteral("fastcaeMeshRegistered"), fastcaeMeshRegistered);
+        if (!fitkMeshMessage.isEmpty())
+            result.insert(QStringLiteral("fitkMeshMessage"), fitkMeshMessage);
+        if (fastcaeMeshRegistered && fitkMesh)
+        {
+            result.insert(QStringLiteral("fitkMeshName"), fitkMesh->getDataObjectName());
+            result.insert(QStringLiteral("fitkMeshNodeCount"), fitkMesh->getNodeCount());
+            result.insert(QStringLiteral("fitkMeshElementCount"), fitkMesh->getElementCount());
+            result.insert(QStringLiteral("fitkMeshElementType"), QStringLiteral("FITK ") + QString::fromStdString(mesh.elementType));
+        }
         if (doMesh)
         {
             result.insert(QStringLiteral("nodeCount"), mesh.nodeCount());
@@ -322,10 +365,15 @@ namespace PVFITK
             setArgs(QStringLiteral("hFeatureSize"), mesh.hFeatureSize);
             setArgs(QStringLiteral("qualityPassed"), qualityPassed);
         }
+        if (fastcaeMeshRegistered && fitkMesh)
+            setArgs(QStringLiteral("fitkMesh"), fitkMesh->FITKObj2QVarient());
+        setArgs(QStringLiteral("fitkMeshCreated"), fitkMeshCreated);
+        setArgs(QStringLiteral("fastcaeMeshRegistered"), fastcaeMeshRegistered);
         setArgs(QStringLiteral("ok"), true);
         setArgs(QStringLiteral("message"), QString::fromStdString(br.message));
         setArgs(QStringLiteral("geometryStepPath"), geometryStepPath);
         setArgs(QStringLiteral("modelInpPath"), modelInpPath);
+        if (doMesh) setArgs(QStringLiteral("modelBdfPath"), modelBdfPath);
         setArgs(QStringLiteral("fastcaeGeometryRegistered"), fastcaeRegistered);
         setArgs(QStringLiteral("result"), result);
         emit operatorAbstractSig2(this, QVariant::fromValue(result));

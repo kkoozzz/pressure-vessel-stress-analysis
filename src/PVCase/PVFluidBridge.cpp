@@ -1,11 +1,15 @@
 #include "PVFluidBridge.h"
 
+#include <QCoreApplication>
 #include <QDir>
 #include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QProcess>
 #include <QProcessEnvironment>
+
+#include <algorithm>
+#include <cmath>
 
 #ifndef PV_SUITE_SOURCE_DIR
 #define PV_SUITE_SOURCE_DIR ""
@@ -20,6 +24,10 @@ QString resolvePythonExecutable()
     const QString env = qEnvironmentVariable("PV_PYTHON_EXECUTABLE");
     if (!env.isEmpty())
         return env;
+    const QString bundled = QDir(QCoreApplication::applicationDirPath())
+                                .filePath(QStringLiteral("runtime/Python/python.exe"));
+    if (QFileInfo::exists(bundled))
+        return QDir::cleanPath(bundled);
     return QStringLiteral("python");
 }
 
@@ -28,10 +36,18 @@ QString resolveBridgeScript()
     const QString env = qEnvironmentVariable("PV_FLUID_BRIDGE");
     if (!env.isEmpty())
         return env;
-    const QString built = QStringLiteral(PV_SUITE_SOURCE_DIR "/PVFluid/pvfluid_bridge.py");
-    if (QFileInfo::exists(built))
-        return QDir::cleanPath(built);
-    return built;
+    const QString appDir = QCoreApplication::applicationDirPath();
+    const QStringList rel = {
+        QStringLiteral("runtime/PVFluid/pvfluid_bridge.py"),
+        QStringLiteral("PVFluid/pvfluid_bridge.py"),
+        QStringLiteral("../PVFluid/pvfluid_bridge.py"),
+    };
+    for (const QString &r : rel) {
+        const QString p = QDir(appDir).filePath(r);
+        if (QFileInfo::exists(p))
+            return QDir::cleanPath(p);
+    }
+    return QDir::cleanPath(QStringLiteral(PV_SUITE_SOURCE_DIR "/PVFluid/pvfluid_bridge.py"));
 }
 
 } // namespace
@@ -97,26 +113,34 @@ FluidBackendResult computeFluidPressure(const PipeGeometry &geometry,
     }
 
     const QString script = resolveBridgeScript();
-    if (!QFileInfo::exists(script)) {
-        out.error = QStringLiteral("找不到 PVFluid 桥接脚本：%1").arg(script);
-        return out;
-    }
+    auto fallbackToPreview = [&](const QString &reason) {
+        FluidBackendResult fb;
+        fb.preview = PreviewFluidCalculator::compute(geometry, fluid);
+        fb.ok = fb.preview.computed;
+        fb.official = false;
+        if (!fb.ok) {
+            fb.error = fb.preview.blockingError.isEmpty() ? reason : fb.preview.blockingError;
+        } else {
+            fb.preview.warnings << QStringLiteral(
+                "5 号 PVFluid Python 后端不可用，当前为 2 号界面预览算法（%1）").arg(reason);
+        }
+        return fb;
+    };
+    if (!QFileInfo::exists(script))
+        return fallbackToPreview(QStringLiteral("找不到 PVFluid 桥接脚本：%1").arg(script));
 
     QProcess proc;
     proc.setProcessChannelMode(QProcess::SeparateChannels);
     proc.start(resolvePythonExecutable(), {QStringLiteral("-X"), QStringLiteral("utf8"), script});
-    if (!proc.waitForStarted(5000)) {
-        out.error = QStringLiteral("无法启动 Python（%1）：%2")
-                        .arg(resolvePythonExecutable(), proc.errorString());
-        return out;
-    }
+    if (!proc.waitForStarted(5000))
+        return fallbackToPreview(QStringLiteral("无法启动 Python（%1）：%2")
+                                     .arg(resolvePythonExecutable(), proc.errorString()));
     proc.write(QJsonDocument(in).toJson(QJsonDocument::Compact));
     proc.closeWriteChannel();
     if (!proc.waitForFinished(20000)) {
         proc.kill();
         proc.waitForFinished(2000);
-        out.error = QStringLiteral("PVFluid 计算超时（20 s）");
-        return out;
+        return fallbackToPreview(QStringLiteral("PVFluid 计算超时（20 s）"));
     }
 
     const QByteArray stdoutData = proc.readAllStandardOutput().trimmed();
@@ -124,11 +148,10 @@ FluidBackendResult computeFluidPressure(const PipeGeometry &geometry,
     QJsonParseError parseError;
     const QJsonDocument doc = QJsonDocument::fromJson(stdoutData, &parseError);
     if (parseError.error != QJsonParseError::NoError || !doc.isObject()) {
-        out.error = QStringLiteral("PVFluid 输出无法解析（exit=%1）：%2 %3")
-                        .arg(proc.exitCode())
-                        .arg(QString::fromUtf8(stdoutData.left(200)),
-                             QString::fromUtf8(stderrData.left(200)));
-        return out;
+        return fallbackToPreview(QStringLiteral("PVFluid 输出无法解析（exit=%1）：%2 %3")
+                                     .arg(proc.exitCode())
+                                     .arg(QString::fromUtf8(stdoutData.left(200)),
+                                          QString::fromUtf8(stderrData.left(200))));
     }
     const QJsonObject root = doc.object();
     if (!root.value(QStringLiteral("ok")).toBool()) {
@@ -160,17 +183,49 @@ FluidBackendResult computeFluidPressure(const PipeGeometry &geometry,
     p.pAbsMin = cav.value(QStringLiteral("p_abs_min_kpa")).toDouble() / 1000.0;
     p.cavitationMargin = (cav.value(QStringLiteral("p_abs_min_kpa")).toDouble()
                           - cav.value(QStringLiteral("threshold_kpa")).toDouble()) / 1000.0;
+    const QJsonArray extNodes = r.value(QStringLiteral("external_pressure_nodes")).toArray();
+    const QJsonArray rowArr = r.value(QStringLiteral("rows")).toArray();
+    const double lengthM = r.value(QStringLiteral("length_m")).toDouble();
+    // 5 号契约把 dp ≤ 0 都记为外压告警；但“出口接外部环境”工况下出口表压=0 是正常开口边界，
+    // 并非管内负压/外压。仅当被标记的节点全部是出口端（x=总长、dp=0）时豁免该边界告警；
+    // 若上游任意节点出现 dp<0 仍按 PV-E010 告警。
+    bool onlyOpenOutletBoundary = fluid.sourceType == PressureSourceType::OutletToAmbient && !extNodes.isEmpty();
+    if (onlyOpenOutletBoundary) {
+        for (const QJsonValue &ev : extNodes) {
+            const int nodeId = ev.toInt(-1);
+            bool foundOutlet = false;
+            for (const QJsonValue &rv : rowArr) {
+                const QJsonObject ro = rv.toObject();
+                if (ro.value(QStringLiteral("node")).toInt(-2) != nodeId)
+                    continue;
+                const double xm = ro.value(QStringLiteral("x_m")).toDouble();
+                const double dp = ro.value(QStringLiteral("dp_mpa")).toDouble();
+                if (std::fabs(xm - lengthM) <= 1e-6 * std::max(1.0, lengthM) && std::fabs(dp) <= 1e-12) {
+                    foundOutlet = true;
+                    break;
+                }
+            }
+            if (!foundOutlet) {
+                onlyOpenOutletBoundary = false;
+                break;
+            }
+        }
+    }
+    p.externalPressureWarn = !extNodes.isEmpty() && !onlyOpenOutletBoundary;
     const QJsonArray codes = r.value(QStringLiteral("error_codes")).toArray();
-    p.externalPressureWarn = !r.value(QStringLiteral("external_pressure_nodes")).toArray().isEmpty();
     for (const QJsonValue &v : codes) {
         if (v.toString() == QStringLiteral("PV-E009"))
             p.cavitationRisk = true;
-        if (v.toString() == QStringLiteral("PV-E010"))
+        if (v.toString() == QStringLiteral("PV-E010") && !onlyOpenOutletBoundary)
             p.externalPressureWarn = true;
     }
     const QJsonArray warns = r.value(QStringLiteral("warnings")).toArray();
-    for (const QJsonValue &v : warns)
-        p.warnings << v.toString();
+    for (const QJsonValue &v : warns) {
+        const QString text = v.toString();
+        if (onlyOpenOutletBoundary && text.contains(QStringLiteral("PV-E010")))
+            continue;
+        p.warnings << text;
+    }
     if (p.cavitationRisk && p.warnings.isEmpty())
         p.warnings << QStringLiteral("PV-E009 汽蚀校核不通过");
     return out;

@@ -11,7 +11,7 @@ namespace PVFITK
     {
     public:
         explicit PVGeometryFITKComponent() = default;
-        ~PVGeometryFITKComponent() override = default;
+        ~PVGeometryFITKComponent() override;
 
         void init() override;
         QString getComponentName() override;

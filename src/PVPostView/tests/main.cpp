@@ -2,8 +2,10 @@
 // 运行：PVPostViewTests.exe [dataDir]
 
 #include "PVFrdReader.h"
+#include "PVMesh.h"
 #include "PVPostCalc.h"
 #include "PVPostTypes.h"
+#include "PVVtkScene.h"
 
 #include <QDir>
 #include <QFile>
@@ -494,6 +496,116 @@ int main(int argc, char *argv[])
         check(readResultCsvFile(csvPath, cmp).ok() && approx(cmp.maxSigmaEq, 88.892, 0.01)
                   && approx(cmp.maxSigmaTheta, 99.941, 0.01),
               QStringLiteral("H04 回归: CSV 与 FRD 两条通路极值一致"));
+    }
+
+    // ======================= I. FastCAE/VTK 网格读取与三维表面云图 =======================
+    {
+        PostMeshData mesh;
+        const PostStatus st = readMeshFile(dataDir + QStringLiteral("/dn500_tet.msh"), mesh);
+        check(st.ok() && mesh.nodes.size() == 2112 && mesh.cells.size() == 8640
+                  && mesh.tetraCount() == 8640 && mesh.hexCount() == 0,
+              QStringLiteral("I01 网格: 读取 dn500_tet.msh（2112 节点 / 8640 四面体）"));
+        check(st.ok() && mesh.nodes.size() == frd.nodes.size()
+                  && approx(mesh.nodes.first().x, frd.nodes.first().x, 1e-3)
+                  && approx(mesh.nodes.first().y, frd.nodes.first().y, 1e-3)
+                  && approx(mesh.nodes.last().z, frd.nodes.last().z, 1e-3),
+              QStringLiteral("I02 网格: Gmsh 节点坐标与 FRD 结果节点一致"));
+    }
+    {
+        PostMeshData autoMesh;
+        const bool ok = buildAutoPipeMesh(frd.nodes, autoMesh);
+        check(ok && autoMesh.nodes.size() == 2112 && autoMesh.cells.size() == 8640
+                  && autoMesh.tetraCount() == 8640,
+              QStringLiteral("I03 网格: 结构化直管节点云自动生成 8640 个四面体"));
+    }
+    {
+        PostMeshData mesh;
+        const PostStatus st = readMeshFile(dataDir + QStringLiteral("/missing_mesh.msh"), mesh);
+        check(!st.ok() && postErrorCode(st.error) == QLatin1String("PV-E007")
+                  && st.message.contains(QStringLiteral("请重新求解")),
+              QStringLiteral("I04 网格异常: 网格缺失返回 PV-E007 固定文案"));
+        const PostStatus st2 = readMeshFile(dataDir + QStringLiteral("/dn500_tet.msh"), mesh);
+        Q_UNUSED(st2);
+        PostMeshData bad;
+        const QString badPath = writeTemp(QStringLiteral("bad_mesh.msh"), QByteArray("not a gmsh file\n"));
+        const PostStatus st3 = readMeshFile(badPath, bad);
+        check(!st3.ok() && postErrorCode(st3.error) == QLatin1String("PV-E007")
+                  && st3.message.contains(QStringLiteral("$MeshFormat")),
+              QStringLiteral("I05 网格异常: 损坏的 .msh 返回 PV-E007"));
+    }
+    {
+        const QByteArray inp(
+            "*NODE\n1, 0, 0, 0\n2, 1, 0, 0\n3, 0, 1, 0\n4, 0, 0, 1\n"
+            "*ELEMENT, TYPE=C3D4, ELSET=EALL\n1, 1, 2, 3, 4\n");
+        const QString inpPath = writeTemp(QStringLiteral("tiny_tet.inp"), inp);
+        PostMeshData mesh;
+        const PostStatus st = readMeshFile(inpPath, mesh);
+        check(st.ok() && mesh.nodes.size() == 4 && mesh.cells.size() == 1
+                  && mesh.cells.first().type == PostMeshCellType::Tet4
+                  && mesh.cells.first().nodes == QVector<int>({0, 1, 2, 3}),
+              QStringLiteral("I06 网格: 读取 CalculiX INP（C3D4 四面体）"));
+    }
+    {
+        const QByteArray msh4(
+            "$MeshFormat\n4.1 0 8\n$EndMeshFormat\n"
+            "$Nodes\n1 4 1 4\n2 1 0 4\n1\n2\n3\n4\n0 0 0\n1 0 0\n0 1 0\n0 0 1\n$EndNodes\n"
+            "$Elements\n1 1 1 1\n3 1 4 1\n1 1 2 3 4\n$EndElements\n");
+        const QString msh4Path = writeTemp(QStringLiteral("tiny_tet_v4.msh"), msh4);
+        PostMeshData mesh;
+        const PostStatus st = readMeshFile(msh4Path, mesh);
+        check(st.ok() && mesh.nodes.size() == 4 && mesh.cells.size() == 1
+                  && mesh.tetraCount() == 1,
+              QStringLiteral("I07 网格: 读取 Gmsh v4.1 四面体网格"));
+    }
+    {
+        const QString unsupported = writeTemp(QStringLiteral("tiny.vtk"), QByteArray("# vtk DataFile\n"));
+        PostMeshData mesh;
+        const PostStatus st = readMeshFile(unsupported, mesh);
+        check(!st.ok() && postErrorCode(st.error) == QLatin1String("PV-E007"),
+              QStringLiteral("I08 网格异常: 不支持的网格后缀返回 PV-E007"));
+    }
+    {
+        PostMeshData mesh;
+        readMeshFile(dataDir + QStringLiteral("/dn500_tet.msh"), mesh);
+        PVVtkScene scene;
+        QString err;
+        const bool ok = scene.build(frd, mesh, StressComponent::SigmaEq, ColorPalette::Rainbow,
+                                    true, 0.0, 1.0, false, true, &err);
+        check(ok && scene.valid() && scene.surfacePoints() == 1248
+                  && scene.surfaceCells() == 2496
+                  && approx(scene.scalarMin(), 83.132, 0.01)
+                  && approx(scene.scalarMax(), 88.892, 0.01),
+              QStringLiteral("I09 VTK 场景: 四面体网格表面云图（1248 表面节点 / 2496 三角形，σ_eq 83.132~88.892）"));
+    }
+    {
+        PVVtkScene scene;
+        QString err;
+        const bool ok = scene.build(frd, PostMeshData(), StressComponent::SigmaTheta,
+                                    ColorPalette::BlueWhiteRed, true, 0.0, 1.0, true, true, &err);
+        check(ok && scene.valid() && scene.surfaceCells() == 2496
+                  && approx(scene.scalarMin(), 94.9506, 0.01)
+                  && approx(scene.scalarMax(), 99.9411, 0.01),
+              QStringLiteral("I10 VTK 场景: 无网格文件时自动四面体回退（σ_θ 极值正确）"));
+    }
+    {
+        PostMeshData mesh;
+        readMeshFile(dataDir + QStringLiteral("/dn500_tet.msh"), mesh);
+        PVVtkScene scene;
+        const bool ok = scene.build(frd, mesh, StressComponent::SigmaEq, ColorPalette::Gray,
+                                    false, 80.0, 90.0, false, true, nullptr);
+        check(ok && approx(scene.scalarMin(), 80.0, 1e-9) && approx(scene.scalarMax(), 90.0, 1e-9),
+              QStringLiteral("I11 VTK 场景: 手动色标范围 80~90 MPa 生效"));
+    }
+    {
+        PVVtkScene scene;
+        QString err;
+        PostResultSet empty;
+        const bool ok = scene.build(empty, PostMeshData(), StressComponent::SigmaEq,
+                                    ColorPalette::Rainbow, true, 0.0, 1.0, false, true, &err);
+        check(!ok && !err.isEmpty(), QStringLiteral("I12 VTK 场景异常: 空结果构建失败并返回原因"));
+        check(PVVtkScene::scalarBarTitle(StressComponent::SigmaEq) == QLatin1String("sigma_eq [MPa]")
+                  && PVVtkScene::scalarBarTitle(StressComponent::Displacement) == QLatin1String("|u| [mm]"),
+              QStringLiteral("I13 VTK 场景: 色标标题与单位正确"));
     }
 
     printLine(QStringLiteral("PASS: %1 FAIL: %2 total: %3").arg(g_pass).arg(g_fail).arg(g_pass + g_fail));
