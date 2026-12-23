@@ -75,3 +75,6 @@ Testing/
 /pipe_*_demo.inp
 /tet_box.bdf
 *.miora
+
+# 个人编辑器配置
+.vscode/
