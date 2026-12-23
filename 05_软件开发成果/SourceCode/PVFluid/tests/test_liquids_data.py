@@ -1,6 +1,10 @@
 import json
 import math
+import sys
 import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from fluid_pressure import DATA_DIR, FluidLibrary
 

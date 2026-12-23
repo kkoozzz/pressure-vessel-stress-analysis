@@ -1,0 +1,80 @@
+执行命令: python -m unittest discover -s "05_软件开发成果/SourceCode/PVFluid/tests" -v
+执行时间: 2026-12-23 11:33:45 CST
+工作目录: 仓库根目录
+Python 版本: Python 3.13.12
+-------- 原始输出 --------
+test_all_metrics_within_tolerance (test_benchmark_dn500.TestDN500Benchmark.test_all_metrics_within_tolerance) ... ok
+test_case_matches_team_definition (test_benchmark_dn500.TestDN500Benchmark.test_case_matches_team_definition) ... ok
+test_drop_breakdown_consistency (test_benchmark_dn500.TestDN500Benchmark.test_drop_breakdown_consistency) ... ok
+test_flow_regime_and_friction_model (test_benchmark_dn500.TestDN500Benchmark.test_flow_regime_and_friction_model) ... ok
+test_reproducible_via_plain_solve (test_benchmark_dn500.TestDN500Benchmark.test_reproducible_via_plain_solve) ... ok
+test_boundary_exactly_pv_plus_30_passes (test_cavitation_check.TestCavitationCheck.test_boundary_exactly_pv_plus_30_passes) ... ok
+test_custom_required_margin (test_cavitation_check.TestCavitationCheck.test_custom_required_margin) ... ok
+test_fail_case_gives_location_and_suggestions (test_cavitation_check.TestCavitationCheck.test_fail_case_gives_location_and_suggestions) ... ok
+test_invalid_inputs_raise (test_cavitation_check.TestCavitationCheck.test_invalid_inputs_raise) ... ok
+test_just_below_boundary_fails (test_cavitation_check.TestCavitationCheck.test_just_below_boundary_fails) ... ok
+test_pass_case (test_cavitation_check.TestCavitationCheck.test_pass_case) ... ok
+test_solver_integration_fail_hot_water_low_p_ext (test_cavitation_check.TestCavitationCheck.test_solver_integration_fail_hot_water_low_p_ext) ... ok
+test_solver_integration_pass (test_cavitation_check.TestCavitationCheck.test_solver_integration_pass) ... ok
+test_arbitrary_temperature_12c (test_fluid_library.TestFluidLibrary.test_arbitrary_temperature_12c) ... ok
+test_exact_point_20c (test_fluid_library.TestFluidLibrary.test_exact_point_20c) ... ok
+test_interpolated_point_25c (test_fluid_library.TestFluidLibrary.test_interpolated_point_25c) ... ok
+test_kinematic_viscosity_is_mu_over_rho (test_fluid_library.TestFluidLibrary.test_kinematic_viscosity_is_mu_over_rho) ... ok
+test_missing_liquid_data_directory_or_file (test_fluid_library.TestFluidLibrary.test_missing_liquid_data_directory_or_file) ... ok
+test_names (test_fluid_library.TestFluidLibrary.test_names) ... ok
+test_non_finite_temperature_raises (test_fluid_library.TestFluidLibrary.test_non_finite_temperature_raises) ... ok
+test_out_of_range_raises (test_fluid_library.TestFluidLibrary.test_out_of_range_raises) ... ok
+test_unknown_liquid_raises (test_fluid_library.TestFluidLibrary.test_unknown_liquid_raises) ... ok
+test_contract_rows_match_header_and_units (test_interface_csv.TestContractCsv.test_contract_rows_match_header_and_units) ... ok
+test_csv_columns_constant_and_header_exact (test_interface_csv.TestContractCsv.test_csv_columns_constant_and_header_exact) ... ok
+test_csv_round_trip_and_structural_side_reads_dp_only (test_interface_csv.TestContractCsv.test_csv_round_trip_and_structural_side_reads_dp_only) ... ok
+test_csv_text_has_no_bom_and_ends_with_newline (test_interface_csv.TestContractCsv.test_csv_text_has_no_bom_and_ends_with_newline) ... ok
+test_default_job_name_uses_case_id (test_interface_csv.TestContractCsv.test_default_job_name_uses_case_id) ... ok
+test_invalid_job_name_rejected (test_interface_csv.TestContractCsv.test_invalid_job_name_rejected) ... ok
+test_p_ext_change_keeps_load_column_and_shifts_abs_pressure (test_interface_csv.TestContractCsv.test_p_ext_change_keeps_load_column_and_shifts_abs_pressure) ... ok
+test_segment_rows_carry_per_segment_losses_and_elevation (test_interface_csv.TestContractCsv.test_segment_rows_carry_per_segment_losses_and_elevation) ... ok
+test_all_liquids_load (test_liquids_data.TestLiquidsData.test_all_liquids_load) ... ok
+test_every_file_is_well_formed (test_liquids_data.TestLiquidsData.test_every_file_is_well_formed) ... ok
+test_every_liquid_answers_arbitrary_temperature (test_liquids_data.TestLiquidsData.test_every_liquid_answers_arbitrary_temperature) ... ok
+test_property_trends_with_temperature (test_liquids_data.TestLiquidsData.test_property_trends_with_temperature) ... ok
+test_blasius_value (test_pressure_solver.TestBasicFormulas.test_blasius_value) ... ok
+test_colebrook_residual_is_zero (test_pressure_solver.TestBasicFormulas.test_colebrook_residual_is_zero) ... ok
+test_friction_factor_selection (test_pressure_solver.TestBasicFormulas.test_friction_factor_selection) ... ok
+test_invalid_model_policy_raise (test_pressure_solver.TestBasicFormulas.test_invalid_model_policy_raise) ... ok
+test_regime_boundaries (test_pressure_solver.TestBasicFormulas.test_regime_boundaries) ... ok
+test_transition_zone_policy (test_pressure_solver.TestBasicFormulas.test_transition_zone_policy) ... ok
+test_velocity_from_flow (test_pressure_solver.TestBasicFormulas.test_velocity_from_flow) ... ok
+test_velocity_invalid_inputs (test_pressure_solver.TestBasicFormulas.test_velocity_invalid_inputs) ... ok
+test_p_ext_default_and_change (test_pressure_solver.TestExternalPressureAndPExt.test_p_ext_default_and_change) ... ok
+test_p_ext_out_of_range_raises (test_pressure_solver.TestExternalPressureAndPExt.test_p_ext_out_of_range_raises) ... ok
+test_pump_head_too_low_triggers_PV_E010 (test_pressure_solver.TestExternalPressureAndPExt.test_pump_head_too_low_triggers_PV_E010) ... ok
+test_abs_and_net_pressure_relations (test_pressure_solver.TestPressureSolverStandardCase.test_abs_and_net_pressure_relations) ... ok
+test_boundary_pressure_matches_rho_g_H_within_1pct (test_pressure_solver.TestPressureSolverStandardCase.test_boundary_pressure_matches_rho_g_H_within_1pct) ... ok
+test_default_case_values (test_pressure_solver.TestPressureSolverStandardCase.test_default_case_values) ... ok
+test_drop_breakdown_and_hand_calculation_within_2pct (test_pressure_solver.TestPressureSolverStandardCase.test_drop_breakdown_and_hand_calculation_within_2pct) ... ok
+test_flow_and_reynolds (test_pressure_solver.TestPressureSolverStandardCase.test_flow_and_reynolds) ... ok
+test_pressure_profile_monotonic_and_endpoints_consistent (test_pressure_solver.TestPressureSolverStandardCase.test_pressure_profile_monotonic_and_endpoints_consistent) ... ok
+test_inlet_pressure (test_pressure_solver.TestPressureSources.test_inlet_pressure) ... ok
+test_legacy_outlet_ambient_alias_maps_to_canonical_name (test_pressure_solver.TestPressureSources.test_legacy_outlet_ambient_alias_maps_to_canonical_name) ... ok
+test_missing_source_parameter_raises (test_pressure_solver.TestPressureSources.test_missing_source_parameter_raises) ... ok
+test_outlet_to_ambient (test_pressure_solver.TestPressureSources.test_outlet_to_ambient) ... ok
+test_tank_head (test_pressure_solver.TestPressureSources.test_tank_head) ... ok
+test_fittings_library_defaults_and_override (test_pressure_solver.TestSegmentsAndLocalLosses.test_fittings_library_defaults_and_override) ... ok
+test_segments_advance (test_pressure_solver.TestSegmentsAndLocalLosses.test_segments_advance) ... ok
+test_zeta_validation (test_pressure_solver.TestSegmentsAndLocalLosses.test_zeta_validation) ... ok
+test_blasius_smooth_pipe (test_pressure_solver.TestValidationAndInterface.test_blasius_smooth_pipe) ... ok
+test_dict_case_and_unknown_keys (test_pressure_solver.TestValidationAndInterface.test_dict_case_and_unknown_keys) ... ok
+test_interface_rows_for_structure_module (test_pressure_solver.TestValidationAndInterface.test_interface_rows_for_structure_module) ... ok
+test_invalid_inputs (test_pressure_solver.TestValidationAndInterface.test_invalid_inputs) ... ok
+test_laminar_case (test_pressure_solver.TestValidationAndInterface.test_laminar_case) ... ok
+test_missing_liquid_data_file_rejected (test_pressure_solver.TestValidationAndInterface.test_missing_liquid_data_file_rejected) ... ok
+test_non_finite_inputs_rejected_for_every_numeric_field (test_pressure_solver.TestValidationAndInterface.test_non_finite_inputs_rejected_for_every_numeric_field) ... ok
+test_result_export_json (test_pressure_solver.TestValidationAndInterface.test_result_export_json) ... ok
+test_solver_instance_reusable (test_pressure_solver.TestValidationAndInterface.test_solver_instance_reusable) ... ok
+test_transition_zone_in_solver (test_pressure_solver.TestValidationAndInterface.test_transition_zone_in_solver) ... ok
+
+----------------------------------------------------------------------
+Ran 69 tests in 0.154s
+
+OK
+-------- 退出码: 0 --------

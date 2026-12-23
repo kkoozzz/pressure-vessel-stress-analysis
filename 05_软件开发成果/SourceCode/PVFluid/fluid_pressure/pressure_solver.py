@@ -3,6 +3,13 @@
 对外接口：
     PressureSolver().solve(case) -> PressureResult
     solve(case)                  -> PressureResult      （模块级便捷入口）
+    PressureResult.save_csv() / to_csv() / to_contract_rows()
+    export_pressure_csv(result, job, out_dir) -> Path   （写出 pressure_<job>.csv）
+
+规范 CSV（供结构侧按位置取 dp_MPa）：
+    seg,x_m,z_m,v_mps,Re,lambda,dpf_Pa,dpm_Pa,p_abs_MPa,p_g_MPa,dp_MPa
+    第一行 seg=0 为入口节点（dpf_Pa=dpm_Pa=0）；之后每个管段一行，seg=1..N，
+    记录该段末端节点位置、流速、Re、沿程阻力系数、本段沿程/局部压降与末端压力。
 
 单位约定（与数据字典一致）：
 - 压力：p_g（表压）、p_abs（绝压）、dp（净压 = p_abs - p_ext）用 MPa；
@@ -17,6 +24,8 @@
 
 from __future__ import annotations
 
+import csv
+import io
 import json
 import math
 from dataclasses import asdict, dataclass, fields
@@ -40,14 +49,31 @@ ZETA_MAX = 10.0
 RE_LAMINAR_MAX = 2300.0
 RE_TURBULENT_MIN = 4000.0
 
-SOURCES = ("pump_head", "tank_head", "inlet_pressure", "outlet_ambient")
+SOURCES = ("pump_head", "tank_head", "inlet_pressure", "outlet_to_ambient")
+# 兼容旧调用名（v2.0 曾用 outlet_ambient），对外统一使用 outlet_to_ambient
+SOURCE_ALIASES = {"outlet_ambient": "outlet_to_ambient"}
 SOURCE_LABELS = {
     "pump_head": "泵扬程 H",
     "tank_head": "高位槽液位 h",
     "inlet_pressure": "系统入口压力 p_in",
-    "outlet_ambient": "出口接外部环境",
+    "outlet_to_ambient": "出口接外部环境",
 }
 ERROR_EXTERNAL_PRESSURE = "PV-E010"
+
+# 对外规范 CSV 列顺序（必须与接口规范完全一致）
+CSV_COLUMNS = (
+    "seg",
+    "x_m",
+    "z_m",
+    "v_mps",
+    "Re",
+    "lambda",
+    "dpf_Pa",
+    "dpm_Pa",
+    "p_abs_MPa",
+    "p_g_MPa",
+    "dp_MPa",
+)
 
 LOCAL_LOSS_PATH = Path(__file__).resolve().parent.parent / "data" / "local_losses.json"
 
@@ -73,11 +99,15 @@ class Fitting:
 
 @dataclass(frozen=True)
 class Segment:
-    """管段：长度 length_m 和该段局部阻力系数合计 zeta。"""
+    """管段：长度 length_m、局部阻力系数 zeta 和该段末端标高 z_m（m）。
+
+    当前版本 z_m 仅记录到结果/CSV 中，不参与压力计算（基准算例为水平管）。
+    """
 
     name: str
     length_m: float
     zeta: float = 0.0
+    z_m: float = 0.0
 
 
 @dataclass(frozen=True)
@@ -91,7 +121,7 @@ class PressureCase:
     length_m: float = 50.0
     flow_m3_h: float = 10.0
     roughness_mm: float = 0.045
-    source: str = "pump_head"                 # pump_head / tank_head / inlet_pressure / outlet_ambient
+    source: str = "pump_head"                 # pump_head / tank_head / inlet_pressure / outlet_to_ambient
     pump_head_m: float | None = 60.0          # 泵扬程 H，m
     tank_head_m: float | None = None          # 高位槽液位 h，m
     inlet_pressure_mpa: float | None = None   # 系统入口压力 p_in（表压），MPa
@@ -99,6 +129,7 @@ class PressureCase:
     fittings: tuple[Fitting, ...] = ()        # 局部阻力件（库默认值可逐件覆盖）
     zeta: float = 0.0                         # 额外局部阻力系数（与 fittings 累加）
     segments: tuple[Segment, ...] = ()        # 逐段推进用；给了 segments 就不再使用 length_m/n_points
+    z_m: float = 0.0                          # 均匀分段模式的管道标高（m，仅记录，不参与计算）
     n_points: int = 11                        # 单段直管模式下的压力分布点数
     transition_policy: str = "error"          # 过渡区处理：error / laminar / turbulent
     turbulence_model: str = "auto"            # 湍流模型：auto / blasius / colebrook
@@ -106,11 +137,22 @@ class PressureCase:
 
 @dataclass(frozen=True)
 class PressureRow:
-    """压力分布上的一个节点。dp_mpa 即传给结构侧的净压载荷。"""
+    """压力分布上的一个节点。
+
+    seg=0 为入口节点（dpf_pa=dpm_pa=0）；seg=i (i≥1) 为第 i 段末端节点，
+    dpf_pa/dpm_pa 是该段自身的沿程/局部压降。dp_mpa 即传给结构侧的净压载荷。
+    """
 
     node: int
+    seg: int
     name: str
     x_m: float
+    z_m: float
+    v_mps: float
+    reynolds: float
+    friction_factor: float
+    dpf_pa: float
+    dpm_pa: float
     p_g_mpa: float
     p_abs_mpa: float
     dp_mpa: float
@@ -154,10 +196,10 @@ class PressureResult:
     external_pressure_nodes: tuple[int, ...]
     error_codes: tuple[str, ...]
     warnings: tuple[str, ...]
-    version: str = "2.0"
+    version: str = "2.1.0"
 
     def to_rows(self) -> list[dict]:
-        """供结构侧 setPressureFromFluid(rows) 使用的压力分布行。"""
+        """内部兼容格式（node/name/...），供 2 号 setPressureFromFluid(rows) 使用。"""
         return [
             {
                 "node": r.node,
@@ -169,6 +211,42 @@ class PressureResult:
             }
             for r in self.rows
         ]
+
+    def to_contract_rows(self) -> list[dict]:
+        """规范逐段接口行，键与 pressure_<job>.csv 表头一一对应。"""
+        return [
+            {
+                "seg": r.seg,
+                "x_m": r.x_m,
+                "z_m": r.z_m,
+                "v_mps": r.v_mps,
+                "Re": r.reynolds,
+                "lambda": r.friction_factor,
+                "dpf_Pa": r.dpf_pa,
+                "dpm_Pa": r.dpm_pa,
+                "p_abs_MPa": r.p_abs_mpa,
+                "p_g_MPa": r.p_g_mpa,
+                "dp_MPa": r.dp_mpa,
+            }
+            for r in self.rows
+        ]
+
+    def to_csv(self) -> str:
+        """返回规范 CSV 文本，表头固定为 CSV_COLUMNS。"""
+        buffer = io.StringIO()
+        writer = csv.writer(buffer, lineterminator="\n")
+        writer.writerow(CSV_COLUMNS)
+        for row in self.to_contract_rows():
+            writer.writerow([row[col] for col in CSV_COLUMNS])
+        return buffer.getvalue()
+
+    def save_csv(self, path: Path | str) -> Path:
+        """写出规范 CSV（UTF-8，无 BOM；表头严格为 CSV_COLUMNS）。"""
+        path = Path(path)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with path.open("w", encoding="utf-8", newline="") as f:
+            f.write(self.to_csv())
+        return path
 
     def to_dict(self) -> dict:
         data = {
@@ -204,6 +282,7 @@ class PressureResult:
             "inlet_dp_mpa": self.inlet_dp_mpa,
             "outlet_dp_mpa": self.outlet_dp_mpa,
             "rows": self.to_rows(),
+            "segment_rows": self.to_contract_rows(),
             "cavitation": asdict(self.cavitation),
             "external_pressure_nodes": list(self.external_pressure_nodes),
             "error_codes": list(self.error_codes),
@@ -217,6 +296,27 @@ class PressureResult:
         with path.open("w", encoding="utf-8") as f:
             json.dump(self.to_dict(), f, ensure_ascii=False, indent=2)
         return path
+
+
+def csv_filename(job: str) -> str:
+    """规范压力文件名：pressure_<job>.csv（job 不允许含路径分隔符）。"""
+    job = str(job).strip()
+    if not job or job in (".", "..") or any(ch in job for ch in "/\\"):
+        raise ValueError(f"job 名不合法：{job!r}（不能为空，也不能含路径分隔符）")
+    return f"pressure_{job}.csv"
+
+
+def export_pressure_csv(
+    result: PressureResult,
+    job: str | None = None,
+    out_dir: Path | str = "output",
+) -> Path:
+    """把 PressureResult 写成 <out_dir>/pressure_<job>.csv，返回文件路径。
+
+    job 默认取 result.case_id；结构侧只应读取 dp_MPa 作为压力载荷。
+    """
+    path = Path(out_dir) / csv_filename(job if job is not None else result.case_id)
+    return result.save_csv(path)
 
 
 # --------------------------------------------------------------------------
@@ -371,6 +471,10 @@ class PressureSolver:
 
     def solve(self, case: PressureCase | dict) -> PressureResult:
         c = _as_case(case)
+        source = SOURCE_ALIASES.get(c.source, c.source)
+        if source not in SOURCES:
+            raise ValueError(f"未知压力来源 {c.source!r}，可选：{SOURCES}")
+        default_z = _finite(c.z_m, "管道标高 z_m")
 
         # ---- 1. 输入校验 + 物性插值 ----
         liquid = self.library.get(c.liquid_id)
@@ -404,9 +508,6 @@ class PressureSolver:
             )
         p_ext_mpa = p_ext / 1000.0
 
-        if c.source not in SOURCES:
-            raise ValueError(f"未知压力来源 {c.source!r}，可选：{SOURCES}")
-
         # ---- 2. v、Re、流态、沿程阻力系数 ----
         diameter_m = diameter_mm / 1000.0
         reynolds = density * velocity * diameter_m / viscosity
@@ -421,7 +522,7 @@ class PressureSolver:
         )
 
         # ---- 3. 局部阻力系数合计（0~10，逐件累加，库默认值可改） ----
-        steps, total_length, total_zeta, node_names = self._prepare_steps(c)
+        steps, total_length, total_zeta, node_names = self._prepare_steps(c, default_z)
 
         # ---- 4. 动压、沿程/局部/总压降 ----
         q_pa = 0.5 * density * velocity * velocity
@@ -431,7 +532,7 @@ class PressureSolver:
         total_drop_mpa = total_drop_pa / 1.0e6
 
         # ---- 5. 压力来源 -> 入口表压 ----
-        inlet_g_pa = self._inlet_gauge_pa(c, density, total_drop_pa)
+        inlet_g_pa = self._inlet_gauge_pa(source, c, density, total_drop_pa)
         inlet_g_mpa = inlet_g_pa / 1.0e6
         if inlet_g_mpa > MAX_GAUGE_PRESSURE_MPA:
             raise ValueError(
@@ -442,29 +543,50 @@ class PressureSolver:
         # ---- 6. 逐段推进压力分布 p(x) ----
         rows: list[PressureRow] = []
 
-        def make_row(index: int, name: str, x: float, p_g_mpa: float) -> PressureRow:
+        def make_row(
+            index: int,
+            seg: int,
+            name: str,
+            x: float,
+            z: float,
+            dpf_pa: float,
+            dpm_pa: float,
+            p_g_mpa: float,
+        ) -> PressureRow:
             p_abs = p_g_mpa + p_ext_mpa
             return PressureRow(
                 node=index,
+                seg=seg,
                 name=name,
                 x_m=x,
+                z_m=z,
+                v_mps=velocity,
+                reynolds=reynolds,
+                friction_factor=lam,
+                dpf_pa=dpf_pa,
+                dpm_pa=dpm_pa,
                 p_g_mpa=p_g_mpa,
                 p_abs_mpa=p_abs,
                 dp_mpa=p_abs - p_ext_mpa,
             )
 
-        rows.append(make_row(0, "入口", 0.0, inlet_g_mpa))
+        inlet_z = 0.0 if c.segments else default_z
+        rows.append(make_row(0, 0, "入口", 0.0, inlet_z, 0.0, 0.0, inlet_g_mpa))
         x = 0.0
         p_cur_pa = inlet_g_pa
         last = len(steps) - 1
-        for i, (seg_length, seg_zeta) in enumerate(steps):
+        for i, (seg_name, seg_length, seg_zeta, seg_z) in enumerate(steps):
             x += seg_length
-            p_cur_pa -= lam * (seg_length / diameter_m) * q_pa + seg_zeta * q_pa
+            dpf_pa = lam * (seg_length / diameter_m) * q_pa
+            dpm_pa = seg_zeta * q_pa
+            p_cur_pa -= dpf_pa + dpm_pa
             if i == last:
                 p_g_mpa = outlet_g_mpa  # 保证端点与总压降严格自洽
             else:
                 p_g_mpa = p_cur_pa / 1.0e6
-            rows.append(make_row(i + 1, node_names[i + 1], x, p_g_mpa))
+            rows.append(
+                make_row(i + 1, i + 1, node_names[i + 1], x, seg_z, dpf_pa, dpm_pa, p_g_mpa)
+            )
 
         # ---- 7. 汽蚀校核与外压判定 ----
         cavitation = self.cavitation_check.check(
@@ -508,7 +630,7 @@ class PressureSolver:
             friction_drop_mpa=friction_drop_pa / 1.0e6,
             local_drop_mpa=local_drop_pa / 1.0e6,
             total_drop_mpa=total_drop_mpa,
-            source=c.source,
+            source=source,
             p_ext_kpa=p_ext,
             inlet_p_g_mpa=inlet_g_mpa,
             outlet_p_g_mpa=outlet_g_mpa,
@@ -526,13 +648,13 @@ class PressureSolver:
     # ---- 内部辅助 ----
 
     def _prepare_steps(
-        self, c: PressureCase
-    ) -> tuple[list[tuple[float, float]], float, float, list[str]]:
-        """返回 (各步 (长度 m, 局部阻力系数), 总管长 m, 局部阻力合计, 节点名称列表)。"""
+        self, c: PressureCase, default_z: float
+    ) -> tuple[list[tuple[str, float, float, float]], float, float, list[str]]:
+        """返回 (各步 (名称, 长度 m, 局部阻力系数, 末端标高 m), 总管长 m, 局部阻力合计, 节点名称列表)。"""
         if c.segments:
             if c.fittings or c.zeta != 0.0:
                 raise ValueError("使用 segments 时，局部阻力系数请写在各段 zeta 中，不要再给 fittings 或 zeta")
-            steps: list[tuple[float, float]] = []
+            steps: list[tuple[str, float, float, float]] = []
             names = ["入口"]
             total_length = 0.0
             total_zeta = 0.0
@@ -542,10 +664,12 @@ class PressureSolver:
                     raise ValueError(f"第 {i + 1} 段长度必须大于 0，当前为 {length} m")
                 zeta = _finite(seg.zeta, f"第 {i + 1} 段局部阻力系数")
                 self._check_zeta(zeta, f"第 {i + 1} 段 zeta")
+                seg_z = _finite(seg.z_m, f"第 {i + 1} 段标高 z_m")
                 total_length += length
                 total_zeta += zeta
-                steps.append((length, zeta))
-                names.append(seg.name or f"段{i + 1}")
+                seg_name = seg.name or f"段{i + 1}"
+                steps.append((seg_name, length, zeta, seg_z))
+                names.append(seg_name)
             self._check_zeta(total_zeta, "各段 zeta 合计")
             return steps, total_length, total_zeta, names
 
@@ -557,7 +681,9 @@ class PressureSolver:
             raise ValueError(f"压力分布点数 n_points 必须是 ≥2 的整数，当前为 {n_points!r}")
         total_zeta = self._resolve_zeta(c)
         n_steps = n_points - 1
-        steps = [(length / n_steps, total_zeta / n_steps) for _ in range(n_steps)]
+        steps = [
+            ("", length / n_steps, total_zeta / n_steps, default_z) for _ in range(n_steps)
+        ]
         names = ["入口"] + [f"测点 {i}" for i in range(1, n_steps)] + ["出口"]
         return steps, length, total_zeta, names
 
@@ -588,29 +714,29 @@ class PressureSolver:
             )
 
     @staticmethod
-    def _inlet_gauge_pa(c: PressureCase, density: float, total_drop_pa: float) -> float:
-        if c.source == "pump_head":
+    def _inlet_gauge_pa(source: str, c: PressureCase, density: float, total_drop_pa: float) -> float:
+        if source == "pump_head":
             if c.pump_head_m is None:
                 raise ValueError("压力来源为泵扬程时必须提供 pump_head_m（H）")
             head = _finite(c.pump_head_m, "泵扬程 H")
             if head <= 0:
                 raise ValueError(f"泵扬程 H 必须大于 0，当前为 {head} m")
             return density * G * head
-        if c.source == "tank_head":
+        if source == "tank_head":
             if c.tank_head_m is None:
                 raise ValueError("压力来源为高位槽液位时必须提供 tank_head_m（h）")
             head = _finite(c.tank_head_m, "高位槽液位 h")
             if head <= 0:
                 raise ValueError(f"高位槽液位 h 必须大于 0，当前为 {head} m")
             return density * G * head
-        if c.source == "inlet_pressure":
+        if source == "inlet_pressure":
             if c.inlet_pressure_mpa is None:
                 raise ValueError("压力来源为系统入口压力时必须提供 inlet_pressure_mpa（p_in）")
             p_in = _finite(c.inlet_pressure_mpa, "系统入口压力 p_in")
             if p_in < 0:
                 raise ValueError(f"系统入口压力 p_in（表压）不能为负，当前为 {p_in} MPa")
             return p_in * 1.0e6
-        # outlet_ambient：出口表压为 0，入口压力由总压降反推
+        # outlet_to_ambient：出口表压为 0，入口压力由总压降反推
         return total_drop_pa
 
 

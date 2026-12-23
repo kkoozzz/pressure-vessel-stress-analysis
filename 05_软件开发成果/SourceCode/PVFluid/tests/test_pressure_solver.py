@@ -1,10 +1,15 @@
 import json
 import math
+import sys
 import tempfile
 import unittest
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
 from fluid_pressure import (
+    CSV_COLUMNS,
+    DATA_DIR,
     DEFAULT_P_EXT_KPA,
     ERROR_EXTERNAL_PRESSURE,
     Fitting,
@@ -189,14 +194,20 @@ class TestPressureSources(unittest.TestCase):
         self.assertAlmostEqual(r.inlet_p_g_mpa, 0.6)
         self.assertAlmostEqual(r.outlet_p_g_mpa, 0.6 - r.total_drop_mpa, places=12)
 
-    def test_outlet_ambient(self):
-        r = solve(PressureCase(source="outlet_ambient", zeta=5.0))
+    def test_outlet_to_ambient(self):
+        r = solve(PressureCase(source="outlet_to_ambient", zeta=5.0))
+        self.assertEqual(r.source, "outlet_to_ambient")
         self.assertAlmostEqual(r.outlet_p_g_mpa, 0.0, places=12)
         self.assertAlmostEqual(r.inlet_p_g_mpa, r.total_drop_mpa, places=12)
         self.assertAlmostEqual(r.outlet_p_abs_mpa, r.p_ext_kpa / 1000.0, places=12)
         # 出口 dp=0，按数据字典触发 PV-E010
         self.assertIn(ERROR_EXTERNAL_PRESSURE, r.error_codes)
         self.assertEqual(r.external_pressure_nodes, (10,))
+
+    def test_legacy_outlet_ambient_alias_maps_to_canonical_name(self):
+        r = solve(PressureCase(source="outlet_ambient", zeta=5.0))
+        self.assertEqual(r.source, "outlet_to_ambient")
+        self.assertAlmostEqual(r.outlet_p_g_mpa, 0.0, places=12)
 
     def test_missing_source_parameter_raises(self):
         with self.assertRaises(ValueError):
@@ -247,25 +258,37 @@ class TestSegmentsAndLocalLosses(unittest.TestCase):
             PressureCase(
                 zeta=0.0,
                 segments=(
-                    Segment(name="直管段", length_m=20.0, zeta=0.5),
-                    Segment(name="弯头阀段", length_m=30.0, zeta=1.5),
+                    Segment(name="直管段", length_m=20.0, zeta=0.5, z_m=2.0),
+                    Segment(name="弯头阀段", length_m=30.0, zeta=1.5, z_m=5.0),
                 ),
             )
         )
         self.assertEqual(r.length_m, 50.0)
-        self.assertAlmostEqual(r.local_coefficient, 2.0)
+        self.assertEqual(r.local_coefficient, 2.0)
         self.assertEqual(len(r.rows), 3)
         self.assertEqual([row.name for row in r.rows], ["入口", "直管段", "弯头阀段"])
         self.assertEqual([row.x_m for row in r.rows], [0.0, 20.0, 50.0])
+        self.assertEqual([row.seg for row in r.rows], [0, 1, 2])
+        self.assertEqual([row.z_m for row in r.rows], [0.0, 2.0, 5.0])
 
         q_pa = 0.5 * r.density_kg_m3 * r.velocity_m_s ** 2
         f = r.friction_factor
-        drop1 = (f * (20.0 / 0.05) * q_pa + 0.5 * q_pa) / 1e6
-        drop2 = (f * (30.0 / 0.05) * q_pa + 1.5 * q_pa) / 1e6
+        dpf1, dpm1 = f * (20.0 / 0.05) * q_pa, 0.5 * q_pa
+        dpf2, dpm2 = f * (30.0 / 0.05) * q_pa, 1.5 * q_pa
+        drop1 = (dpf1 + dpm1) / 1e6
+        drop2 = (dpf2 + dpm2) / 1e6
+        self.assertAlmostEqual(r.rows[1].dpf_pa, dpf1, places=9)
+        self.assertAlmostEqual(r.rows[1].dpm_pa, dpm1, places=9)
+        self.assertAlmostEqual(r.rows[2].dpf_pa, dpf2, places=9)
+        self.assertAlmostEqual(r.rows[2].dpm_pa, dpm2, places=9)
+        self.assertEqual(r.rows[0].dpf_pa, 0.0)
+        self.assertEqual(r.rows[0].dpm_pa, 0.0)
         self.assertAlmostEqual(r.rows[0].p_g_mpa - r.rows[1].p_g_mpa, drop1, places=10)
         self.assertAlmostEqual(r.rows[1].p_g_mpa - r.rows[2].p_g_mpa, drop2, places=10)
         self.assertAlmostEqual(r.total_drop_mpa, drop1 + drop2, places=12)
         self.assertAlmostEqual(r.local_drop_mpa, 2.0 * q_pa / 1e6, places=12)
+        self.assertAlmostEqual(sum(row.dpf_pa for row in r.rows), r.friction_drop_mpa * 1e6, places=6)
+        self.assertAlmostEqual(sum(row.dpm_pa for row in r.rows), r.local_drop_mpa * 1e6, places=6)
 
     def test_fittings_library_defaults_and_override(self):
         r = solve(
@@ -384,16 +407,60 @@ class TestValidationAndInterface(unittest.TestCase):
         r = solve(PressureCase(zeta=5.0))
         data = r.to_dict()
         self.assertEqual(data["schema"], "fluid_pressure.result")
-        self.assertEqual(data["version"], "2.0")
+        self.assertEqual(data["version"], "2.1.0")
         self.assertEqual(data["regime"], "湍流")
         text = json.dumps(data, ensure_ascii=False)
         self.assertIn("cavitation", json.loads(text))
+        self.assertIn("segment_rows", json.loads(text))
+        self.assertEqual(len(data["segment_rows"]), 11)
+        self.assertEqual(set(data["segment_rows"][0]), set(CSV_COLUMNS))
         with tempfile.TemporaryDirectory() as tmp:
             path = r.save_json(Path(tmp) / "pressure_result.json")
             self.assertTrue(path.exists())
             loaded = json.loads(path.read_text(encoding="utf-8"))
             self.assertEqual(loaded["case_id"], r.case_id)
             self.assertEqual(len(loaded["rows"]), 11)
+
+    def test_non_finite_inputs_rejected_for_every_numeric_field(self):
+        nan, inf = float("nan"), float("inf")
+        bad_overrides = [
+            {"temperature_c": nan},
+            {"diameter_mm": inf},
+            {"length_m": nan},
+            {"flow_m3_h": inf},
+            {"roughness_mm": nan},
+            {"p_ext_kpa": inf},
+            {"zeta": nan},
+            {"pump_head_m": nan},
+            {"z_m": inf},
+            {"source": "tank_head", "pump_head_m": None, "tank_head_m": inf},
+            {"source": "inlet_pressure", "inlet_pressure_mpa": nan},
+            {"segments": (Segment("a", nan),)},
+            {"segments": (Segment("a", 10.0, zeta=nan),)},
+            {"segments": (Segment("a", 10.0, z_m=inf),)},
+            {"fittings": (Fitting("elbow_90", zeta=nan),)},
+            {"n_points": float("nan")},
+        ]
+        for overrides in bad_overrides:
+            with self.subTest(overrides=overrides):
+                with self.assertRaises((ValueError, TypeError)):
+                    solve(PressureCase(**overrides))
+
+    def test_missing_liquid_data_file_rejected(self):
+        from fluid_pressure import FluidLibrary
+
+        with tempfile.TemporaryDirectory() as tmp:
+            library = FluidLibrary(data_dir=tmp).load_all()
+            self.assertEqual(library.names(), [])
+            with self.assertRaises(KeyError):
+                solve(PressureCase(liquid_id="water"), library=library)
+            # 只放了部分介质、缺 water 数据文件时同样拒绝
+            src = Path(DATA_DIR) / "diesel_0.json"
+            (Path(tmp) / src.name).write_text(src.read_text(encoding="utf-8"), encoding="utf-8")
+            library2 = FluidLibrary(data_dir=tmp).load_all()
+            self.assertEqual(library2.names(), ["diesel_0"])
+            with self.assertRaises(KeyError):
+                solve(PressureCase(liquid_id="water"), library=library2)
 
     def test_solver_instance_reusable(self):
         solver = PressureSolver()

@@ -1,4 +1,9 @@
+import sys
+import tempfile
 import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from fluid_pressure import FluidLibrary
 
@@ -51,6 +56,15 @@ class TestFluidLibrary(unittest.TestCase):
     def test_non_finite_temperature_raises(self):
         with self.assertRaises(ValueError):
             self.water.density(float("nan"))
+
+    def test_missing_liquid_data_directory_or_file(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            self.assertEqual(FluidLibrary(data_dir=tmp).load_all().names(), [])
+        with tempfile.TemporaryDirectory() as tmp:
+            missing = Path(tmp) / "not_exist"
+            self.assertEqual(FluidLibrary(data_dir=missing).load_all().names(), [])
+            with self.assertRaises(KeyError):
+                FluidLibrary(data_dir=missing).load_all().get("water")
 
 
 if __name__ == "__main__":
