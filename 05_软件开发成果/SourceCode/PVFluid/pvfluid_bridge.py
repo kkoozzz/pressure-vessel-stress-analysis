@@ -1,4 +1,4 @@
-"""PVUI ↔ 5 号 PVFluid 的 JSON 桥（V1.1 界面联调用）。
+"""PVUI ↔ 5 号 PVFluid 的 JSON 桥（V1.0 集成版界面联调用）。
 
 用法：
     python pvfluid_bridge.py < input.json
