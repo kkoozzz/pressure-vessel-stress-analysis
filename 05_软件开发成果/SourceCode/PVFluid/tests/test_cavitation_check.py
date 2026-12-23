@@ -1,4 +1,8 @@
+import sys
 import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from fluid_pressure import CavitationCheck, PressureCase, solve
 
@@ -74,7 +78,7 @@ class TestCavitationCheck(unittest.TestCase):
                 liquid_id="water",
                 temperature_c=60.0,
                 zeta=5.0,
-                source="outlet_ambient",
+                source="outlet_to_ambient",
                 p_ext_kpa=20.0,
             )
         )

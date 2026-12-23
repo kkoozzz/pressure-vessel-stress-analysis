@@ -13,6 +13,7 @@ from .cavitation_check import (
 )
 from .fluid_library import DATA_DIR, FluidLibrary, FluidProperties
 from .pressure_solver import (
+    CSV_COLUMNS,
     DEFAULT_P_EXT_KPA,
     ERROR_EXTERNAL_PRESSURE,
     G,
@@ -21,6 +22,7 @@ from .pressure_solver import (
     MAX_VELOCITY_M_S,
     RE_LAMINAR_MAX,
     RE_TURBULENT_MIN,
+    SOURCE_ALIASES,
     SOURCE_LABELS,
     SOURCES,
     Fitting,
@@ -34,6 +36,8 @@ from .pressure_solver import (
     blasius_friction_factor,
     classify_regime,
     colebrook_friction_factor,
+    csv_filename,
+    export_pressure_csv,
     friction_factor,
     load_local_losses,
     solve,
@@ -43,6 +47,7 @@ from .pressure_solver import (
 __all__ = [
     "DATA_DIR",
     "LOCAL_LOSS_PATH",
+    "CSV_COLUMNS",
     "DEFAULT_P_EXT_KPA",
     "DEFAULT_REQUIRED_MARGIN_KPA",
     "ERROR_EXTERNAL_PRESSURE",
@@ -52,6 +57,7 @@ __all__ = [
     "RE_LAMINAR_MAX",
     "RE_TURBULENT_MIN",
     "SOURCES",
+    "SOURCE_ALIASES",
     "SOURCE_LABELS",
     "CavitationCheck",
     "CavitationResult",
@@ -68,6 +74,8 @@ __all__ = [
     "blasius_friction_factor",
     "classify_regime",
     "colebrook_friction_factor",
+    "csv_filename",
+    "export_pressure_csv",
     "friction_factor",
     "load_local_losses",
     "solve",

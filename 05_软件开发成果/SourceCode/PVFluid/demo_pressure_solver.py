@@ -14,6 +14,7 @@ from fluid_pressure import (
     FluidLibrary,
     PressureCase,
     TransitionZoneError,
+    export_pressure_csv,
     solve,
 )
 
@@ -46,7 +47,7 @@ zeta = ask_float("局部阻力系数合计 ζ", "5")
 
 print("\n压力来源：1=泵扬程 H(m)  2=高位槽液位 h(m)  3=系统入口压力 p_in(MPa 表压)  4=出口接外部环境")
 source_choice = _normalize(input("选择 [1]: ")) or "1"
-source = {"1": "pump_head", "2": "tank_head", "3": "inlet_pressure", "4": "outlet_ambient"}.get(
+source = {"1": "pump_head", "2": "tank_head", "3": "inlet_pressure", "4": "outlet_to_ambient"}.get(
     source_choice
 )
 if source is None:
@@ -106,3 +107,6 @@ if ERROR_EXTERNAL_PRESSURE in r.error_codes:
     print("\n外压判定：存在净压 dp ≤ 0 的节点，触发", ERROR_EXTERNAL_PRESSURE)
     for w in r.warnings:
         print("  -", w)
+
+csv_path = export_pressure_csv(r, job=r.case_id)
+print(f"\n标准压力 CSV 已写出：{csv_path}（结构侧只读取 dp_MPa 列作为压力载荷）")
