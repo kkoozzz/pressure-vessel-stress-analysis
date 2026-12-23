@@ -102,7 +102,7 @@ FluidPreviewResult PreviewFluidCalculator::compute(const PipeGeometry &g,
     r.regime = regimeName(r.Re);
 
     const double dyn = 0.5 * f.rho * r.v * r.v; // 动压 Pa
-    const double sumZeta = f.otherZeta;
+    const double sumZeta = double(f.elbowCount) * f.elbowZeta + f.otherZeta;
     const double dpFPa = r.lambda * (LM / diM) * dyn;
     const double dpMPa = sumZeta * dyn;
     const double dpTotalPa = dpFPa + dpMPa;

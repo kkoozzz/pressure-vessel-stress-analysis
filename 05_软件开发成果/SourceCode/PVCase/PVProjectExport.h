@@ -42,8 +42,11 @@ struct ExportRequest {
     QString jobName = QStringLiteral("pipe_ui");
     QString outputDir;
 
-    // 几何（mm；V1.0 仅等直管）
+    // 几何（mm）
     double D_mm = 0.0, t_mm = 0.0, L_mm = 0.0;
+    double bendAngleDeg = 90.0, bendRb_mm = 0.0;
+    bool hasBranch = false;
+    double branchDb = 0.0, branchTb = 0.0, branchLb = 0.0, branchZ = 0.0;
 
     // 材料
     QString materialName;

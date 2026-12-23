@@ -200,12 +200,43 @@ class CalculiXAdapter:
             pressure_faces = [identifier(s) for s in case['pressure_faces']]
             if len(set(pressure_faces)) != len(pressure_faces):
                 raise CalculiXInputError('Duplicate pressure surfaces')
+            pressure_end_faces = [identifier(s) for s in case.get('pressure_end_faces', [])]
+            if len(set(pressure_end_faces)) != len(pressure_end_faces):
+                raise CalculiXInputError('Duplicate pressure end surfaces')
+            # Each listed surface is a material annulus at a truncated pipe end.
+            # Positive DLOAD pressure points inward. A closed-end thrust needs
+            # outward traction with magnitude p * bore area / annular area.
+            end_sections = case.get('pressure_end_sections', {})
+            if not isinstance(end_sections, dict):
+                raise CalculiXInputError('pressure_end_sections must be an object')
+            section_by_surface = {identifier(name): section for name, section in end_sections.items()}
+            if len(section_by_surface) != len(end_sections) or set(section_by_surface) != set(pressure_end_faces):
+                raise CalculiXInputError('pressure_end_sections must describe each pressure_end_faces surface exactly once')
+            end_factors = {}
+            for surface, section in section_by_surface.items():
+                if not isinstance(section, dict) or section.get('condition') not in {'open', 'closed'}:
+                    raise CalculiXInputError('Each pressure end section needs condition open or closed')
+                if section['condition'] == 'open':
+                    end_factors[surface] = 0.
+                    continue
+                diameters = [section.get(key) for key in ('inner_diameter_mm', 'outer_diameter_mm')]
+                if any(isinstance(d, bool) or not isinstance(d, (int, float)) or not math.isfinite(d) for d in diameters):
+                    raise CalculiXInputError('Closed pressure end diameters must be finite numbers')
+                inner, outer = map(float, diameters)
+                if not 0 < inner < outer:
+                    raise CalculiXInputError('Closed pressure end diameters require 0 < inner < outer')
+                factor = (inner / (outer-inner)) * (inner / outer) / (1+inner / outer)
+                if not math.isfinite(factor):
+                    raise CalculiXInputError('Invalid pressure end area ratio')
+                end_factors[surface] = factor
             for surface in pressure_faces:
                 if not mesh.surfaces.get(surface):
                     raise CalculiXInputError(f'Missing pressure surface {surface}')
             mode = case.get('boundary_mode','configured')
             ends = []
             if mode == 'closed_end_reference':
+                if pressure_end_faces:
+                    raise CalculiXInputError('Reference mode determines its own ends and cannot use pressure_end_faces')
                 if case['boundary_conditions']:
                     raise CalculiXInputError('Automatic reference mode requires an empty boundary_conditions list')
                 if model.get('model_type') != 'solid_pipe':
@@ -221,6 +252,16 @@ class CalculiXAdapter:
                     if any(abs(math.hypot(*mesh.nodes[nodes[i]][:2])-ri) > ri*1e-7 for i in HEX_FACES[face-1]):
                         raise CalculiXInputError('Reference pressure surface is not on the inner radius')
             elif mode == 'configured':
+                if model.get('model_type') in {'elbow', 'tee'}:
+                    if not pressure_end_faces:
+                        raise CalculiXInputError(
+                            'Elbow and tee models require explicit pressure_end_faces in configured mode'
+                        )
+                missing_end_faces = [surface for surface in pressure_end_faces if surface not in pressure_faces]
+                if missing_end_faces:
+                    raise CalculiXInputError(
+                        f'Pressure end surfaces must also be listed in pressure_faces: {missing_end_faces}'
+                    )
                 boundary = []
                 constraints = {}
                 for bc in case['boundary_conditions']:
@@ -244,6 +285,13 @@ class CalculiXAdapter:
                     raise CalculiXInputError('No displacement constraints')
             else:
                 raise CalculiXInputError(f'Unknown boundary mode {mode}')
+            # Aliases must not apply the same element face more than once.
+            loaded_faces = set()
+            for surface in pressure_faces:
+                for face in mesh.surfaces[surface]:
+                    if face in loaded_faces:
+                        raise CalculiXInputError('Overlapping pressure surfaces would duplicate or conflict with a load')
+                    loaded_faces.add(face)
             directory = directory or self.work_directory
             directory.mkdir(parents=True,exist_ok=True)
             # Canonical standalone ASCII fragment avoids personal paths, spaces,
@@ -260,8 +308,20 @@ class CalculiXAdapter:
             ids = sorted(mesh.nodes)
             lines += [', '.join(map(str,ids[i:i+16])) for i in range(0,len(ids),16)]
             lines += ['*STEP','*STATIC','1., 1.','*BOUNDARY',*boundary,'*DLOAD']
+            if pressure_end_faces:
+                lines += ['** Explicit pressure end surfaces: ' + ', '.join(pressure_end_faces)]
             for surface in pressure_faces:
-                lines += [f'{element}, P{face}, {p:.12g}' for element,face in mesh.surfaces[surface]]
+                if surface in end_factors:
+                    if section_by_surface[surface]['condition'] == 'open':
+                        lines += [f'** Open end {surface}: no end-cap thrust']
+                        continue
+                    traction = -p * end_factors[surface]
+                    if not math.isfinite(traction):
+                        raise CalculiXInputError('Non-finite end-cap traction')
+                    lines += [f'** Closed-end outward traction on annulus {surface}']
+                else:
+                    traction = p
+                lines += [f'{element}, P{face}, {traction:.12g}' for element,face in mesh.surfaces[surface]]
             if ends:
                 ro, ri = float(model['outer_diameter_mm'])/2, float(model['outer_diameter_mm'])/2-float(model['wall_thickness_mm'])
                 end_pressure = p*ri*ri/(ro*ro-ri*ri)

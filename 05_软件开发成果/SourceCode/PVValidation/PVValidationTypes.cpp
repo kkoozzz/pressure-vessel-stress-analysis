@@ -14,6 +14,7 @@ QString codeString(ErrorCode code)
     case ErrorCode::E005_PreprocessFail: return QStringLiteral("PV-E005");
     case ErrorCode::E006_SolveFail: return QStringLiteral("PV-E006");
     case ErrorCode::E007_ResultBroken: return QStringLiteral("PV-E007");
+    case ErrorCode::E008_ElbowRadius: return QStringLiteral("PV-E008");
     }
     return QStringLiteral("PV-E000");
 }

@@ -77,7 +77,7 @@ FluidBackendResult computeFluidPressure(const PipeGeometry &geometry,
     in.insert(QStringLiteral("flow_m3_h"), fluid.Q);
     in.insert(QStringLiteral("roughness_mm"), 0.045);
     in.insert(QStringLiteral("p_ext_kpa"), fluid.pExtKPa);
-    in.insert(QStringLiteral("zeta"), fluid.otherZeta);
+    in.insert(QStringLiteral("zeta"), double(fluid.elbowCount) * fluid.elbowZeta + fluid.otherZeta);
     switch (fluid.sourceType) {
     case PressureSourceType::PumpHead:
         in.insert(QStringLiteral("source"), QStringLiteral("pump_head"));

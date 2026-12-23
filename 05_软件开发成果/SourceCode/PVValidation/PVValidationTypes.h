@@ -12,7 +12,8 @@ enum class ErrorCode {
     E004_SolverUnavailable,
     E005_PreprocessFail,
     E006_SolveFail,
-    E007_ResultBroken
+    E007_ResultBroken,
+    E008_ElbowRadius
 };
 
 enum class Severity { Info, Warning, Error, Fatal };
@@ -50,6 +51,8 @@ struct Rules {
     static constexpr double NuMax = 0.5;
 
     static double thinWallLimit(double D) { return D / 20.0; }
+    static double elbowLongRadius(double D) { return 1.5 * D; }
+    static double elbowMinRadius(double D) { return 1.0 * D; }
 };
 
 } // namespace PV

@@ -112,7 +112,7 @@ class TestContractCsv(unittest.TestCase):
                 zeta=0.0,
                 segments=(
                     Segment("直管段", 20.0, zeta=0.5, z_m=1.5),
-                    Segment("阀门段", 30.0, zeta=1.5, z_m=3.0),
+                    Segment("弯头阀段", 30.0, zeta=1.5, z_m=3.0),
                 ),
             )
         )

@@ -31,21 +31,39 @@ bool checkSegment(const Segment& s, std::vector<std::string>& warns, std::string
 
 }  // namespace
 
-BuildResult PVModelBuilder::build(double D, double t, double L) {
-    return build(std::vector<Segment>{Segment{D, t, L, 0.0}});
+BuildResult PVModelBuilder::build(double D, double t, double L, const std::vector<Fitting>& fittings) {
+    return build(std::vector<Segment>{Segment{D, t, L, 0.0}}, fittings);
 }
 
-BuildResult PVModelBuilder::build(const std::vector<Segment>& segments) {
+BuildResult PVModelBuilder::build(const std::vector<Segment>& segments, const std::vector<Fitting>& fittings) {
     BuildResult r;
     if (segments.empty()) { r.message = "至少需要 1 个管段 SEGMENT"; return r; }
-    if (segments.size() != 1) { r.message = "V1.0 仅支持单段等直管（不含弯头/多段路径）"; return r; }
+    if (segments.size() != 1) { r.message = "直管 build() 仅支持单段；带弯头请用 buildBentPipe()"; return r; }
 
     std::string err;
     if (!checkSegment(segments.front(), r.warnings, err)) { r.message = err; return r; }
 
+    for (const Fitting& f : fittings) {
+        const double D = segments.front().D;
+        const double Rb = (f.Rb > 0.0) ? f.Rb : 1.5 * D;
+        if (f.type == Fitting::Type::Elbow90 || f.type == Fitting::Type::Elbow45) {
+            if (Rb < 1.0 * D) { r.message = "弯头曲率半径 " + fmt("%.2f", Rb / D) + "D 小于 1.0D，请改为 >= 1.5D 长半径弯头（PV-E008）"; return r; }
+            if (Rb < 1.5 * D) { r.warnings.push_back("短半径弯头（Rb=" + fmt("%.2f", Rb / D) + "D < 1.5D），应力集中较大（告警不阻断）"); }
+        }
+    }
+
     _segments = segments;
+    _fittings = fittings;
+    _bend = BentGeometry{};
+    _bent = false;
+    _teeGeom = TeeGeometry{};
+    _tee = false;
+    _pathItems.clear();
+    _path = false;
+    _combinedGeom = CombinedGeometry{};
+    _combined = false;
     r.ok = true;
-    r.message = "直管几何参数校验通过（等直管，结构化 C3D8 网格）";
+    r.message = "几何参数校验通过（直管；弯头/三通/多弯头实体建模请用 buildBentPipe/buildTee/buildPipePath）";
     return r;
 }
 
@@ -76,7 +94,8 @@ MeshParams PVModelBuilder::suggestParams(double D, double t, double L, double h)
 
 BuildResult PVModelBuilder::mesh(const MeshParams& p, MeshData& out) const {
     BuildResult r;
-    if (!isBuilt()) { r.message = "尚未 build：请先调用 build(D,t,L)"; return r; }
+    if (_bent || _tee || _path) { r.message = "弯头/三通/多弯头模型请使用 meshByGmsh()（结构化 C3D8 mesh() 仅用于直管）"; return r; }
+    if (!isBuilt()) { r.message = "尚未 build：请先调用 build(D,t,L,...)"; return r; }
     if (p.circumDiv < 12) { r.message = "环向分段 circumDiv 须 >= 12"; return r; }
     if (p.radialLayers < 2) { r.message = "管壁径向层数须 >= 2（需求 IH-06/FR-03，等价 h <= t/2）"; return r; }
     if (p.axialDiv < 1) { r.message = "轴向分段 axialDiv 须 >= 1"; return r; }
@@ -85,7 +104,8 @@ BuildResult PVModelBuilder::mesh(const MeshParams& p, MeshData& out) const {
     if (p.h > 0.0) {
         if (p.h > s.t * 0.5 + 1e-9) {
             r.message = "网格尺寸 h=" + fmt("%.3f", p.h) + " mm 超出壁厚方向径向尺寸上限 t/2="
-                      + fmt("%.3f", s.t * 0.5) + " mm（Q-10/IH-06，PV-E001）；h 为直管壁厚方向径向单元高度";
+                      + fmt("%.3f", s.t * 0.5) + " mm（Q-10/IH-06，PV-E001）；直管 h 为径向单元高度，"
+                      + "弯头/三通 gmsh 才作特征尺寸";
             return r;
         }
         if (hActual > p.h + 1e-9 * std::max(1.0, s.t)) {
@@ -106,6 +126,7 @@ BuildResult PVModelBuilder::mesh(const MeshParams& p, MeshData& out) const {
     out.radialLayers = Nr;
     out.axialDiv = Nz;
     out.hMm = hActual;         // Q-10：C3D8 的 h 口径 = 壁厚方向径向单元高度（<= t/2）
+    out.hFeatureSize = false;
     out.elementType = "C3D8";
     out.nodesPerElement = 8;
     out.secondOrder = false;
@@ -354,6 +375,7 @@ bool PVModelBuilder::exportModelInp(const MeshData& m, const std::string& path) 
     }
     writeSet("left_end", left);
     writeSet("right_end", right);
+    if (!m.branchEndNodes.empty()) writeSet("branch_end", m.branchEndNodes);
 
     f << "*SURFACE, TYPE=ELEMENT, NAME=inner_wall\n";
     for (size_t i = 0; i + 1 < m.innerFaces.size(); i += 2)

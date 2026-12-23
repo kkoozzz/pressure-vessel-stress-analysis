@@ -14,6 +14,16 @@ test_INP13_reference_does_not_ignore_user_constraints (test_calculix_solver.Adap
 test_INP14_duplicate_surface_rejected (test_calculix_solver.AdapterTests.test_INP14_duplicate_surface_rejected) ... ok
 test_INP15_mesh_missing_connectivity_node_rejected (test_calculix_solver.AdapterTests.test_INP15_mesh_missing_connectivity_node_rejected) ... ok
 test_INP16_nested_include_rejected (test_calculix_solver.AdapterTests.test_INP16_nested_include_rejected) ... ok
+test_INP17_elbow_cannot_use_closed_end_reference (test_calculix_solver.AdapterTests.test_INP17_elbow_cannot_use_closed_end_reference) ... ok
+test_INP18_elbow_requires_explicit_pressure_end_faces (test_calculix_solver.AdapterTests.test_INP18_elbow_requires_explicit_pressure_end_faces) ... ok
+test_INP19_tee_configured_mode_writes_explicit_end_pressure (test_calculix_solver.AdapterTests.test_INP19_tee_configured_mode_writes_explicit_end_pressure) ... ok
+test_INP20_end_section_is_required (test_calculix_solver.AdapterTests.test_INP20_end_section_is_required) ... ok
+test_INP21_invalid_end_diameters_rejected (test_calculix_solver.AdapterTests.test_INP21_invalid_end_diameters_rejected) ... ok
+test_INP22_open_end_has_no_cap_load (test_calculix_solver.AdapterTests.test_INP22_open_end_has_no_cap_load) ... ok
+test_INP23_overlapping_end_and_wall_faces_rejected (test_calculix_solver.AdapterTests.test_INP23_overlapping_end_and_wall_faces_rejected) ... ok
+test_INP24_end_must_be_listed_in_pressure_faces (test_calculix_solver.AdapterTests.test_INP24_end_must_be_listed_in_pressure_faces) ... ok
+test_INP25_unknown_end_condition_rejected (test_calculix_solver.AdapterTests.test_INP25_unknown_end_condition_rejected) ... ok
+test_INP26_null_end_faces_rejected (test_calculix_solver.AdapterTests.test_INP26_null_end_faces_rejected) ... ok
 test_NUM01_thin_wall_outer_diameter (test_calculix_solver.AdapterTests.test_NUM01_thin_wall_outer_diameter) ... ok
 test_NUM02_incomplete_check_never_passes (test_calculix_solver.AdapterTests.test_NUM02_incomplete_check_never_passes) ... ok
 test_NUM03_nonfinite_check_never_passes (test_calculix_solver.AdapterTests.test_NUM03_nonfinite_check_never_passes) ... ok
@@ -32,6 +42,7 @@ test_REAL02_pressure_linearity (test_calculix_solver.RealCalculiXTests.test_REAL
 test_REAL03_modulus_scaling (test_calculix_solver.RealCalculiXTests.test_REAL03_modulus_scaling) ... ok
 test_REAL04_zero_pressure (test_calculix_solver.RealCalculiXTests.test_REAL04_zero_pressure) ... ok
 test_REAL05_corrupt_deck_reports_real_solver_failure (test_calculix_solver.RealCalculiXTests.test_REAL05_corrupt_deck_reports_real_solver_failure) ... ok
+test_REAL06_configured_end_thrust_matches_straight_reference (test_calculix_solver.RealCalculiXTests.test_REAL06_configured_end_thrust_matches_straight_reference) ... ok
 test_DAT01_real_header_and_tensor_shear (test_calculix_solver.ResultParserTests.test_DAT01_real_header_and_tensor_shear) ... ok
 test_DAT02_numeric_noise_is_ignored (test_calculix_solver.ResultParserTests.test_DAT02_numeric_noise_is_ignored) ... ok
 test_FRD01_geometry_is_never_displacement (test_calculix_solver.ResultParserTests.test_FRD01_geometry_is_never_displacement) ... ok
@@ -76,8 +87,26 @@ test_open_end_displacement_satisfies_hookes_law (test_pipe_solver.PipePressureSo
 test_result_can_be_serialized (test_pipe_solver.PipePressureSolverTests.test_result_can_be_serialized) ... ok
 test_result_has_requested_points (test_pipe_solver.PipePressureSolverTests.test_result_has_requested_points) ... ok
 test_safety_factor_is_positive (test_pipe_solver.PipePressureSolverTests.test_safety_factor_is_positive) ... ok
+test_adapter_propagates_missing_pressure_result_as_pv_e007 (test_pressure_result.PressureResultAdapterTests.test_adapter_propagates_missing_pressure_result_as_pv_e007) ... ok
+test_adapter_rejects_nonuniform_pressure_without_averaging (test_pressure_result.PressureResultAdapterTests.test_adapter_rejects_nonuniform_pressure_without_averaging) ... ok
+test_adapter_uses_uniform_pressure_from_csv (test_pressure_result.PressureResultAdapterTests.test_adapter_uses_uniform_pressure_from_csv) ... ok
+test_missing_external_pressure_is_input_error (test_pressure_result.PressureResultReaderTests.test_missing_external_pressure_is_input_error) ... ok
+test_missing_result_is_pv_e007 (test_pressure_result.PressureResultReaderTests.test_missing_result_is_pv_e007) ... ok
+test_nonuniform_result_has_explicit_status_and_is_rejected (test_pressure_result.PressureResultReaderTests.test_nonuniform_result_has_explicit_status_and_is_rejected) ... ok
+test_pressure_relation_error_is_pv_e005 (test_pressure_result.PressureResultReaderTests.test_pressure_relation_error_is_pv_e005) ... ok
+test_valid_uniform_result_is_read_with_units_and_status (test_pressure_result.PressureResultReaderTests.test_valid_uniform_result_is_read_with_units_and_status) ... ok
+test_wrong_header_is_pv_e005 (test_pressure_result.PressureResultReaderTests.test_wrong_header_is_pv_e005) ... ok
+test_contract_fixture_has_canonical_header_and_rows (test_pressure_result_contract.PressureResultContractTests.test_contract_fixture_has_canonical_header_and_rows) ... ok
+test_inconsistent_absolute_pressure_is_rejected (test_pressure_result_contract.PressureResultContractTests.test_inconsistent_absolute_pressure_is_rejected) ... ok
+test_inconsistent_net_pressure_is_rejected (test_pressure_result_contract.PressureResultContractTests.test_inconsistent_net_pressure_is_rejected) ... ok
+test_missing_column_is_rejected (test_pressure_result_contract.PressureResultContractTests.test_missing_column_is_rejected) ... ok
+test_non_integer_segment_is_rejected (test_pressure_result_contract.PressureResultContractTests.test_non_integer_segment_is_rejected) ... ok
+test_non_monotonic_positions_are_rejected (test_pressure_result_contract.PressureResultContractTests.test_non_monotonic_positions_are_rejected) ... ok
+test_non_monotonic_segments_are_rejected (test_pressure_result_contract.PressureResultContractTests.test_non_monotonic_segments_are_rejected) ... ok
+test_non_numeric_value_is_rejected (test_pressure_result_contract.PressureResultContractTests.test_non_numeric_value_is_rejected) ... ok
+test_pressure_relations_and_metadata_are_explicit (test_pressure_result_contract.PressureResultContractTests.test_pressure_relations_and_metadata_are_explicit) ... ok
 
 ----------------------------------------------------------------------
-Ran 78 tests in 2.809s
+Ran 107 tests in 5.968s
 
 OK

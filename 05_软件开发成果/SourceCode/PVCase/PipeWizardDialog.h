@@ -110,10 +110,17 @@ private:
     bool runPreview(QString *errorSummary, QStringList *warnings);
     bool validateStep(int step, bool showMessage);
 
-    // 页面 0：管道几何（V1.0 仅等直管 D/t/L）
+    // 页面 0：管道几何（含 Q-09 弯头角度/R_b 与支管字段）
     QLineEdit *m_D = nullptr;
     QLineEdit *m_t = nullptr;
     QLineEdit *m_L = nullptr;
+    QLineEdit *m_bendAngle = nullptr;
+    QLineEdit *m_bendRb = nullptr;
+    QCheckBox *m_hasBranch = nullptr;
+    QLineEdit *m_branchDb = nullptr;
+    QLineEdit *m_branchTb = nullptr;
+    QLineEdit *m_branchLb = nullptr;
+    QLineEdit *m_branchZ = nullptr;
     QLabel *m_geoStatus = nullptr;
 
     // 页面 1：材料与许用应力
@@ -132,6 +139,8 @@ private:
     QComboBox *m_medium = nullptr;
     QLabel *m_mediumInfo = nullptr;
     QLineEdit *m_Q = nullptr;
+    QLineEdit *m_elbowCount = nullptr;
+    QLineEdit *m_elbowZeta = nullptr;
     QLineEdit *m_otherZeta = nullptr;
     QLineEdit *m_dz = nullptr;
     QLabel *m_fluidStatus = nullptr;

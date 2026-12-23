@@ -52,7 +52,19 @@ ExportOutcome exportProject(const ExportRequest &req)
     seg.L_mm = req.L_mm;
     seg.z_mm = 0.0;
     d.geometry.segments.append(seg);
-    // V1.0 仅等直管：不写入弯头/三通管件（/geometry/fittings 留空）
+    PVProj::FittingRow fit;
+    fit.type = QStringLiteral("elbow");
+    fit.angleDeg = req.bendAngleDeg;
+    fit.Rb_mm = req.bendRb_mm;
+    d.geometry.fittings.append(fit);
+    if (req.hasBranch) {
+        PVProj::FittingRow tee;
+        tee.type = QStringLiteral("tee");
+        tee.angleDeg = 90.0;
+        tee.Rb_mm = 0.0;
+        tee.zeta = 0.0;
+        d.geometry.fittings.append(tee);
+    }
 
     // /mesh
     d.mesh.h_mm = req.mesh.h_mm;

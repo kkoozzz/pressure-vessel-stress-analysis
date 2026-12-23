@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="520" viewBox="0 0 960 520">
+  <rect width="960" height="520" fill="#f8fafc"/>
+  <text x="480" y="42" text-anchor="middle" font-family="Microsoft YaHei, Segoe UI, sans-serif" font-size="22" font-weight="700" fill="#0f172a">T-002 弯头网格质量对比（C3D10，h=20mm vs h=10mm）</text>
+  <text x="480" y="68" text-anchor="middle" font-family="Microsoft YaHei, Segoe UI, sans-serif" font-size="13" fill="#64748b">几何：D=100mm t=5mm L1=150mm 90° Rb=150mm L2=150mm ｜ gmsh 4.5.4 ｜ 判定：无退化单元，长宽比≤10，Skewness≤0.90</text>
+  <g font-family="Microsoft YaHei, Segoe UI, sans-serif">
+    <rect x="40" y="100" width="280" height="300" rx="12" fill="#ffffff" stroke="#e2e8f0"/>
+    <text x="180" y="132" text-anchor="middle" font-size="15" font-weight="700" fill="#0f172a">单元数（个）</text>
+    <line x1="80" y1="360" x2="280" y2="360" stroke="#cbd5e1"/>
+    <rect x="105" y="276.2" width="55" height="83.8" rx="4" fill="#64748b"/>
+    <rect x="200" y="109" width="55" height="251" rx="4" fill="#0ea5e9"/>
+    <text x="132" y="267" text-anchor="middle" font-size="13" font-weight="700" fill="#334155">3,273</text>
+    <text x="227" y="100" text-anchor="middle" font-size="13" font-weight="700" fill="#0369a1">12,106</text>
+    <text x="132" y="382" text-anchor="middle" font-size="13" fill="#475569">h=20mm</text>
+    <text x="227" y="382" text-anchor="middle" font-size="13" fill="#0369a1" font-weight="700">h=10mm</text>
+
+    <rect x="340" y="100" width="280" height="300" rx="12" fill="#ffffff" stroke="#e2e8f0"/>
+    <text x="480" y="132" text-anchor="middle" font-size="15" font-weight="700" fill="#0f172a">最大长宽比（阈值 10）</text>
+    <line x1="380" y1="360" x2="580" y2="360" stroke="#cbd5e1"/>
+    <line x1="380" y1="234" x2="580" y2="234" stroke="#f59e0b" stroke-dasharray="6 5"/>
+    <text x="580" y="228" text-anchor="end" font-size="11" fill="#b45309">阈值 10</text>
+    <rect x="405" y="286" width="55" height="74" rx="4" fill="#64748b"/>
+    <rect x="500" y="320" width="55" height="40" rx="4" fill="#0ea5e9"/>
+    <text x="432" y="277" text-anchor="middle" font-size="13" font-weight="700" fill="#334155">4.83</text>
+    <text x="527" y="311" text-anchor="middle" font-size="13" font-weight="700" fill="#0369a1">2.65</text>
+    <text x="432" y="382" text-anchor="middle" font-size="13" fill="#475569">h=20mm</text>
+    <text x="527" y="382" text-anchor="middle" font-size="13" fill="#0369a1" font-weight="700">h=10mm</text>
+
+    <rect x="640" y="100" width="280" height="300" rx="12" fill="#ffffff" stroke="#e2e8f0"/>
+    <text x="780" y="132" text-anchor="middle" font-size="15" font-weight="700" fill="#0f172a">最大 Skewness（阈值 0.90）</text>
+    <line x1="680" y1="360" x2="880" y2="360" stroke="#cbd5e1"/>
+    <line x1="680" y1="154" x2="880" y2="154" stroke="#f59e0b" stroke-dasharray="6 5"/>
+    <text x="880" y="148" text-anchor="end" font-size="11" fill="#b45309">阈值 0.90</text>
+    <rect x="705" y="192" width="55" height="168" rx="4" fill="#64748b"/>
+    <rect x="800" y="241" width="55" height="119" rx="4" fill="#0ea5e9"/>
+    <text x="732" y="183" text-anchor="middle" font-size="13" font-weight="700" fill="#334155">0.850</text>
+    <text x="827" y="232" text-anchor="middle" font-size="13" font-weight="700" fill="#0369a1">0.699</text>
+    <text x="732" y="382" text-anchor="middle" font-size="13" fill="#475569">h=20mm</text>
+    <text x="827" y="382" text-anchor="middle" font-size="13" fill="#0369a1" font-weight="700">h=10mm</text>
+
+    <rect x="40" y="420" width="880" height="70" rx="12" fill="#ecfdf5" stroke="#a7f3d0"/>
+    <rect x="66" y="446" width="14" height="14" rx="3" fill="#64748b"/>
+    <text x="88" y="458" font-size="13" fill="#334155">h=20mm（T-002 原始求值，3273 单元）</text>
+    <rect x="380" y="446" width="14" height="14" rx="3" fill="#0ea5e9"/>
+    <text x="402" y="458" font-size="13" fill="#334155">h=10mm（加密对比，12106 单元）</text>
+    <text x="700" y="458" font-size="13" font-weight="700" fill="#047857">判定：通过（0 退化/翻转单元）</text>
+    <text x="66" y="480" font-size="12" fill="#64748b">数据来源：TestCases/PVGeometry/unit-test-run.txt（126/126 PASS）；详细表见 T-002_网格质量_1223.txt</text>
+  </g>
+</svg>

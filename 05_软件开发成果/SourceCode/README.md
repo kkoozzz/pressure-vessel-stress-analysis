@@ -8,7 +8,7 @@
 SourceCode/
 ├─ CMakeLists.txt       顶层总装脚本（7 号维护）
 ├─ PVCase/              2 号：界面壳 PVUI（唯一包含 main.cpp 的程序入口，CMake 目标名 PVUI）
-├─ PVGeometry/          3 号：等直管参数化建模 + 结构化 C3D8 网格 + .inp 片段（OCC；关键类 PVModelBuilder；V1.0 仅等直管）
+├─ PVGeometry/          3 号：参数化几何建模 + Gmsh 网格 + .inp 片段（OCC；关键类 PVModelBuilder）
 ├─ PVProject/           7 号：HDF5 六组项目存取 + CSV/校核报告导出
 ├─ PVSolver/            4 号：C++ 侧 CalculiX 进程封装（CalculiXProcess 等，静态库）
 ├─ OperatorsModel/      4 号：Python 求解器适配（calculix_solver.py 等，不参与 CMake 编译）
@@ -62,23 +62,23 @@ cmake --build build
 
 | 可执行文件 | 来源 | 测试结果 |
 |---|---|---|
-| `PVValidationTests.exe` | PVValidation | 29 / 29 通过 |
-| `PVGeometryTests.exe` | PVGeometry（需 OCC DLL） | 51 / 51 通过（V1.0 仅等直管，Q-10 整改后） |
+| `PVValidationTests.exe` | PVValidation | 32 / 32 通过 |
+| `PVGeometryTests.exe` | PVGeometry（需 OCC DLL + `PV_GMSH_EXE`，弯头/三通/组合网格调 gmsh） | 150 / 150 通过（v0.5：直管+弯头/三通/多弯头+组合建模+FITK 接入） |
 | `PVProjectTests.exe` | PVProject（需 HDF5 DLL） | 61 / 61 通过 |
 | `PVPostViewTests.exe` | PVPostView（需 Qt DLL） | 87 / 87 通过 |
 | `pv_solver_tests.exe` | PVSolver（QtTest；配好 `CCX_EXECUTABLE/PV_ADAPTER_SCRIPT/PV_BENCHMARK_CONFIG/PV_PYTHON_EXECUTABLE` 跑真实 CalculiX） | 7 / 7 通过（含真实 `ccx` 求解） |
 | `PVUI.exe` | PVCase（2 号工作台）/ PVPostViewDemo | 离屏 `--selftest` 全链路通过（5→3→4→6→7，exit=0） |
 | Python unittest（PVFluid） | PVFluid | 69 / 69 通过 |
 
-C++ 合计 **235** 项（29+51+61+87+7）+ Python **69** 项 + CalculiX 压力结果契约 **18** 项 = **322** 项断言/用例全部通过。详细命令与日志摘要见
+C++ 合计 **337** 项（32+150+61+87+7）+ PVFluid **69** 项 + CalculiX 求解/契约 **107** 项 = **513** 项断言/用例全部通过。详细命令与日志摘要见
 `05_软件开发成果/TestCases/V1.0_集成联调测试记录_20261223.md`。
 
 ## 模块现状（V1.0）
 
 | 模块目录 | 负责人 | 状态 | 说明 |
 |---|---|---|---|
-| PVValidation | 1 号 | ✅ 已合入 | 错误码 / 校验 / 日志 / SolverGuard，29 项测试（V1.0 已删弯头 PV-E008） |
-| PVGeometry | 3 号 | ✅ 已合入 | 等直管参数化 OCC 建模 + 结构化 C3D8 网格 + 导入；Q-10 h 口径与网格质量检查，51 项测试（V1.0 仅直管） |
+| PVValidation | 1 号 | ✅ 已合入 | 错误码 / 校验 / 日志 / SolverGuard，32 项测试 |
+| PVGeometry | 3 号 | ✅ 已合入 | 直管/弯头/三通/多弯头/弯头+支管组合建模（v0.4）+ FITK 组件接入（v0.5）+ gmsh C3D10 + 导入；Q-10 h 口径与网格质量检查，150 项测试 |
 | PVCase（PVUI） | 2 号 / 7 号联调 | ✅ V1.0 已联调 | 2 号 FastCAE 单页工作台；已链接 PVFluid（Python 桥）、PVGeometry、PVSolver、PVPostView、PVProject，详见 `Version_V1.0/V1.0_版本说明.md` |
 | PVSolver / OperatorsModel | 4 号 | ✅ 已合入 | Python 求解链 + Qt 进程封装，真实 DN500 算例跑通，7 项 QtTest |
 | PVFluid | 5 号 | ✅ 已迁入并合入 | Python 纯标准库，逐段压力/汽蚀/外压，69 项 unittest |
@@ -91,7 +91,7 @@ C++ 合计 **235** 项（29+51+61+87+7）+ Python **69** 项 + CalculiX 压力�
 - `PVPostView` 在顶层模块表中排在 `PVCase` 之前（PVUI 需链接 PVPostView）；`PVCase/CMakeLists.txt` 现在
   `target_link_libraries(PVUI ... PVModelBuilder PVSolver PVPostView PVProject)`，不再支持脱离顶层单独构建。
 - 运行 PVUI 联调功能需要系统 Python 3.10+，可选环境变量：`PV_PYTHON_EXECUTABLE`、`PV_FLUID_BRIDGE`、
-  `PV_ADAPTER_SCRIPT`、`CCX_EXECUTABLE`（默认值见 `Version_V1.0/V1.0_版本说明.md` §3）。
+  `PV_ADAPTER_SCRIPT`、`CCX_EXECUTABLE`、`PV_GMSH_EXE`（默认值见 `Version_V1.0/V1.0_版本说明.md` §3）。
 - 无界面自测：`QT_QPA_PLATFORM=offscreen PVUI.exe --selftest`（走完 5→3→4→6→7 全链路，exit=0 为通过）。
 - `PVProject` 的命名空间由 `PV` 改为 `PVProj`（避免与 `PVGeometry`/`PVPostView` 的 `PV::MeshData`、
   `PV::PressureRow` 同名冲突导致整机链接后启动段错误，详见 7 号工作记录 P-01）。

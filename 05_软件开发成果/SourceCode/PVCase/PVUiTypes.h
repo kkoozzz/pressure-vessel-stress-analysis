@@ -16,11 +16,18 @@ enum class PressureSourceType {
     OutletToAmbient = 3 // 出口接外部环境，表压 0
 };
 
-// 管道几何（FR-01；单位 mm；V1.0 仅等直管，不含弯头/支管）
+// 管道几何（FR-01；单位 mm；Q-09 补弯头角度/R_b/支管字段）
 struct PipeGeometry {
     double D = 508.0;      // 外径
     double t = 10.0;       // 壁厚
     double L = 50000.0;    // 计算管长（V-004/V-005 基准：50 m）
+    double bendAngleDeg = 90.0; // 弯头角度（45°/90°）
+    double bendRb = 762.0;      // 弯头曲率半径 R_b（默认 1.5D）
+    bool hasBranch = false;     // 是否含支管（三通）
+    double branchDb = 0.0;      // 支管外径
+    double branchTb = 0.0;      // 支管壁厚
+    double branchLb = 0.0;      // 支管长度
+    double branchZ = 0.0;       // 支管位置（距入口）
 };
 
 // 材料与许用应力（FR-04；Q-04 口径）
@@ -43,7 +50,9 @@ struct FluidCaseInput {
     double mu = 1.0e-3;                   // Pa·s
     double pvKPa = 2.34;                  // 饱和蒸气压（绝压）kPa
     double Q = 200.0;                     // 体积流量 m^3/h
-    double otherZeta = 1.5;               // 其他局部阻力合计 Σζ（进出口、阀门等）
+    int elbowCount = 2;                   // 90° 长半径弯头数量
+    double elbowZeta = 0.3;               // 单个弯头局部阻力系数
+    double otherZeta = 1.5;               // 其他局部阻力合计（入口 0.5 + 出口 1.0）
     double deltaZ = 0.0;                  // 出口相对入口的标高差 m（抬高为正）
 };
 

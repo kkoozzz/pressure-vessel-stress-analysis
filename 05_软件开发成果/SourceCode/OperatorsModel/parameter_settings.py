@@ -86,6 +86,8 @@ def validate_config(config: dict[str, Any], *, strict: bool = True) -> list[Para
     if model:
         if not isinstance(model.get("model_file"), str) or not model["model_file"].strip():
             errors.append("model.model_file must be a non-empty string")
+        if not isinstance(model.get("model_type"), str) or not model["model_type"].strip():
+            errors.append("model.model_type must be a non-empty string")
         try:
             outer = _number(model.get("outer_diameter_mm"), "model.outer_diameter_mm", minimum=0)
             thickness = _number(model.get("wall_thickness_mm"), "model.wall_thickness_mm", minimum=0)
@@ -137,6 +139,12 @@ def validate_config(config: dict[str, Any], *, strict: bool = True) -> list[Para
                 errors.append(str(exc))
             if not isinstance(case.get("pressure_faces"), list) or not case["pressure_faces"]:
                 errors.append(f"{prefix}.pressure_faces must contain at least one face set")
+            pressure_end_faces = case.get("pressure_end_faces")
+            if 'pressure_end_faces' in case:
+                if not isinstance(pressure_end_faces, list) or not pressure_end_faces:
+                    errors.append(f"{prefix}.pressure_end_faces must contain at least one face set when provided")
+                elif any(not isinstance(face, str) or not face.strip() for face in pressure_end_faces):
+                    errors.append(f"{prefix}.pressure_end_faces entries must be non-empty strings")
             bcs = case.get("boundary_conditions")
             if not isinstance(bcs, list) or (not bcs and case.get('boundary_mode') != 'closed_end_reference'):
                 errors.append(f"{prefix}.boundary_conditions must contain at least one condition")

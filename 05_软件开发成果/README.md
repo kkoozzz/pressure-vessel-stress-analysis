@@ -7,7 +7,7 @@
 | 目录 | 职责 | 关键类 / 对外接口 | 负责人 |
 |---|---|---|---|
 | `PVCase/` | 材料与工况、压力边界导入（只读）、约束；界面（目标 `PVUI`，V1.0 集成基线已联调下游模块） | `PipeWizardDialog`、`PVLoadCase`；`setPressureFromFluid(rows)` | 2 号（7 号联调） |
-| `PVGeometry/` | 等直管参数化建模、结构化 C3D8 网格、网格质量检查（V1.0 仅直管） | `PVModelBuilder`；`build(D,t,L)`、`suggestParams/mesh`、`assessMeshQuality`、`importGeometry/importMesh*` | 3 号 |
+| `PVGeometry/` | 参数化建模（直管/弯头/三通/多弯头/弯头+支管组合，v0.4）、Gmsh 网格、质量检查、FITK 组件接入（v0.5） | `PVModelBuilder`；`build(...)`、`buildBentPipe/buildTee/buildPipePath/buildPipeWithTee/buildBentTee`、`suggestParams/mesh/meshByGmsh`、`exportGeometryStep`、`assessMeshQuality` | 3 号 |
 | `PVSolver/`、`OperatorsModel/` | 生成 `.inp`、调 `ccx.exe`、解析 `.frd/.dat`（C++ 封装 + Python 求解链） | `CalculiXProcess`、`OperatorCalculiXSolve`、`calculix_solver.py`；`run(job)` | 4 号 |
 | `PVFluid/` | 物性插值、Re 判别、损失、逐段推进、汽蚀/外压（Python） | `PressureSolver`、`FluidLibrary`；`solve(case) -> PressureResult` | 5 号 |
 | `PVPostView/` | 云图、壁厚路径线性化、曲线 | `PVPostView`、`PVPostCalc`、`PVFrdReader`；`show(result)` | 6 号 |
@@ -21,7 +21,7 @@
 
 | 子目录 | 放什么 | 命名建议 |
 |---|---|---|
-| `Models/` | 几何与网格模型、样例 `.inp`、求解日志（Git LFS） | `pipe_D508_t10_L3000.inp`、`pipe_D508_t10_L3000.stp` |
+| `Models/` | 几何与网格模型、样例 `.inp/.stp/.msh`、求解日志（Git LFS） | `pipe_D508_t10_L3000.inp`、`pipe_bend_D100_t5_90deg_h20.stp/.msh` |
 | `TestCases/` | 自测算例输入 + 期望结果 + 执行记录 | `T-0xx_模块_日期.txt`，如 `T-021_PVFluid_1223.txt` |
 | `Version_V1.0/` | 版本说明：功能清单、已知缺陷、验证结果 | `V1.0_版本说明.md` |
 | `DevelopmentRecord/` | 分工表、周报、贡献记录、会议纪要 | `贡献记录.md` |
