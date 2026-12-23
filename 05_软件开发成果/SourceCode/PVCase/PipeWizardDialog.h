@@ -15,6 +15,7 @@
 
 class QCheckBox;
 class QComboBox;
+class QEvent;
 class QLabel;
 class QLineEdit;
 class QPushButton;
@@ -60,6 +61,10 @@ public:
     bool selfTestFinished() const;
     QString selfTestSummary() const { return m_selfTestSummary; }
     bool selfTestOk() const { return m_selfTest && m_selfTestDone && !m_selfTestFailed; }
+
+protected:
+    // 阻止滚动左侧参数面板时滚轮误改下拉框选项
+    bool eventFilter(QObject *watched, QEvent *event) override;
 
 private:
     void buildUi();

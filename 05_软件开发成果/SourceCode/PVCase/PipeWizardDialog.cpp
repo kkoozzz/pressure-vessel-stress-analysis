@@ -7,6 +7,7 @@
 #include <QComboBox>
 #include <QDateTime>
 #include <QDir>
+#include <QEvent>
 #include <QFile>
 #include <QFileInfo>
 #include <QFormLayout>
@@ -447,12 +448,17 @@ QLabel#statusText { color:#5a6b80; }
         updateFlowButtons();
         if (m_statusLabel)
             m_statusLabel->setText(QStringLiteral("参数已修改 · 请重新点击“计算压力”刷新结果与模型"));
+        if (m_banner)
+            m_banner->setText(QStringLiteral(
+                "<b>参数已修改</b>　<span style='color:#a26a00;'>当前压力结果已失效，请点击工具栏“计算压力”重新计算后再求解。</span>"));
     };
     for (QLineEdit *edit : findChildren<QLineEdit *>())
         connect(edit, &QLineEdit::textEdited, this, [markParamsDirty](const QString &) { markParamsDirty(); });
-    for (QComboBox *combo : findChildren<QComboBox *>())
+    for (QComboBox *combo : findChildren<QComboBox *>()) {
+        combo->installEventFilter(this);
         connect(combo, QOverload<int>::of(&QComboBox::currentIndexChanged), this,
                 [markParamsDirty](int) { markParamsDirty(); });
+    }
     for (QCheckBox *cb : findChildren<QCheckBox *>()) {
         if (cb == m_exagCheck)
             continue;
@@ -787,13 +793,18 @@ void PipeWizardDialog::loadDefaults()
 
 void PipeWizardDialog::applyGrade(int index)
 {
-    if (m_updatingUi || index < 0 || index >= kGradeCount - 1)
+    if (m_updatingUi || index < 0)
         return;
     m_updatingUi = true;
-    m_E->setText(fmt(kGrades[index].E, 0));
-    m_nu->setText(fmt(kGrades[index].nu, 2));
-    m_allow->setText(fmt(kGrades[index].allow, 1));
-    m_allowSource->setCurrentIndex(index == 0 ? 0 : 1);
+    if (index < kGradeCount - 1) {
+        m_E->setText(fmt(kGrades[index].E, 0));
+        m_nu->setText(fmt(kGrades[index].nu, 2));
+        m_allow->setText(fmt(kGrades[index].allow, 1));
+        m_allowSource->setCurrentIndex(index == 0 ? 0 : 1);
+    } else {
+        // 选“自定义”：保留当前数值，许用应力依据切换为用户输入
+        m_allowSource->setCurrentIndex(2);
+    }
     m_updatingUi = false;
 }
 
@@ -1255,8 +1266,18 @@ void PipeWizardDialog::onComputePreview()
     refreshHandoffView();
     if (!m_selfTest)
         onBuildMesh(); // 压力与三维模型同屏刷新
+    updateFlowButtons();
     if (m_workspaceTabs)
         m_workspaceTabs->setCurrentIndex(0);
+}
+
+bool PipeWizardDialog::eventFilter(QObject *watched, QEvent *event)
+{
+    if (event->type() == QEvent::Wheel && qobject_cast<QComboBox *>(watched) != nullptr) {
+        event->ignore();
+        return true; // 左侧滚动面板滚动时，不让下拉框跟着变值
+    }
+    return QDialog::eventFilter(watched, event);
 }
 
 void PipeWizardDialog::onReset()
