@@ -237,7 +237,7 @@ void PVPostWindow::setEmbeddedMode(bool embedded)
 {
     if (m_topBar)
         m_topBar->setVisible(!embedded);
-    setWindowTitle(QStringLiteral("PipeStress V1.2 — 应力云图与结果分析"));
+    setWindowTitle(QStringLiteral("PipeStress V1.0 — 应力云图与结果分析"));
 }
 
 void PVPostWindow::setDisplay(int componentIndex, int surfaceIndex, int paletteIndex)
