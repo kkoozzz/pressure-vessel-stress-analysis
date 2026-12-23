@@ -1,5 +1,6 @@
 #include "PVFluidBridge.h"
 
+#include <QCoreApplication>
 #include <QDir>
 #include <QFileInfo>
 #include <QJsonArray>
@@ -20,6 +21,10 @@ QString resolvePythonExecutable()
     const QString env = qEnvironmentVariable("PV_PYTHON_EXECUTABLE");
     if (!env.isEmpty())
         return env;
+    const QString bundled = QDir(QCoreApplication::applicationDirPath())
+                                .filePath(QStringLiteral("runtime/Python/python.exe"));
+    if (QFileInfo::exists(bundled))
+        return QDir::cleanPath(bundled);
     return QStringLiteral("python");
 }
 
@@ -28,10 +33,18 @@ QString resolveBridgeScript()
     const QString env = qEnvironmentVariable("PV_FLUID_BRIDGE");
     if (!env.isEmpty())
         return env;
-    const QString built = QStringLiteral(PV_SUITE_SOURCE_DIR "/PVFluid/pvfluid_bridge.py");
-    if (QFileInfo::exists(built))
-        return QDir::cleanPath(built);
-    return built;
+    const QString appDir = QCoreApplication::applicationDirPath();
+    const QStringList rel = {
+        QStringLiteral("runtime/PVFluid/pvfluid_bridge.py"),
+        QStringLiteral("PVFluid/pvfluid_bridge.py"),
+        QStringLiteral("../PVFluid/pvfluid_bridge.py"),
+    };
+    for (const QString &r : rel) {
+        const QString p = QDir(appDir).filePath(r);
+        if (QFileInfo::exists(p))
+            return QDir::cleanPath(p);
+    }
+    return QDir::cleanPath(QStringLiteral(PV_SUITE_SOURCE_DIR "/PVFluid/pvfluid_bridge.py"));
 }
 
 } // namespace
@@ -97,26 +110,34 @@ FluidBackendResult computeFluidPressure(const PipeGeometry &geometry,
     }
 
     const QString script = resolveBridgeScript();
-    if (!QFileInfo::exists(script)) {
-        out.error = QStringLiteral("找不到 PVFluid 桥接脚本：%1").arg(script);
-        return out;
-    }
+    auto fallbackToPreview = [&](const QString &reason) {
+        FluidBackendResult fb;
+        fb.preview = PreviewFluidCalculator::compute(geometry, fluid);
+        fb.ok = fb.preview.computed;
+        fb.official = false;
+        if (!fb.ok) {
+            fb.error = fb.preview.blockingError.isEmpty() ? reason : fb.preview.blockingError;
+        } else {
+            fb.preview.warnings << QStringLiteral(
+                "5 号 PVFluid Python 后端不可用，当前为 2 号界面预览算法（%1）").arg(reason);
+        }
+        return fb;
+    };
+    if (!QFileInfo::exists(script))
+        return fallbackToPreview(QStringLiteral("找不到 PVFluid 桥接脚本：%1").arg(script));
 
     QProcess proc;
     proc.setProcessChannelMode(QProcess::SeparateChannels);
     proc.start(resolvePythonExecutable(), {QStringLiteral("-X"), QStringLiteral("utf8"), script});
-    if (!proc.waitForStarted(5000)) {
-        out.error = QStringLiteral("无法启动 Python（%1）：%2")
-                        .arg(resolvePythonExecutable(), proc.errorString());
-        return out;
-    }
+    if (!proc.waitForStarted(5000))
+        return fallbackToPreview(QStringLiteral("无法启动 Python（%1）：%2")
+                                     .arg(resolvePythonExecutable(), proc.errorString()));
     proc.write(QJsonDocument(in).toJson(QJsonDocument::Compact));
     proc.closeWriteChannel();
     if (!proc.waitForFinished(20000)) {
         proc.kill();
         proc.waitForFinished(2000);
-        out.error = QStringLiteral("PVFluid 计算超时（20 s）");
-        return out;
+        return fallbackToPreview(QStringLiteral("PVFluid 计算超时（20 s）"));
     }
 
     const QByteArray stdoutData = proc.readAllStandardOutput().trimmed();
@@ -124,11 +145,10 @@ FluidBackendResult computeFluidPressure(const PipeGeometry &geometry,
     QJsonParseError parseError;
     const QJsonDocument doc = QJsonDocument::fromJson(stdoutData, &parseError);
     if (parseError.error != QJsonParseError::NoError || !doc.isObject()) {
-        out.error = QStringLiteral("PVFluid 输出无法解析（exit=%1）：%2 %3")
-                        .arg(proc.exitCode())
-                        .arg(QString::fromUtf8(stdoutData.left(200)),
-                             QString::fromUtf8(stderrData.left(200)));
-        return out;
+        return fallbackToPreview(QStringLiteral("PVFluid 输出无法解析（exit=%1）：%2 %3")
+                                     .arg(proc.exitCode())
+                                     .arg(QString::fromUtf8(stdoutData.left(200)),
+                                          QString::fromUtf8(stderrData.left(200))));
     }
     const QJsonObject root = doc.object();
     if (!root.value(QStringLiteral("ok")).toBool()) {

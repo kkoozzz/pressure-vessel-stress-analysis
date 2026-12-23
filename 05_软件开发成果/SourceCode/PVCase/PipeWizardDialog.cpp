@@ -5,6 +5,7 @@
 
 #include <QCheckBox>
 #include <QComboBox>
+#include <QCoreApplication>
 #include <QDateTime>
 #include <QDir>
 #include <QFileDialog>
@@ -1714,16 +1715,27 @@ void PipeWizardDialog::onRunSolver()
     cfgFile.write(QJsonDocument(config).toJson(QJsonDocument::Indented));
     cfgFile.close();
 
+    const QString appDir = QCoreApplication::applicationDirPath();
     QString py = qEnvironmentVariable("PV_PYTHON_EXECUTABLE");
-    if (py.isEmpty())
-        py = QStringLiteral("python");
+    if (py.isEmpty()) {
+        const QString bundledPy = QDir(appDir).filePath(QStringLiteral("runtime/Python/python.exe"));
+        py = QFileInfo::exists(bundledPy) ? QDir::cleanPath(bundledPy) : QStringLiteral("python");
+    }
     QString adapter = qEnvironmentVariable("PV_ADAPTER_SCRIPT");
-    if (adapter.isEmpty())
-        adapter = QDir::cleanPath(QStringLiteral(PV_SUITE_SOURCE_DIR "/OperatorsModel/calculix_solver.py"));
+    if (adapter.isEmpty()) {
+        const QString appAdapter = QDir(appDir).filePath(QStringLiteral("runtime/OperatorsModel/calculix_solver.py"));
+        adapter = QFileInfo::exists(appAdapter)
+            ? QDir::cleanPath(appAdapter)
+            : QDir::cleanPath(QStringLiteral(PV_SUITE_SOURCE_DIR "/OperatorsModel/calculix_solver.py"));
+    }
     QString ccx = qEnvironmentVariable("CCX_EXECUTABLE");
     if (ccx.isEmpty()) {
+        const QString appCcx = QDir(appDir).filePath(QStringLiteral("runtime/CalculiX/ccx.exe"));
         const QString guess = QStringLiteral("D:/FastCAETools/CalculiX/ccx.exe");
-        ccx = QFileInfo::exists(guess) ? guess : QStringLiteral("ccx");
+        if (QFileInfo::exists(appCcx))
+            ccx = QDir::cleanPath(appCcx);
+        else
+            ccx = QFileInfo::exists(guess) ? guess : QStringLiteral("ccx");
     }
 
     PV::SolverOptions opts;
@@ -1803,8 +1815,8 @@ void PipeWizardDialog::onSolverFailed(const QString &code, const QString &messag
     QString hint;
     if (code == QLatin1String("PV-E004"))
         hint = QStringLiteral("\n\n原因：未找到 Python 或 CalculiX 求解器（ccx.exe）。\n"
-                              "处理：安装 CalculiX 并加入 PATH，或把 ccx.exe 放到 D:/FastCAETools/CalculiX/ccx.exe，"
-                              "也可用环境变量 CCX_EXECUTABLE 指向它。");
+                              "处理：确认可运行版目录下 runtime/Python/python.exe 与 runtime/CalculiX/ccx.exe 存在；"
+                              "也可用环境变量 CCX_EXECUTABLE 指向 ccx.exe。");
     m_banner->setText(QStringLiteral("<b>求解失败</b>　<span style='color:#c0392b;'>[%1] %2</span>")
                           .arg(code, message.toHtmlEscaped()));
     QMessageBox::warning(this, QStringLiteral("CalculiX 求解失败"),

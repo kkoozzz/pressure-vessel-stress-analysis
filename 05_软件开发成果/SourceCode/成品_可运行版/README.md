@@ -1,42 +1,54 @@
-# 成品_可运行版（PipeStress 界面骨架）
+# PipeStress V1.1 可运行版（压力管道应力分析单页工作台）
 
-双击 `PVUI.exe` 即可运行，无需安装 Qt 或配置环境（Qt 运行库已随目录打包）。
+## 1. 直接运行
 
-## 这是什么
+- 系统：Windows 10/11 64 位。
+- **双击本目录下的 `PVUI.exe` 即可启动**，无需安装 Qt、Python、CalculiX，也无需配置环境变量。
+- 启动后默认算例（DN500、水、Q=200 m³/h、泵扬程 H=408 m）会自动完成压力计算并显示直管三维网格。
 
-用顶层总装 `SourceCode/CMakeLists.txt` 构建出的可运行界面程序：
+## 2. 本目录已内置的运行时
 
-- 程序：`PVUI.exe`（2 号界面骨架，窗口标题「压力管道应力分析 - PipeStress」）
-- 依赖：Qt 5.14.2 运行库（由 `windeployqt` 自动收集）
+| 目录 / 文件 | 用途 |
+|---|---|
+| `PVUI.exe` | V1.1 主程序（FastCAE 风格单页工作台，由 2 号 PVCase 编译） |
+| `Qt5Core/Gui/Svg/Widgets.dll`、`platforms/`、`imageformats/`、`iconengines/`、`styles/` | Qt 5.14.2 界面运行库 |
+| `hdf5.dll`、`hdf5_cpp.dll`、`msvcp140*.dll`、`vcruntime140*.dll` | HDF5 工程文件导出与 MSVC 运行库 |
+| `runtime/Python/` | Python 3.11 嵌入式解释器（5 号 PVFluid 计算、4 号求解适配器调用） |
+| `runtime/PVFluid/` | 5 号 PVFluid 流体压力计算模块 |
+| `runtime/OperatorsModel/` | 4 号 CalculiX 求解适配器与网格/结果解析脚本 |
+| `runtime/CalculiX/ccx.exe` | CalculiX 2.22 求解器（静力分析） |
 
-## 本次构建用到的源码
+## 3. 界面与操作流程
 
-| 模块 | 来源分支 | 是否已合入 develop |
-|---|---|---|
-| PVValidation（1 号） | develop | 是 |
-| PVProject（7 号） | develop | 是 |
-| PVUI（2 号） | feature/ui-skeleton | 否（构建时临时取用） |
-| PVModelBuilder（3 号） | feature/model-builder | 否（构建时临时取用） |
-| PVSolver + OperatorsModel（4 号） | feature/solve-calculix | 否（构建时临时取用） |
-| PVPostView（6 号）、PVFluid（5 号） | — | 尚未提供 |
+单页工作台采用 FastCAE 风格布局：
 
-> 注意：`PVUI / PVModelBuilder / PVSolver` 的源码目前还在各自分支上，没合入 develop。
-> 等各自 PR 合入 develop 后，应重新用顶层 `CMakeLists.txt` 构建，并用新产物替换本目录。
+- **左侧参数区**：管道几何（外径、壁厚、长度、弯头、可选三通支管）、材料与许用应力、流体工况同屏编辑；
+- **中央三维视图**：显示 3 号 `PVGeometry` 生成的直管 C3D8 网格，可左键旋转、滚轮缩放、双击复位；
+- **底部结果区**：压力结果 4 张指标卡（入口/出口净压、总压降、流速流态）+ 结构化结果表 + 沿程净压曲线；另有“求解与日志”页签；
+- **顶部工具栏**：`计算压力` → `生成网格` → `运行求解` → `应力云图` → `导出报告`。
 
-## 如何重新构建
+操作顺序：
 
-```bash
-cmake -S "05_软件开发成果/SourceCode" -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
-      -DCMAKE_PREFIX_PATH="<Qt5 根目录>"
-cmake --build build
-# 产物在 build/bin/PVUI.exe；再执行 windeployqt 打包 DLL
-```
+1. 按需修改左侧参数，点击 **计算压力**，底部显示 5 号 PVFluid 正式计算结果；
+2. 点击 **运行求解**，调用 4 号适配器 + CalculiX 完成静力求解（默认算例约 15 秒）；
+3. 点击 **应力云图**，云图以**内嵌页签**方式在工作台内展开（不弹独立窗口），可切换等效应力/环向/轴向/位移、外壁/内壁/剖面、色带与色标，并支持 PNG/CSV 导出；右上角“关闭云图”返回三维视图；
+4. 点击 **导出报告**，系统弹出“选择导出文件夹”对话框，由用户自选目录，导出 HDF5 工程文件 + 压力/结果 CSV + Markdown 校核报告；
+5. 主窗口支持最小化/最大化/拖拽缩放（最小 1100×700）。
 
-> 提示：PVSolver 的 AUTOMOC 在含中文的源码路径下会生成无法编译的 moc 文件（C1083），
-> 构建前请把 `SourceCode` 复制到纯英文路径（如 `D:/workbuddy/pv_src`）再配置。
+## 4. 默认算例实测结果（本机隔离 PATH 自测通过）
 
-## 功能范围
+| 项目 | 结果 |
+|---|---|
+| 流体计算 | 5 号 PVFluid 正式结果（Python solve）：v=0.2970 m/s，Re=144400（湍流），λ=0.01728 |
+| 压力 | 入口净压 3.9939 MPa（绝压 4.0952），出口净压 3.9937 MPa（绝压 4.0951），总压降 0.170 kPa（沿程 0.078 + 局部 0.092） |
+| 网格 | 直管 C3D8：57888 节点 / 38400 单元，h=5.000 mm，网格质量通过 |
+| 求解 | max σ_vm = 88.67 MPa，max σ_θ = 100.23 MPa，max |u| = 4.5485 mm，参考校核通过 |
+| 后处理 | 6 号 PVPostView 读取 57888 节点，max σ_eq=88.67 MPa，max |u|=4.5485 mm |
+| 导出 | HDF5 工程文件、压力 CSV、结果 CSV、Markdown 报告全部导出成功 |
 
-- 5 页向导：管道几何 → 材料与许用应力 → 流体工况 → 压力结果预览 → 求解与结果（占位）
-- 下游求解/后处理按钮为禁用占位，不伪造求解结果
-- 界面未接入 PVProject 的 HDF5 存盘与 PVSolver 的 CalculiX 调用
+## 5. 说明与已知边界
+
+- 默认直管算例不需要 gmsh；弯头/三通的 gmsh 网格路线尚未随包附带 gmsh，如需该路线请将 `gmsh.exe` 加入 PATH 或设置环境变量 `PV_GMSH_EXE`。
+- 若运行环境缺少内置 Python 或 CalculiX，压力计算会自动回退为 2 号界面预览算法（结果中会明确标注“非 5 号正式结果”），并提示求解器缺失。
+- 计算过程临时文件写入 `%TEMP%\PVSuite_UI`，不影响程序目录；导出位置完全由用户在对话框中选择。
+- 本可运行版对应 `feature/ui-workbench` 分支的 V1.1 单页工作台，源码在 `05_软件开发成果/SourceCode/PVCase/`。

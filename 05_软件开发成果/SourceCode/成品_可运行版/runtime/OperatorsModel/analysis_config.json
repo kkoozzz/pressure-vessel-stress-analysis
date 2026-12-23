@@ -1,0 +1,70 @@
+{
+  "schema_version": "1.0",
+  "project": {
+    "project_id": "PIPE-001",
+    "project_name": "直管内压应力分析",
+    "created_by": "成员4",
+    "unit_system": "N-mm-MPa"
+  },
+  "model": {
+    "model_file": "models/pipe.msh",
+    "model_type": "solid_pipe",
+    "outer_diameter_mm": 100.0,
+    "wall_thickness_mm": 5.0,
+    "length_mm": 1000.0,
+    "pressure_face_set": "inner_wall",
+    "left_end_set": "left_end",
+    "right_end_set": "right_end"
+  },
+  "material": {
+    "material_id": "STEEL_Q235",
+    "name": "Q235",
+    "elastic_modulus_MPa": 210000.0,
+    "poisson_ratio": 0.30,
+    "yield_strength_MPa": 235.0,
+    "allowable_stress_MPa": 156.7
+  },
+  "load_cases": [
+    {
+      "case_id": "LC-001",
+      "case_name": "设计内压工况",
+      "active": true,
+      "internal_pressure_MPa": 2.0,
+      "pressure_faces": ["inner_wall"],
+      "boundary_conditions": [
+        {
+          "bc_id": "BC-001",
+          "target_set": "left_end",
+          "type": "displacement",
+          "ux_mm": 0.0,
+          "uy_mm": 0.0,
+          "uz_mm": 0.0
+        },
+        {
+          "bc_id": "BC-002",
+          "target_set": "right_end",
+          "type": "axial_support",
+          "ux_mm": null,
+          "uy_mm": 0.0,
+          "uz_mm": 0.0
+        }
+      ]
+    }
+  ],
+  "analysis": {
+    "analysis_type": "static_linear",
+    "large_deformation": false,
+    "nonlinear": false,
+    "solver_name": "FastCAE_CONFIGURED_SOLVER",
+    "requested_outputs": [
+      "displacement",
+      "stress_tensor",
+      "von_mises_stress"
+    ]
+  },
+  "validation": {
+    "enable_input_check": true,
+    "warn_if_pressure_exceeds_allowable": true,
+    "enable_thin_wall_theory_check": true
+  }
+}
