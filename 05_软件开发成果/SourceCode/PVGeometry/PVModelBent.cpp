@@ -239,7 +239,7 @@ BuildResult PVModelBuilder::meshByGmsh(const MeshParams& params, MeshData& out, 
                                        const std::string& gmshExe) const {
     BuildResult r;
     if (!_bent && !_tee && !_path) { r.message = "meshByGmsh() 仅用于弯头/三通/多弯头模型：请先调用 buildBentPipe/buildTee/buildPipePath"; return r; }
-    if (params.h <= 0.0) { r.message = "Gmsh 网格需要目标单元尺寸 params.h > 0（mm）"; return r; }
+    if (params.h <= 0.0) { r.message = "Gmsh 网格需要特征尺寸 params.h > 0（mm，Q-10：弯头/三通/多弯头 h 为 gmsh 特征尺寸）"; return r; }
     std::error_code ec;
     std::filesystem::create_directories(workDir, ec);
 
@@ -360,6 +360,7 @@ BuildResult PVModelBuilder::meshByGmsh(const MeshParams& params, MeshData& out, 
     MeshData md;
     md.nodes = nodes; md.nodeIds = nodeIds; md.elements = elems; md.elementIds = elemIds;
     md.hMm = params.h;
+    md.hFeatureSize = true;  // Q-10：gmsh 四面体网格的 h 为特征尺寸（clmax），不是壁厚径向高度
     md.elementType = params.secondOrder ? "C3D10" : "C3D4";
     md.nodesPerElement = stride;
     md.secondOrder = params.secondOrder;

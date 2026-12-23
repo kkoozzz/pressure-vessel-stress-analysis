@@ -7,7 +7,7 @@
 #
 # 说明：
 #   - 各模块目录由负责人通过 PR 合入，本文件只负责「发现并总装」，不做业务逻辑：
-#     PVValidation / PVModelBuilder / PVProject / PVSolver / PVCase（目标 PVUI） / PVPostView
+#     PVValidation / PVGeometry / PVProject / PVSolver / PVCase（目标 PVUI） / PVPostView
 #   - 未合入的模块会被自动跳过并打印提示，不影响其它模块构建。
 #   - Python 模块（OperatorsModel、PVFluid）不参与 CMake 编译，由 PVUI/PVSolver 按需调用。
 cmake_minimum_required(VERSION 3.16)
@@ -36,7 +36,7 @@ endif()
 # 模块总装顺序 = 依赖顺序；PVUI 为唯一程序入口（main.cpp）
 set(PV_MODULES
     PVValidation
-    PVModelBuilder
+    PVGeometry
     PVProject
     PVSolver
     PVCase   # 2 号界面骨架：目录按模块表命名为 PVCase，CMake 目标名仍为 PVUI

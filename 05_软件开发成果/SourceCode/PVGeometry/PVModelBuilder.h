@@ -28,10 +28,16 @@ public:
     BuildResult build(const std::vector<Segment>& segments,
                       const std::vector<Fitting>& fittings = {});
 
+    // Q-10：h = 壁厚方向径向单元高度，须 0 < h <= t/2；环/轴向密度按长细比自动推导（<=5 万单元）。
+    // 返回 valid=false 表示 h 越界或无法满足 5 万单元上限（直管请用 C3D8；弯头/三通/路径 h 为 gmsh 特征尺寸）。
     static MeshParams suggestParams(double D, double t, double L, double h);
 
     // 直管结构化 C3D8 网格（要求已 build 且 radialLayers >= 2；弯头模型请用 meshByGmsh）
+    // params.h > 0 时校验 0 < h <= t/2 且实际径向高度 t/Nr <= h；out.hMm 记实际径向高度 t/Nr。
     BuildResult mesh(const MeshParams& params, MeshData& out) const;
+
+    // 网格质量检查（雅可比/体积、长宽比、四面体 Skewness；阈值见 README §5）
+    static BuildResult assessMeshQuality(const MeshData& m, MeshQualityReport& rep);
 
     // 调试导出：只写 *NODE / *ELEMENT
     bool exportMeshInp(const MeshData& m, const std::string& path) const;
@@ -66,7 +72,8 @@ public:
 
     // 用 OCC 生成弯头实体（STEP）并调用 gmsh.exe 划分网格（四面体 C3D10/C3D4），
     // 自动分类内壁面（inner_faces）与进/出口端面集（left_end/right_end）。
-    // workDir：中间文件目录（需已存在或自动创建）；gmshExe：gmsh.exe 路径；params.h：目标单元尺寸（>0）
+    // workDir：中间文件目录（需已存在或自动创建）；gmshExe：gmsh.exe 路径；
+    // params.h：gmsh 特征尺寸（>0，Q-10：弯头/三通/多弯头以 h 作为特征尺寸，不做 h<=t/2 限制）
     BuildResult meshByGmsh(const MeshParams& params, MeshData& out, const std::string& workDir,
                            const std::string& gmshExe) const;
 
