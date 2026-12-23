@@ -13,7 +13,7 @@ MODULE = Path(__file__).resolve().parents[2] / 'SourceCode' / 'OperatorsModel'
 sys.path.insert(0,str(MODULE))
 from calculix_solver import (CalculiXAdapter, CalculiXInputError, CalculiXExecutionError,
                              CalculiXResultError, parse_calculix_results, verify_against_thin_wall)
-from calculix_mesh import read_mesh, MeshError
+from calculix_mesh import read_mesh, closed_end_reference, HEX_FACES, MeshError
 from calculix_results import read_frd, von_mises
 from parameter_settings import ParameterSettings
 
@@ -224,7 +224,7 @@ class AdapterTests(unittest.TestCase):
         with self.assertRaisesRegex(CalculiXInputError, 'pressure_end_faces'):
             self.adapter.build_input_deck()
 
-    def test_INP19_tee_configured_mode_writes_explicit_end_pressure(self):
+    def configure_tee_ends(self):
         case = self.settings.active_load_case()
         self.settings.config['model']['model_type'] = 'tee'
         alias_mesh = Path(self.temporary.name) / 'tee_alias_mesh.inp'
@@ -239,16 +239,76 @@ class AdapterTests(unittest.TestCase):
             boundary_mode='configured',
             pressure_faces=['inner_wall', 'left_end', 'right_end'],
             pressure_end_faces=['left_end', 'right_end'],
+            pressure_end_sections={
+                'left_end': dict(condition='closed', inner_diameter_mm=488., outer_diameter_mm=508.),
+                'right_end': dict(condition='closed', inner_diameter_mm=90., outer_diameter_mm=100.),
+            },
             boundary_conditions=[
                 dict(bc_id='B', target_set='left_end', type='displacement',
                      ux_mm=0.0, uy_mm=0.0, uz_mm=0.0)
             ],
         )
+        return case
+
+    def test_INP19_tee_configured_mode_writes_explicit_end_pressure(self):
+        self.configure_tee_ends()
         text = self.adapter.build_input_deck().read_text()
         self.assertIn('Explicit pressure end surfaces: LEFT_END, RIGHT_END', text)
         self.assertNotIn('Closed-end equivalent', text)
         self.assertIn('LEFT_END', text)
         self.assertIn('RIGHT_END', text)
+        loads = text.split('*DLOAD\n', 1)[1].split('*NODE FILE', 1)[0]
+        self.assertIn('1, P1, -47.8200803213', loads)
+        self.assertIn('2, P1, -17.0526315789', loads)
+        self.assertNotIn('1, P1, 4\n', loads)
+
+    def test_INP20_end_section_is_required(self):
+        case = self.configure_tee_ends()
+        del case['pressure_end_sections']['right_end']
+        with self.assertRaisesRegex(CalculiXInputError, 'each pressure_end_faces'):
+            self.adapter.build_input_deck()
+
+    def test_INP21_invalid_end_diameters_rejected(self):
+        case = self.configure_tee_ends()
+        for inner, outer in [(100, 100), (101, 100), (0, 100), (True, 100), (float('nan'), 100), (90, float('inf'))]:
+            with self.subTest(inner=inner, outer=outer):
+                case['pressure_end_sections']['right_end'].update(inner_diameter_mm=inner, outer_diameter_mm=outer)
+                with self.assertRaises(CalculiXInputError):
+                    self.adapter.build_input_deck()
+
+    def test_INP22_open_end_has_no_cap_load(self):
+        case = self.configure_tee_ends()
+        case['pressure_end_sections']['right_end'] = dict(condition='open')
+        text = self.adapter.build_input_deck().read_text()
+        loads = text.split('*DLOAD\n', 1)[1].split('*NODE FILE', 1)[0]
+        self.assertIn('Open end RIGHT_END: no end-cap thrust', loads)
+        self.assertNotIn('2, P1,', loads)
+
+    def test_INP23_overlapping_end_and_wall_faces_rejected(self):
+        case = self.configure_tee_ends()
+        case['pressure_faces'].append('end_alias')
+        mesh = Path(self.settings.config['model']['model_file'])
+        with mesh.open('a', encoding='utf-8') as stream:
+            stream.write('*SURFACE, TYPE=ELEMENT, NAME=end_alias\n1, S1\n')
+        with self.assertRaisesRegex(CalculiXInputError, 'Overlapping pressure'):
+            self.adapter.build_input_deck()
+
+    def test_INP24_end_must_be_listed_in_pressure_faces(self):
+        case = self.configure_tee_ends()
+        case['pressure_faces'].remove('right_end')
+        with self.assertRaisesRegex(CalculiXInputError, 'also be listed'):
+            self.adapter.build_input_deck()
+
+    def test_INP25_unknown_end_condition_rejected(self):
+        case = self.configure_tee_ends()
+        case['pressure_end_sections']['right_end']['condition'] = 'automatic'
+        with self.assertRaisesRegex(CalculiXInputError, 'condition open or closed'):
+            self.adapter.build_input_deck()
+
+    def test_INP26_null_end_faces_rejected(self):
+        self.settings.active_load_case()['pressure_end_faces'] = None
+        with self.assertRaises(CalculiXInputError):
+            self.adapter.build_input_deck()
 
     def test_INP15_mesh_missing_connectivity_node_rejected(self):
         p=Path(self.temporary.name)/'bad.inp'
@@ -323,6 +383,48 @@ class AdapterTests(unittest.TestCase):
 
 @unittest.skipUnless(os.environ.get('CCX_EXECUTABLE'),'Set CCX_EXECUTABLE to run real CalculiX integration tests')
 class RealCalculiXTests(unittest.TestCase):
+    def test_REAL06_configured_end_thrust_matches_straight_reference(self):
+        settings = ParameterSettings.from_file(BENCHMARK)
+        mesh = read_mesh(MESH)
+        supports, ends = closed_end_reference(mesh, settings.config['model'])
+        with tempfile.TemporaryDirectory(prefix='ccx_end_test_') as directory:
+            root = Path(directory)
+            baseline = CalculiXAdapter(settings, work_directory=root/'reference',
+                                      executable=os.environ['CCX_EXECUTABLE']).run()
+            # Real straight mesh validates traction sign and area conversion.
+            # It does not validate an elbow or tee geometry.
+            extra, conditions = [], []
+            for index, support in enumerate(supports):
+                target, dof, _, value = [s.strip() for s in support.split(',')]
+                if target.isdigit():
+                    name = f'ANCHOR_{index}'
+                    extra += [f'*NSET, NSET={name}', target]
+                    target = name
+                bc = dict(bc_id=f'B{index}', target_set=target, type='displacement',
+                          ux_mm=None, uy_mm=None, uz_mm=None)
+                bc[('ux_mm', 'uy_mm', 'uz_mm')[int(dof)-1]] = float(value)
+                conditions.append(bc)
+            for name, z in [('cap_left', 0.), ('cap_right', 3000.)]:
+                extra += [f'*SURFACE, TYPE=ELEMENT, NAME={name}']
+                for element, face in ends:
+                    if all(abs(mesh.nodes[mesh.elements[element][1][i]][2]-z) < 1e-6 for i in HEX_FACES[face-1]):
+                        extra.append(f'{element}, S{face}')
+            fragment = root/'configured_mesh.inp'
+            fragment.write_text(MESH.read_text(encoding='utf-8')+'\n'+'\n'.join(extra)+'\n', encoding='utf-8')
+            settings.config['model']['model_file'] = str(fragment)
+            settings.active_load_case().update(
+                boundary_mode='configured', boundary_conditions=conditions,
+                pressure_faces=['inner_wall', 'cap_left', 'cap_right'],
+                pressure_end_faces=['cap_left', 'cap_right'],
+                pressure_end_sections={name: dict(condition='closed', inner_diameter_mm=488., outer_diameter_mm=508.)
+                                       for name in ('cap_left', 'cap_right')},
+            )
+            configured = CalculiXAdapter(settings, work_directory=root/'configured',
+                                        executable=os.environ['CCX_EXECUTABLE']).run()
+            for field in ('hoop_stress_MPa', 'axial_stress_MPa', 'max_displacement_mm', 'max_von_mises_stress_MPa'):
+                self.assertAlmostEqual(getattr(configured, field)/getattr(baseline, field), 1., places=5)
+            self.assertFalse(configured.reference_check['applicable'])
+
     def calculate(self,pressure=4.,modulus=210000.):
         settings=ParameterSettings.from_file(BENCHMARK)
         settings.active_load_case()['internal_pressure_MPa']=pressure

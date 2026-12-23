@@ -140,7 +140,7 @@ def validate_config(config: dict[str, Any], *, strict: bool = True) -> list[Para
             if not isinstance(case.get("pressure_faces"), list) or not case["pressure_faces"]:
                 errors.append(f"{prefix}.pressure_faces must contain at least one face set")
             pressure_end_faces = case.get("pressure_end_faces")
-            if pressure_end_faces is not None:
+            if 'pressure_end_faces' in case:
                 if not isinstance(pressure_end_faces, list) or not pressure_end_faces:
                     errors.append(f"{prefix}.pressure_end_faces must contain at least one face set when provided")
                 elif any(not isinstance(face, str) or not face.strip() for face in pressure_end_faces):

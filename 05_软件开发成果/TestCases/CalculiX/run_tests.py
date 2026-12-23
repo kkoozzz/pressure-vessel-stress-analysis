@@ -40,6 +40,8 @@ class RecordedResult(unittest.TextTestResult):
 
 
 def main():
+    revision=subprocess.check_output(['git','rev-parse','HEAD'],cwd=HERE,text=True).strip()
+    dirty=bool(subprocess.check_output(['git','status','--porcelain'],cwd=HERE,text=True).strip())
     stream=io.StringIO()
     suite=unittest.defaultTestLoader.discover(str(HERE),pattern='test_*.py')
     result=unittest.TextTestRunner(stream=stream,verbosity=2,resultclass=RecordedResult).run(suite)
@@ -47,8 +49,8 @@ def main():
     evidence=HERE/'evidence'
     evidence.mkdir(exist_ok=True)
     (evidence/'python-tests.txt').write_text(output,encoding='utf-8')
-    revision=subprocess.check_output(['git','rev-parse','HEAD'],cwd=HERE,text=True).strip()
     metadata=dict(finished_utc=datetime.now(timezone.utc).isoformat(),git_commit=revision,
+                  git_worktree_dirty=dirty,
                   python=platform.python_version(),platform=platform.platform(),
                   real_ccx_enabled=bool(os.environ.get('CCX_EXECUTABLE')),tests_run=result.testsRun,
                   failures=len(result.failures),errors=len(result.errors),skipped=len(result.skipped),tests=result.rows)
