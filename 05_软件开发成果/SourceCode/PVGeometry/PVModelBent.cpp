@@ -230,6 +230,7 @@ BuildResult PVModelBuilder::buildBentPipe(double D, double t, double L1, double 
     _teeGeom = TeeGeometry{};
     _tee = false;
     _pathItems.clear(); _path = false;
+    _combinedGeom = CombinedGeometry{}; _combined = false;
     r.ok = true;
     r.message = "弯头管道参数校验通过（OCC 实体 + gmsh 网格请调用 meshByGmsh）";
     return r;
@@ -238,7 +239,7 @@ BuildResult PVModelBuilder::buildBentPipe(double D, double t, double L1, double 
 BuildResult PVModelBuilder::meshByGmsh(const MeshParams& params, MeshData& out, const std::string& workDir,
                                        const std::string& gmshExe) const {
     BuildResult r;
-    if (!_bent && !_tee && !_path) { r.message = "meshByGmsh() 仅用于弯头/三通/多弯头模型：请先调用 buildBentPipe/buildTee/buildPipePath"; return r; }
+    if (!_bent && !_tee && !_path && !_combined) { r.message = "meshByGmsh() 仅用于弯头/三通/多弯头/组合模型：请先调用 buildBentPipe/buildTee/buildPipePath/buildPipeWithTee"; return r; }
     if (params.h <= 0.0) { r.message = "Gmsh 网格需要特征尺寸 params.h > 0（mm，Q-10：弯头/三通/多弯头 h 为 gmsh 特征尺寸）"; return r; }
     std::error_code ec;
     std::filesystem::create_directories(workDir, ec);
@@ -247,7 +248,11 @@ BuildResult PVModelBuilder::meshByGmsh(const MeshParams& params, MeshData& out, 
     const std::string msh = workDir + "/pipe_bend.msh";
     if (_bent) { if (!writeBentPipeStep(_bend, step, r.message)) return r; }
     else if (_tee) { if (!writeTeePipeStep(_teeGeom, step, r.message)) return r; }
-    else {
+    else if (_combined) {
+        const Segment& s0 = _segments.front();
+        if (!pathdetail::writePathWithTeeStep(s0.D, s0.t, _combinedGeom.items, _combinedGeom.teeS,
+                                              _combinedGeom.Db, _combinedGeom.tb, _combinedGeom.Lb, step, r.message)) return r;
+    } else {
         const Segment& s0 = _segments.front();
         if (!pathdetail::writePathPipeStep(s0.D, s0.t, _pathItems, step, r.message)) return r;
     }
@@ -435,6 +440,68 @@ BuildResult PVModelBuilder::meshByGmsh(const MeshParams& params, MeshData& out, 
             const double rr = pathdetail::distToPath(prims, cx, cy, cz);
             if (rr < Rm) md.innerFaces.insert(md.innerFaces.end(), {elemIds[e], face});
         }
+    } else if (_combined) {
+        // 组合建模：中心线路径（直管/弯头）+ 某直管段上的支管（三通）
+        const Segment& s0 = _segments.front();
+        const double Ro = s0.D * 0.5, Ri = Ro - s0.t;
+        const double Rbo = _combinedGeom.Db * 0.5, Rbi = Rbo - _combinedGeom.tb, Lb = _combinedGeom.Lb;
+        const double eps = 1e-6 * std::max(1.0, s0.D);
+        const auto prims = pathdetail::buildPrims(_combinedGeom.items, 1.5 * s0.D);
+        const auto anc = pathdetail::locateOnPath(_combinedGeom.items, _combinedGeom.teeS, 1.5 * s0.D);
+        const double px = anc.x, pz = anc.z, nx = anc.nx, nz = anc.nz;
+        const double bex = px + Lb * nx, bez = pz + Lb * nz;  // 支管端面中心
+        // 路径出口端点与切向
+        double ex = 0.0, ez = 0.0, dxe = 0.0, dze = 1.0, ph = 0.0;
+        for (const auto& it : _combinedGeom.items) {
+            if (!it.isBend) { ex += it.length * std::sin(ph); ez += it.length * std::cos(ph); }
+            else {
+                const double Rb = it.Rb > 0.0 ? it.Rb : 1.5 * s0.D;
+                const double th = it.angleDeg * kPi / 180.0;
+                const double cx = ex + Rb * std::cos(ph), cz = ez - Rb * std::sin(ph);
+                ph += th;
+                ex = cx - Rb * std::cos(ph); ez = cz + Rb * std::sin(ph);
+            }
+        }
+        dxe = std::sin(ph); dze = std::cos(ph);
+        auto distBranchAxis = [&](double x, double y, double z) {
+            const double u = std::clamp((x - px) * nx + (z - pz) * nz, 0.0, Lb);
+            const double qx = px + u * nx, qz = pz + u * nz;
+            return std::sqrt((x - qx) * (x - qx) + y * y + (z - qz) * (z - qz));
+        };
+        for (const auto& kv : fmap) {
+            if (kv.second.count != 1) continue;
+            const int e = kv.second.elem, face = kv.second.face;
+            const int* nd = &elems[size_t(e) * stride];
+            const auto p1 = P(nd[kFace[face - 1][0]]), p2 = P(nd[kFace[face - 1][1]]), p3 = P(nd[kFace[face - 1][2]]);
+            const double cx = (p1[0] + p2[0] + p3[0]) / 3.0, cy = (p1[1] + p2[1] + p3[1]) / 3.0, cz = (p1[2] + p2[2] + p3[2]) / 3.0;
+            bool onInlet = true, onOutlet = true, onBranch = true;
+            for (const auto& p : {p1, p2, p3}) {
+                if (std::fabs(p[2]) > eps || std::fabs(p[0]) > Ro + eps || std::fabs(p[1]) > Ro + eps) onInlet = false;
+                if (std::fabs((p[0] - ex) * dxe + (p[2] - ez) * dze) > eps) onOutlet = false;
+                if (std::fabs((p[0] - bex) * nx + (p[2] - bez) * nz) > eps) onBranch = false;
+            }
+            if (onBranch) {
+                const double dEnd = std::sqrt((cx - bex) * (cx - bex) + cy * cy + (cz - bez) * (cz - bez));
+                if (dEnd > Rbo + 1e-4 * std::max(1.0, Rbo)) onBranch = false;
+            }
+            if (onInlet || onOutlet || onBranch) {
+                md.endFaces.insert(md.endFaces.end(), {elemIds[e], face});
+                for (int k = 0; k < stride; ++k) {
+                    const auto p = P(nd[k]);
+                    if (onInlet && std::fabs(p[2]) <= eps && std::fabs(p[0]) <= Ro + eps && std::fabs(p[1]) <= Ro + eps) leftNodes.insert(nd[k]);
+                    if (onOutlet && std::fabs((p[0] - ex) * dxe + (p[2] - ez) * dze) <= eps) rightNodes.insert(nd[k]);
+                    if (onBranch && std::fabs((p[0] - bex) * nx + (p[2] - bez) * nz) <= eps
+                        && std::sqrt((p[0] - bex) * (p[0] - bex) + p[1] * p[1] + (p[2] - bez) * (p[2] - bez)) <= Rbo + eps * 10) branchNodes.insert(nd[k]);
+                }
+                continue;
+            }
+            // 壁面：到主管中心线距离与到支管轴线距离，分别比较内/外半径
+            const double rm = pathdetail::distToPath(prims, cx, cy, cz);
+            const double rb = distBranchAxis(cx, cy, cz);
+            const double cin = std::min(std::fabs(rm - Ri), std::fabs(rb - Rbi));
+            const double coutv = std::min(std::fabs(rm - Ro), std::fabs(rb - Rbo));
+            if (cin < coutv) md.innerFaces.insert(md.innerFaces.end(), {elemIds[e], face});
+        }
     } else {
         // 三通：主管 z∈[0,Lm]、支管 x∈[0,Lb] 于 z=zb 引出（+X）
         const TeeCtx tc = makeTeeCtx(_teeGeom);
@@ -474,12 +541,14 @@ BuildResult PVModelBuilder::meshByGmsh(const MeshParams& params, MeshData& out, 
     md.branchEndNodes.assign(branchNodes.begin(), branchNodes.end());
     if (md.innerFaces.empty()) { r.message = "边界分类失败：未识别到内壁面（inner_wall）"; return r; }
     if (md.leftEndNodes.empty() || md.rightEndNodes.empty()) { r.message = "边界分类失败：未识别到进/出口端节点集"; return r; }
-    if (_tee && md.branchEndNodes.empty()) { r.message = "边界分类失败：未识别到支管端面节点集（branch_end）"; return r; }
+    if ((_tee || _combined) && md.branchEndNodes.empty()) { r.message = "边界分类失败：未识别到支管端面节点集（branch_end）"; return r; }
 
     out = std::move(md);
     r.ok = true;
     r.message = _bent ? "弯头 C3D10/C3D4 网格生成成功（OCC 实体 + gmsh）"
-                      : (_tee ? "三通 C3D10/C3D4 网格生成成功（OCC 实体 + gmsh）" : "多弯头路径 C3D10/C3D4 网格生成成功（OCC 实体 + gmsh）");
+                      : (_tee ? "三通 C3D10/C3D4 网格生成成功（OCC 实体 + gmsh）"
+                              : (_combined ? "弯头+支管组合 C3D10/C3D4 网格生成成功（OCC 实体 + gmsh）"
+                                           : "多弯头路径 C3D10/C3D4 网格生成成功（OCC 实体 + gmsh）"));
     return r;
 }
 
@@ -508,6 +577,7 @@ BuildResult PVModelBuilder::buildTee(double D, double t, double L1, double L2, d
     _tee = true;
     _bent = false; _bend = BentGeometry{};
     _path = false; _pathItems.clear();
+    _combinedGeom = CombinedGeometry{}; _combined = false;
     _segments = {Segment{D, t, Lm, 0.0}};
     _fittings = {Fitting{Fitting::Type::Tee, 0.0, 0.0, 1.5}};
     r.ok = true;

@@ -1,4 +1,4 @@
-# PVGeometry —— 几何与网格（3 号，v0.3）
+# PVGeometry —— 几何与网格（3 号，v0.4）
 
 | 项 | 内容 |
 |---|---|
@@ -6,7 +6,7 @@
 | 负责人 | 3 号（工程模型准备、几何建模与网格划分；质量职责：功能测试、边界值测试） |
 | 关键类 | `PVModelBuilder` |
 | 对应需求 | FR-01（参数化几何）、FR-02（模型导入）、FR-03（网格）、IH-01/02/05/06；接口见 `docs/接口规范.md` v1.0 §5.4、Q-09/Q-10 |
-| 对外接口 | `build(D,t,L,bends)`、`buildBentPipe/buildTee/buildPipePath`、`suggestParams(D,t,L,h)`、`mesh(params)`、`meshByGmsh(params)`、`importGeometry/importMeshInp/importMeshBdf`、`assessMeshQuality` |
+| 对外接口 | `build(D,t,L,bends)`、`buildBentPipe/buildTee/buildPipePath/buildPipeWithTee/buildBentTee`、`suggestParams(D,t,L,h)`、`mesh(params)`、`meshByGmsh(params)`、`importGeometry/importMeshInp/importMeshBdf`、`assessMeshQuality` |
 | 模型样例 | `05_软件开发成果/Models/`（`.stp` / `.msh` / `.inp`，Git LFS） |
 | 自测记录 | `05_软件开发成果/TestCases/PVGeometry/unit-test-run.txt`、`TestCases/T-002_网格质量_1223.txt` |
 
@@ -21,6 +21,7 @@
 | v0.2 | 多弯头路径 `buildPipePath(D,t,items)` + `meshByGmsh()` | `PathItem`（直管 `length` / 弯头 `angleDeg` 45/90、`Rb`）；首尾须为直管、弯头不相邻、相邻直管自动合并；OCC 一条中心线扫掠外壁/内腔并 Cut → STEP → gmsh C3D10/C3D4 |
 | v0.2 | FR-02 模型导入 | `importGeometry()`（STEP/IGES）、`importMeshInp()`（C3D4/C3D8/C3D10，回读面组/端集）、`importMeshBdf()`（GRID+CTETRA/CHEXA 单行） |
 | **v0.3** | **Q-10 统一 `h` 口径 + 网格质量检查** | 直管 C3D8 的 `h` = **壁厚方向径向单元高度**（`0 < h ≤ t/2`，`suggestParams` 自动推导环/轴向密度，`≤5 万`单元）；弯头/三通/多弯头 gmsh 的 `h` 作**特征尺寸**（`hMm`/`hFeatureSize` 标志区分）；新增 `assessMeshQuality()`（Jacobian/体积、长宽比、Skewness 阈值见 §5） |
+| **v0.4** | **组合建模：同一根管同时含弯头（可多个）+ 支管（三通）** | `buildPipeWithTee(D,t,items,teeS,Db,tb,Lb)`：中心线路径（直管/弯头）的某个**直管段**上开孔引出支管（沿直管段右手法向，直管 +Z 时为 +X）；`buildBentTee(...)` 为单弯头+支管便捷入口；OCC 路径主管与支管布尔成中空实体 → STEP → gmsh C3D10/C3D4；自动识别 `inner_wall` / `left_end` / `right_end` / **`branch_end`**；铁律：支管只能开在直管段且距该段两端 ≥ Db/2（弯头处拒绝） |
 
 校验口径：D∈[60,2000] mm、t∈[1,50] mm、t<D/2、L1/L2>0；t>D/20 仅告警（薄壁假设）；弯头角度仅 90°/45°，Rb 默认 1.5D、<1.0D 拒绝（PV-E008）、1.0D~1.5D 告警。
 
@@ -33,9 +34,9 @@
 | `PVModelTypes.h` | `Segment`、`Fitting`、`MeshParams`（Q-10 `h` 口径）、`MeshData`（含 `hMm/hFeatureSize/elementType/innerFaces/endFaces`）、`MeshQualityReport`、`BuildResult` |
 | `PVModelBuilder.h/.cpp` | 直管：校验、`suggestParams`、结构化 C3D8 `mesh()`、`exportMeshInp/exportModelInp`、`assessMeshQuality()`（C3D8/C3D4/C3D10 质量指标） |
 | `PVModelIO.cpp` | FR-02 导入：OCC `STEPControl_Reader`/`IGESControl_Reader` 几何读取与体积/面积度量；INP 网格解析；BDF 解析 |
-| `PVModelPath.cpp` + `PVModelPathInternal.h` | 多弯头路径：中心线 Wire 构建、`MakePipeShell` 扫掠、路径原语距离函数、边界分类 |
-| `PVModelBent.cpp` | OCC 扫掠实体、三通布尔、`_wspawnv` 调 `gmsh.exe`、msh2 解析、C3D10 中节点按 Abaqus 顺序重排、边界分类 |
-| `tests/main.cpp` | 126 项断言（T-001/T-002 + v0.2 弯头/三通/多弯头路径 + FR-02 导入 + 质量/边界验证） |
+| `PVModelPath.cpp` + `PVModelPathInternal.h` | 多弯头路径与组合建模：中心线 Wire 构建、`MakePipeShell` 扫掠、路径原语距离函数、`locateOnPath` 弧长定位、`writePathWithTeeStep`（路径+支管布尔）、`buildPipeWithTee/buildBentTee` |
+| `PVModelBent.cpp` | OCC 扫掠实体、三通/组合布尔、`_wspawnv` 调 `gmsh.exe`、msh2 解析、C3D10 中节点按 Abaqus 顺序重排、边界分类（组合模型含 `branch_end`） |
+| `tests/main.cpp` | 148 项断言（T-001/T-002 + v0.2 弯头/三通/多弯头路径 + v0.4 弯头+支管组合 + FR-02 导入 + 质量/边界验证） |
 | `CMakeLists.txt` | 纯 C++17 + OCC（`OCC_DIR` 默认 `E:/APPRadioss/Tools/Win64/OCC`）；工程/测试程序名 `PVGeometry` / `PVGeometryTests` |
 
 ## 3. 构建与运行
@@ -54,7 +55,7 @@ cd E:\PVGeometryBuild\run
 
 ## 4. 实测记录（2026-12-23 复测，MSVC 14.44 / CMake 4.3.1 / OCC 7.x / gmsh 4.5.4 / ccx 2.24）
 
-**126/126 断言全 PASS**（`PVGeometryTests.exe`，原始输出见 `TestCases/PVGeometry/unit-test-run.txt`）：
+**148/148 断言全 PASS**（`PVGeometryTests.exe`，原始输出见 `TestCases/PVGeometry/unit-test-run.txt`）：
 
 - 直管 T-001（D=1000,t=10,L=3000）：48×3×10 → 2112 节点 / 1440 单元；外径误差 ≤0.1%、体积 −0.29%、全部单元中心 Jacobian>0；`hMm=10/3=3.333mm`（=t/Nr，Q-10）；质量检查通过（最大长宽比 90.00 ≤200，退化单元 0）。
 - T-002 / **Q-10 边界**：直管 `suggestParams(508,10,50000,20)` 返回 `valid=false`（h=20>t/2=5）；`h=5mm` → `radialLayers=2`、环/轴向自动推导、≤50000 单元、C3D8 生成成功且 `hMm=5`；`h=2.5mm` → `radialLayers=4`；`mesh()` 拒绝直管 h=20（PV-E001）与径向实际高度 5mm > 目标 h=2mm。
@@ -64,6 +65,7 @@ cd E:\PVGeometryBuild\run
 - 三通（D=100,t=5,L1=150,L2=150,branchZ=150,Db=100,tb=5,Lb=100,h=22）：C3D10；`inner_faces/left_end/right_end/branch_end` 非空；包围盒 x[−50,100] y[−50,50] z[0,300] 精确；网格体积与 OCC 实体偏差 <4%；`exportModelInp` 含 `branch_end`；`pipe_tee_model_demo.inp` 经 4 号 adapter + ccx 2.24 实跑成功。
 - 多弯头路径（D=100,t=5；120→90°→100→45°→120，h=20）：C3D10；OCC 实体体积与解析 <0.5%；网格体积偏差 <4%；导出/回读一致；非法路径均被拒。
 - FR-02 导入：直管 C3D8 回读 2112/1440、480 内壁面、192+192 端节点集；弯头 C3D10 回读与导出前一致；STEP 体积 <0.1%；BDF 单四面体、IGES 盒面积 2200 精确；缺失文件被拒。
+- **v0.4 弯头+支管组合**（`buildBentTee(100,5,200,90°,150,150, teeS=80, Db=60,tb=5,Lb=100)`）：OCC 实体 solids=1 有效；gmsh C3D10（h=15mm 特征尺寸）**12720 节点/6336 单元**，包围盒 x[−50,300] y[−50,50] z[0,400] 精确；`inner_faces/left_end/right_end/branch_end` 全非空；最大长宽比 3.519、Skewness 0.8245、最小 Jacobian 142.5、退化单元 0 → 质量通过；网格体积与 OCC 实体偏差 <5%；导出 `pipe_combined_model_demo.inp` 含 `branch_end` 与 `inner_wall`；多弯头路径+第二直管段开孔亦通过参数校验（详见 `TestCases/T-002_组合建模_1223.txt`）。
 
 **与 4 号 adapter 联调**（`feature/solve-calculix`，`ccx.exe` 2.24）：直管模型片段 `Models/pipe_D508_t10_L3000.inp` 实跑成功；中截面内壁 σθ 100.33 / 95.34 MPa（Lamé 99.64 / 95.64，偏差 ≤0.6%），max|u| = 0.197 mm。注：4 号原型解析 bug 见 PR #5 评论（与本网格无关）。
 
@@ -78,9 +80,19 @@ cd E:\PVGeometryBuild\run
 
 判定：所有单元无退化/翻转，且超阈值问题数 = 0 → `passed=true`；否则 issues 列出首项原因。阈值与判定记录：`TestCases/T-002_网格质量_1223.txt`。
 
-## 6. 后续（v0.3+）
+## 6. gmsh 运行时分发约定（3 号，2026-12-23 议定）
 
-1. 变径主管、斜支管。
+**结论：不随包内置**（gmsh 4.5.4 约 265 MB，超 GitHub 仓库/发布包体积预算，且与仓库 LFS 策略冲突）。采用「本机路径或单独下载」：
+
+1. 优先读环境变量 `PV_GMSH_EXE`（调用方显式传入 `meshByGmsh(..., gmshExe)` 的路径最优先）；
+2. 其次找应用目录 `Tools/gmsh/gmsh.exe`（发布包可让用户把单独下载的 gmsh 解压到此）；
+3. 再回退本机常见路径（`E:/APPRadioss/FITK_Component/FITKGmshExeDriver/gmsh/gmsh.exe`、`D:/FastCAETools/Win64/gmsh/gmsh.exe`、`C:/Program Files/gmsh/bin/gmsh.exe`）。
+4. `V1.1_版本说明.md`/发布说明中给出 gmsh 4.5.4 官方下载地址与 SHA256；未找到 gmsh 时 `meshByGmsh` 明确报错并提示配置 `PV_GMSH_EXE`，不静默失败。
+5. 无 gmsh 时用户仍可用直管 C3D8 建模/网格（不依赖 gmsh）；弯头/三通/组合模型需要 gmsh。
+
+## 7. 后续（v0.4+）
+
+1. 变径主管、斜支管（当前组合支管为直交 90°、Db≤D）。
 2. BDF 续行/混合单元；C3D20 网格生成。
 3. 与 4 号 `InpWriter` 对接 `elementType=C3D10` 的 `*DLOAD` / 面号（S1..S4）。
 4. T-015 网格无关性：以本模块 h 口径复算 2/3/4 层径向网格应力收敛。

@@ -11,6 +11,8 @@ namespace PV {
 //   v0.1：直管 build(D,t,L) + suggestParams + mesh()（结构化 C3D8）+ 模型片段导出
 //   v0.2：单弯头 buildBentPipe(D,t,L1,angleDeg,Rb,L2)（OCC 实体建模：直管 + 弯头 + 直管）
 //         + meshByGmsh()（gmsh.exe 划分二阶四面体 C3D10 / 一阶 C3D4，自动识别 inner_wall / left_end / right_end）
+//   v0.4：组合建模 buildPipeWithTee()/buildBentTee()——同一根管上同时含弯头（可多个）与支管（三通）：
+//         中心线路径 + 直管段开孔支管，OCC 布尔成中空实体，gmsh 自动识别 left_end/right_end/branch_end/inner_wall
 class PVModelBuilder {
 public:
     struct BentGeometry {
@@ -70,6 +72,17 @@ public:
     // v0.2：多弯头路径（直管→弯头→直管→…）：首尾须为直管、弯头不相邻、角度 45/90、Rb>=1.0D（<1.5D 告警）；相邻直管自动合并
     BuildResult buildPipePath(double D, double t, const std::vector<PathItem>& items);
 
+    // v0.4：组合建模——中心线路径（直管/弯头，可多个弯头）的某个直管段上开孔引出支管（三通）
+    //   teeS：支管中心沿中心线的弧长位置（mm，自入口 0 起算）；必须落在直管段上且距该直管段两端 >= Db/2。
+    //   支管方向：沿该直管段中心线的右手法向 n=(dz,0,-dx) 引出（直管沿 +Z 时 n=+X，与原三通一致）；
+    //   Db<=D、tb<=0 默认同主管壁厚、Lb>0。成功后可调用 meshByGmsh()（输出含 branch_end）。
+    BuildResult buildPipeWithTee(double D, double t, const std::vector<PathItem>& items,
+                                 double teeS, double Db, double tb, double Lb);
+
+    // v0.4：单弯头 + 支管便捷入口（等价于 buildPipeWithTee({S(L1),B(angleDeg,Rb),S(L2)}, teeS, Db, tb, Lb)）
+    BuildResult buildBentTee(double D, double t, double L1, double angleDeg, double Rb, double L2,
+                             double teeS, double Db, double tb, double Lb);
+
     // 用 OCC 生成弯头实体（STEP）并调用 gmsh.exe 划分网格（四面体 C3D10/C3D4），
     // 自动分类内壁面（inner_faces）与进/出口端面集（left_end/right_end）。
     // workDir：中间文件目录（需已存在或自动创建）；gmshExe：gmsh.exe 路径；
@@ -94,6 +107,14 @@ public:
     TeeGeometry teeGeometry() const { return _teeGeom; }
     bool isMultiPath() const { return _path; }
     const std::vector<PathItem>& pathItems() const { return _pathItems; }
+    bool isCombined() const { return _combined; }
+    struct CombinedGeometry {
+        double D = 0.0, t = 0.0;
+        std::vector<PathItem> items;  // 中心线路径（已合并相邻直管）
+        double teeS = 0.0;            // 支管中心弧长位置 mm
+        double Db = 0.0, tb = 0.0, Lb = 0.0;
+    };
+    CombinedGeometry combinedGeometry() const { return _combinedGeom; }
 
 private:
     std::vector<Segment> _segments;
@@ -104,6 +125,8 @@ private:
     bool _tee = false;
     std::vector<PathItem> _pathItems;
     bool _path = false;
+    CombinedGeometry _combinedGeom;
+    bool _combined = false;
 };
 
 }  // namespace PV

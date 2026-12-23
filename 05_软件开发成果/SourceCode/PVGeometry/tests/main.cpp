@@ -519,6 +519,94 @@ int main() {
         }
     }
 
+    // ---------- v0.4 组合建模：同一根管同时含 90° 弯头 + 支管（三通） ----------
+    {
+        PVModelBuilder cb;
+        auto S = [](double len) { PVModelBuilder::PathItem a; a.isBend = false; a.length = len; return a; };
+        auto B = [](double ang, double rb) { PVModelBuilder::PathItem a; a.isBend = true; a.angleDeg = ang; a.Rb = rb; return a; };
+        const std::vector<PVModelBuilder::PathItem> items = {S(200.0), B(90.0, 150.0), S(150.0)};
+        BuildResult rc = cb.buildBentTee(100.0, 5.0, 200.0, 90.0, 150.0, 150.0, 80.0, 60.0, 5.0, 100.0);
+        CHECK(rc.ok && cb.isCombined() && !cb.isBent() && !cb.isTee() && !cb.isMultiPath(),
+              "v0.4 buildBentTee(D=100,t=5,L1=200,90deg,Rb=150,L2=150,teeS=80,Db=60,Lb=100) ok");
+        CHECK(std::fabs(cb.combinedGeometry().teeS - 80.0) < 1e-9 && cb.combinedGeometry().items.size() == 3,
+              "v0.4 combinedGeometry keeps merged path + teeS");
+        CHECK(PVModelBuilder().buildPipeWithTee(100.0, 5.0, items, 80.0, 60.0, 0.0, 100.0).ok,
+              "v0.4 buildPipeWithTee(tb=0 -> default t) ok");
+        {
+            const std::vector<PVModelBuilder::PathItem> twoB = {S(150.0), B(90.0, 150.0), S(150.0), B(45.0, 150.0), S(150.0)};
+            const double sSecondStraight = 150.0 + 150.0 * 3.14159265358979323846 / 2.0 + 50.0;
+            CHECK(PVModelBuilder().buildPipeWithTee(100.0, 5.0, twoB, sSecondStraight, 60.0, 5.0, 100.0).ok,
+                  "v0.4 multi-bend path + tee on second straight segment ok (generic combination)");
+            CHECK(!PVModelBuilder().buildPipeWithTee(100.0, 5.0, twoB, sSecondStraight - 40.0, 60.0, 5.0, 100.0).ok,
+                  "v0.4 reject tee near bend on second straight (<Db/2 clearance)");
+        }
+        CHECK(!PVModelBuilder().buildPipeWithTee(100.0, 5.0, items, 300.0, 60.0, 5.0, 100.0).ok,
+              "v0.4 reject teeS on elbow arc (must be on straight)");
+        CHECK(!PVModelBuilder().buildPipeWithTee(100.0, 5.0, items, 20.0, 60.0, 5.0, 100.0).ok,
+              "v0.4 reject teeS too close to straight end (<Db/2)");
+        CHECK(!PVModelBuilder().buildPipeWithTee(100.0, 5.0, items, 80.0, 120.0, 5.0, 100.0).ok,
+              "v0.4 reject Db > D");
+        CHECK(!PVModelBuilder().buildPipeWithTee(100.0, 5.0, items, 80.0, 60.0, 5.0, 0.0).ok,
+              "v0.4 reject Lb <= 0");
+        CHECK(!PVModelBuilder().buildPipeWithTee(100.0, 5.0, items, 80.0, 60.0, 30.0, 100.0).ok,
+              "v0.4 reject tb >= Db/2");
+
+        const char* envC = std::getenv("PV_GMSH_EXE");
+        const std::string gmshExeC = envC ? std::string(envC)
+            : std::string("E:/APPRadioss/FITK_Component/FITKGmshExeDriver/gmsh/gmsh.exe");
+        if (std::ifstream(gmshExeC).good()) {
+            MeshParams cmp; cmp.h = 15.0; cmp.secondOrder = true;
+            MeshData cm;
+            BuildResult rgc = cb.meshByGmsh(cmp, cm, "pipe_combined_work", gmshExeC);
+            CHECK(rgc.ok, "v0.4 combined meshByGmsh(C3D10, h=15) ok :: " + rgc.message);
+            if (rgc.ok) {
+                CHECK(cm.elementType == "C3D10" && cm.nodesPerElement == 10 && cm.nodeCount() > 500 && cm.elementCount() > 500,
+                      "v0.4 combined mesh C3D10 non-empty");
+                CHECK(!cm.innerFaces.empty() && !cm.leftEndNodes.empty() && !cm.rightEndNodes.empty() && !cm.branchEndNodes.empty(),
+                      "v0.4 combined mesh sets non-empty (inner_faces/left_end/right_end/branch_end)");
+                double xmin = 1e9, xmax = -1e9, ymin = 1e9, ymax = -1e9, zmin = 1e9, zmax = -1e9;
+                for (int i = 0; i < cm.nodeCount(); ++i) {
+                    const double x = cm.nodes[i * 3], y = cm.nodes[i * 3 + 1], z = cm.nodes[i * 3 + 2];
+                    xmin = std::min(xmin, x); xmax = std::max(xmax, x); ymin = std::min(ymin, y); ymax = std::max(ymax, y);
+                    zmin = std::min(zmin, z); zmax = std::max(zmax, z);
+                }
+                CHECK(std::fabs(xmin + 50.0) < 0.05 && std::fabs(xmax - 300.0) < 0.05, "v0.4 combined bbox x in [-50, 300]");
+                CHECK(std::fabs(ymin + 50.0) < 0.05 && std::fabs(ymax - 50.0) < 0.05, "v0.4 combined bbox y in [-50, 50]");
+                CHECK(std::fabs(zmin) < 0.05 && std::fabs(zmax - 400.0) < 0.05, "v0.4 combined bbox z in [0, 400] (bend exit tube radius 50)");
+                MeshQualityReport qc;
+                BuildResult qcr = PVModelBuilder::assessMeshQuality(cm, qc);
+                CHECK(qcr.ok && qc.passed && qc.degenerate == 0, "v0.4 combined C3D10 mesh quality passed");
+                std::printf("  [quality combined h=15] elements=%d maxAspectRatio=%.3f maxSkew=%.4f minJac=%.4g\n",
+                            qc.elementCount, qc.maxAspectRatio, qc.maxSkewness, qc.minJacobian);
+                std::unordered_map<int, int> cid; for (int i = 0; i < cm.nodeCount(); ++i) cid[cm.nodeIds[i]] = i;
+                auto cp = [&](int nid, int c) { return cm.nodes[cid[nid] * 3 + c]; };
+                double cvol = 0.0; int cbad = 0;
+                for (int e = 0; e < cm.elementCount(); ++e) {
+                    const int* nd = &cm.elements[size_t(e) * cm.nodesPerElement];
+                    double q[4][3]; for (int a = 0; a < 4; ++a) for (int c = 0; c < 3; ++c) q[a][c] = cp(nd[a], c);
+                    double ab[3] = {q[1][0] - q[0][0], q[1][1] - q[0][1], q[1][2] - q[0][2]};
+                    double ac[3] = {q[2][0] - q[0][0], q[2][1] - q[0][1], q[2][2] - q[0][2]};
+                    double ad[3] = {q[3][0] - q[0][0], q[3][1] - q[0][1], q[3][2] - q[0][2]};
+                    const double vv = (ab[0] * (ac[1] * ad[2] - ac[2] * ad[1]) - ab[1] * (ac[0] * ad[2] - ac[2] * ad[0])
+                                     + ab[2] * (ac[0] * ad[1] - ac[1] * ad[0])) / 6.0;
+                    if (vv <= 0) ++cbad; cvol += std::fabs(vv);
+                }
+                CHECK(cbad == 0, "v0.4 combined all tet corner volumes positive");
+                GeometryInfo cgi; BuildResult crg = cb.importGeometry("pipe_combined_work/pipe_bend.step", cgi);
+                CHECK(crg.ok && cgi.solids == 1 && cgi.valid, "v0.4 combined STEP solids=1 & valid");
+                CHECK(crg.ok && std::fabs(cvol - cgi.volume_mm3) / cgi.volume_mm3 < 0.05,
+                      "v0.4 combined mesh volume matches OCC solid within 5%");
+                const bool expC = cb.exportModelInp(cm, "pipe_combined_model_demo.inp");
+                CHECK(expC, "v0.4 export combined model .inp (pipe_combined_model_demo.inp)");
+                std::ifstream cin2("pipe_combined_model_demo.inp"); std::stringstream css; css << cin2.rdbuf();
+                const std::string ctxt = css.str();
+                CHECK(ctxt.find("*NSET, NSET=branch_end") != std::string::npos
+                      && ctxt.find("*SURFACE, TYPE=ELEMENT, NAME=inner_wall") != std::string::npos,
+                      "v0.4 combined model inp has branch_end + inner_wall");
+            }
+        }
+    }
+
     std::printf("\n---- summary ----\nPASS: %d   FAIL: %d   total: %d\n", gPass, gFail, gPass + gFail);
     return gFail == 0 ? 0 : 1;
 }
