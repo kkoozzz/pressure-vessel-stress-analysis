@@ -173,7 +173,7 @@ void PressurePlot::paintEvent(QPaintEvent *event)
 
 PipeWizardDialog::PipeWizardDialog(QWidget *parent) : QDialog(parent)
 {
-    setWindowTitle(QStringLiteral("压力管道应力分析 - PipeStress（V1.1 全模块联调）"));
+    setWindowTitle(QStringLiteral("压力管道应力分析 - PipeStress（V1.1 全模块联调 · 模型/网格三维预览）"));
     setMinimumSize(1060, 720);
     resize(1120, 780);
     buildUi();
@@ -488,18 +488,36 @@ QWidget *PipeWizardDialog::buildHandoffPage()
     auto *lay = new QVBoxLayout(page);
     lay->setContentsMargins(10, 4, 6, 4);
     auto *hint = new QLabel(QStringLiteral(
-        "求解与结果（V1.1 已接入：3 号 OCC/gmsh 建模网格 → 4 号 CalculiX 求解 → 6 号后处理云图 → 7 号 HDF5/CSV/报告）"), page);
+        "求解与结果（V1.1 起接入：3 号 OCC/gmsh 建模网格 → 4 号 CalculiX 求解 → 6 号后处理云图 → 7 号 HDF5/CSV/报告；"
+        "V1.1 新增右侧模型/网格三维预览）"), page);
     hint->setWordWrap(true);
     hint->setStyleSheet(QStringLiteral("color:#4a5568;"));
     lay->addWidget(hint);
 
+    auto *row = new QHBoxLayout();
     m_handoffText = new QTextEdit(page);
     m_handoffText->setReadOnly(true);
-    m_handoffText->setMinimumHeight(300);
+    m_handoffText->setMinimumHeight(320);
     QFont mono(QStringLiteral("Consolas"));
     mono.setPointSize(9);
     m_handoffText->setFont(mono);
-    lay->addWidget(m_handoffText, 1);
+    row->addWidget(m_handoffText, 3);
+
+    auto *right = new QVBoxLayout();
+    right->setSpacing(4);
+    m_modelView = new PVModelView(page);
+    m_modelView->setMinimumHeight(320);
+    right->addWidget(m_modelView, 1);
+    m_exagCheck = new QCheckBox(QStringLiteral("径向放大显示（长径比大时便于观察，仅示意、不改变网格数据）"), page);
+    m_exagCheck->setChecked(true);
+    m_exagCheck->setToolTip(QStringLiteral("关闭后按真实比例 1:1 显示（长直管将被压缩成细长条）"));
+    right->addWidget(m_exagCheck);
+    row->addLayout(right, 4);
+    lay->addLayout(row, 1);
+    connect(m_exagCheck, &QCheckBox::toggled, this, [this](bool on) {
+        if (m_modelView)
+            m_modelView->setExaggerateRadial(on);
+    });
 
     auto *btns = new QHBoxLayout();
     m_meshBtn = new QPushButton(QStringLiteral("① 生成模型/网格（3 号）"), page);
@@ -572,6 +590,8 @@ void PipeWizardDialog::loadDefaults()
     m_hasPreview = false;
     m_mesh = MeshData();
     m_meshReady = false;
+    if (m_modelView)
+        m_modelView->clear();
     m_solverDone = false;
     m_solverBusy = false;
     m_modelInpPath.clear();
@@ -990,11 +1010,18 @@ void PipeWizardDialog::refreshPreviewView()
 void PipeWizardDialog::refreshHandoffView()
 {
     if (!m_hasPreview) {
-        m_handoffText->setPlainText(QStringLiteral(
+        QStringList lines;
+        lines << QStringLiteral(
             "尚未计算压力预览。\n\n按顺序完成前三步后，本页显示将传给 4 号 CalculiX 封装模块的数据摘要：\n"
             "  几何 D/t/L → 3 号建模/网格\n  材料 E/ν/[σ] 与许用应力依据 → 4 号写入 *MATERIAL\n"
             "  净压 Δp_i、告警标志、p_ext → 4 号写入 solveFile.inp 压力边界\n"
-            "  结果 .frd/.dat → 6 号云图与路径曲线 → 7 号 HDF5/CSV/报告"));
+            "  结果 .frd/.dat → 6 号云图与路径曲线 → 7 号 HDF5/CSV/报告");
+        if (!m_pipelineLog.isEmpty()) {
+            lines << QString();
+            lines << QStringLiteral("── 已执行的联调流水线 ──");
+            lines << m_pipelineLog;
+        }
+        m_handoffText->setPlainText(lines.join(QStringLiteral("\n")));
         return;
     }
     const PipeGeometry g = geometryInput();
@@ -1079,8 +1106,11 @@ void PipeWizardDialog::onNext()
     m_steps->setCurrentRow(row + 1);
     m_updatingUi = false;
     updateStepButtons();
-    if (row + 1 == 4)
+    if (row + 1 == 4) {
         refreshHandoffView();
+        if (!m_meshReady && !m_solverBusy)
+            onBuildMesh(); // 进入第 5 页时自动建模/划网格，模型预览立即显示
+    }
 }
 
 void PipeWizardDialog::onComputePreview()
@@ -1113,8 +1143,11 @@ void PipeWizardDialog::onStepClicked(int row)
     updateStepButtons();
     if (row == 3)
         refreshPreviewView();
-    if (row == 4)
+    if (row == 4) {
         refreshHandoffView();
+        if (!m_meshReady && !m_solverBusy)
+            onBuildMesh(); // 进入第 5 页时自动建模/划网格，模型预览立即显示
+    }
 }
 
 void PipeWizardDialog::onReset()
@@ -1309,6 +1342,14 @@ void PipeWizardDialog::onBuildMesh()
     m_solverDone = false;
     m_solverJson = QJsonObject();
     m_resultCsvPath.clear();
+    if (m_modelView) {
+        m_modelView->setInfoText(QStringLiteral("D=%1 · t=%2 · L=%3 mm · %4 · %5 节点 / %6 单元 · h=%7 mm")
+                                     .arg(fmt(g.D, 1), fmt(g.t, 1), fmt(g.L, 1))
+                                     .arg(QString::fromStdString(mesh.elementType))
+                                     .arg(mesh.nodeCount()).arg(mesh.elementCount())
+                                     .arg(fmt(mesh.hMm, 3)));
+        m_modelView->setMesh(mesh);
+    }
     appendLog(QStringLiteral("3 号 PVGeometry：直管 build(%1,%2,%3) → C3D8 网格 %4 节点 / %5 单元，h=%6 mm（径向层数 %7）")
                   .arg(fmt(g.D, 1), fmt(g.t, 1), fmt(g.L, 1))
                   .arg(mesh.nodeCount()).arg(mesh.elementCount())
@@ -1697,6 +1738,21 @@ void PipeWizardDialog::runSelfTest()
         m_selfTestSummary = m_pipelineLog.join(QStringLiteral("\n"));
         return;
     }
+    // 模型/网格三维预览（V1.1 模型预览）：离屏渲染留证 + 切到第 5 页便于截图/查看
+    if (m_modelView) {
+        if (m_modelView->width() < 320 || m_modelView->height() < 280)
+            m_modelView->resize(760, 520);
+        const bool saved = m_modelView->savePng(QDir(m_workDir).filePath(QStringLiteral("model_view.png")));
+        appendLog(QStringLiteral("模型三维预览：%1（%2）")
+                      .arg(m_modelView->hasMesh() ? QStringLiteral("边界表面绘制完成") : QStringLiteral("无表面"),
+                           saved ? QDir(m_workDir).filePath(QStringLiteral("model_view.png"))
+                                 : QStringLiteral("PNG 导出失败")));
+    }
+    m_updatingUi = true;
+    m_stack->setCurrentIndex(4);
+    m_steps->setCurrentRow(4);
+    m_updatingUi = false;
+    updateStepButtons();
     onRunSolver();
     if (!m_solverBusy && !m_solverDone) {
         m_selfTestFailed = true;

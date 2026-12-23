@@ -106,3 +106,11 @@ cmake --build build --config Release
   `PVPostWindow`（云图）、`PVProject`（HDF5/CSV/报告，经 `PVProjectExport.cpp`）。
 - `CMakeLists.txt` 改为链接上述模块（须从顶层 `SourceCode/CMakeLists.txt` 总装构建）；`main.cpp` 增加 `--selftest` 离屏自测。
 - 已知边界：弯头/三通 gmsh 网格、逐段压力边界、屈服强度字段、温度字段未接入界面，见 `Version_V1.1/V1.1_版本说明.md` §5。
+
+
+## 8. V1.1 模型预览补充（7 号）
+
+- 新增 `PVModelView.h/.cpp`：第 5 页右侧三维模型/网格预览（输入 `PVGeometry::MeshData` 边界表面面片；QPainter 软渲染）。
+- 交互：左键拖动旋转、滚轮缩放、双击复位；底部“径向放大显示”勾选框控制示意放大/真实 1:1。
+- 进入第 5 页时若尚未生成网格会自动调用 `onBuildMesh()`；`--selftest` 保存 `%TEMP%/PVSuite_UI/model_view.png`，并支持 `PV_SELFTEST_SHOT=<png>` 整窗截图。
+- 仅预览 3 号实际生成的直管 C3D8 网格；弯头/三通 gmsh 网格接入仍属遗留项（P-05）。

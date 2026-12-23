@@ -4,6 +4,7 @@
 #include "PVFluidBridge.h"
 #include "PVFluidPreview.h"
 #include "PVModelBuilder.h"
+#include "PVModelView.h"
 #include "PVPostWindow.h"
 #include "PVUiTypes.h"
 #include "PVValidator.h"
@@ -148,8 +149,10 @@ private:
     QTextEdit *m_previewText = nullptr;
     PressurePlot *m_plot = nullptr;
 
-    // 页面 4：求解与结果（V1.1 已接入下游模块）
+    // 页面 4：求解与结果（V1.1 已接入下游模块；V1.1 增加模型/网格三维预览）
     QTextEdit *m_handoffText = nullptr;
+    PVModelView *m_modelView = nullptr;
+    QCheckBox *m_exagCheck = nullptr;
     QPushButton *m_meshBtn = nullptr;
     QPushButton *m_solveBtn = nullptr;
     QPushButton *m_postBtn = nullptr;

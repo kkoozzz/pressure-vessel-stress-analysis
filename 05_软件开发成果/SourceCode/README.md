@@ -95,3 +95,4 @@ C++ 合计 **313** 项 + Python **52** 项 = **365** 项断言/用例全部通�
 - `PVProject` 的命名空间由 `PV` 改为 `PVProj`（避免与 `PVGeometry`/`PVPostView` 的 `PV::MeshData`、
   `PV::PressureRow` 同名冲突导致整机链接后启动段错误，详见 7 号工作记录 P-01）。
 - 界面联调测试记录：`05_软件开发成果/TestCases/V1.1_界面联调测试记录_20261223.md`。
+- 第 5 页新增模型/网格三维预览（`PVCase/PVModelView.*`）：进入第 5 页自动建模并在右侧显示直管 C3D8 模型（可旋转/缩放），支持“径向放大显示”开关。

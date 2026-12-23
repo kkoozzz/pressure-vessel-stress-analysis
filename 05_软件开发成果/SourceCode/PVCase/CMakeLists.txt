@@ -23,6 +23,7 @@ add_executable(PVUI
     main.cpp
     PVFluidPreview.cpp
     PVFluidBridge.cpp
+    PVModelView.cpp
     PVProjectExport.cpp
     PipeWizardDialog.cpp
     ${PVVALIDATION_DIR}/PVValidationTypes.cpp
