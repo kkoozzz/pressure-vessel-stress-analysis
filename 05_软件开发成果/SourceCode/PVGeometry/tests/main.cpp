@@ -103,6 +103,17 @@ int main() {
     CHECK(jacOk, "T-001 all elements Jacobian(det) > 0 at center");
     CHECK(std::fabs(m.hMm - 10.0 / 3.0) < 1e-9 && !m.hFeatureSize, "T-001 hMm = radial height t/Nr = 10/3 mm (Q-10)");
     {
+        // 3 号 STEP 导出接口（供 FastCAE FITK 几何命令 FGTImport 使用）
+        BuildResult ser = b.exportGeometryStep("pipe_straight_demo.step");
+        CHECK(ser.ok, "T-001 exportGeometryStep(straight) ok");
+        GeometryInfo sgi;
+        BuildResult srg = b.importGeometry("pipe_straight_demo.step", sgi);
+        const double vExactStraight = kPi / 4.0 * (1000.0 * 1000.0 - 980.0 * 980.0) * 3000.0;
+        CHECK(srg.ok && sgi.solids == 1 && sgi.valid
+              && std::fabs(sgi.volume_mm3 - vExactStraight) / vExactStraight < 1e-4,
+              "T-001 straight STEP solids=1 & volume matches analytic (<0.01%)");
+    }
+    {
         MeshQualityReport qr;
         BuildResult qres = PVModelBuilder::assessMeshQuality(m, qr);
         CHECK(qres.ok && qr.passed && qr.degenerate == 0, "T-001 structured C3D8 mesh quality passed (no inverted elems)");

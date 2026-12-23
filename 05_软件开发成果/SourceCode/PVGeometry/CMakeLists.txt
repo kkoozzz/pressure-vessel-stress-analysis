@@ -28,5 +28,32 @@ add_executable(PVGeometryTests tests/main.cpp)
 target_include_directories(PVGeometryTests PRIVATE "${OCC_DIR}/include")
 target_link_libraries(PVGeometryTests PRIVATE PVModelBuilder)
 
+# ---------------- FastCAE / FITK 二次开发接入（可选） ----------------
+# 设置 -DPV_FASTCAE_SOURCE_DIR=<FastCAE 应用根目录，如 E:/APPRadioss 或 FastCAE基座>
+# 时编译 FITK 组件与动作操作器（PVGeometryFITK OBJECT 库）：
+#   - PVGeometryFITKComponent : FITKComponentInterface，组件名 PVGeometry
+#   - OperatorPVGeometryBuild : FITKActionOperator，动作名 actionPVGeometryBuild
+# 宿主总装时把本 OBJECT 库链接进 FastCAE 应用/操作器组件，并在 ComponentFactory 中加入
+# new PVFITK::PVGeometryFITKComponent 即可在 FastCAE 插件框架中调用 3 号建模。
+set(PV_FASTCAE_SOURCE_DIR "" CACHE PATH "FastCAE/FITK 应用根目录（含 FITK_Kernel、FITK_Interface、FITK_Component）")
+if(PV_FASTCAE_SOURCE_DIR)
+    find_package(Qt5 5.14 REQUIRED COMPONENTS Core Widgets)
+    add_library(PVGeometryFITK OBJECT
+        FITK/OperatorPVGeometryBuild.h
+        FITK/OperatorPVGeometryBuild.cpp
+        FITK/PVGeometryFITKComponent.h
+        FITK/PVGeometryFITKComponent.cpp
+    )
+    target_include_directories(PVGeometryFITK PRIVATE
+        "${PV_FASTCAE_SOURCE_DIR}"
+        "${OCC_DIR}/include"
+    )
+    target_link_libraries(PVGeometryFITK PRIVATE PVModelBuilder Qt5::Core Qt5::Widgets)
+    if(MSVC)
+        target_compile_options(PVGeometryFITK PRIVATE /utf-8)
+    endif()
+    message(STATUS "[PVGeometry] FastCAE/FITK 接入已启用: ${PV_FASTCAE_SOURCE_DIR}")
+endif()
+
 # 运行环境提示：测试 exe 需要 OCC DLL 在 PATH 中（如 E:/APPRadioss/Tools/Win64/OCC/bin），
 # 弯头网格测试需要 gmsh.exe（默认 E:/APPRadioss/FITK_Component/FITKGmshExeDriver/gmsh/gmsh.exe，可用环境变量 PV_GMSH_EXE 覆盖）。

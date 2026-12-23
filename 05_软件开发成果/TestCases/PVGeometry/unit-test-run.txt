@@ -1,6 +1,6 @@
-# PVGeometryTests execution record - 2026-12-23 (v0.4 combined modeling)
+# PVGeometryTests execution record - 2026-12-23 (v0.5 FastCAE/FITK integration)
 # env: MSVC 14.44 (v143) / CMake 4.3.1 / OpenCASCADE (Tools/Win64/OCC) / gmsh 4.5.4 / ccx 2.24
-# run: add E:/APPRadioss/Tools/Win64/OCC/bin to PATH, then run E:/PVGeometryBuild/Release/PVGeometryTests.exe
+# run: add E:/APPRadioss/Tools/Win64/OCC/bin to PATH, then run E:/PVGeometryBuildFITK/Release/PVGeometryTests.exe
 # Q-10: straight C3D8 h = radial element height (0<h<=t/2); bent/tee/path/combined gmsh h = feature size
 PASS  T-001 build(D=1000,t=10,L=3000) ok
 PASS  T-001 no warnings for t<=D/20
@@ -16,6 +16,17 @@ PASS  T-001 mesh volume within 0.5% of analytic
 PASS  T-001 all hex volumes positive (orientation ok)
 PASS  T-001 all elements Jacobian(det) > 0 at center
 PASS  T-001 hMm = radial height t/Nr = 10/3 mm (Q-10)
+
+*******************************************************************
+******        Statistics on Transfer (Write)                 ******
+
+*******************************************************************
+******        Transfer Mode = 0  I.E.  As Is       ******
+******        Transferring Shape, ShapeType = 0                      ******
+** WorkSession : Sending all data
+ Step File Name : pipe_straight_demo.step(202 ents)  Write  Done
+PASS  T-001 exportGeometryStep(straight) ok
+PASS  T-001 straight STEP solids=1 & volume matches analytic (<0.01%)
 PASS  T-001 structured C3D8 mesh quality passed (no inverted elems)
   [quality T-001] elements=1440 maxAspectRatio=90.00 minJac=8022 maxSkew=0.0000
 PASS  T-002 build(DN500, L=50m) ok
@@ -212,4 +223,4 @@ PASS  v0.4 export combined model .inp (pipe_combined_model_demo.inp)
 PASS  v0.4 combined model inp has branch_end + inner_wall
 
 ---- summary ----
-PASS: 148   FAIL: 0   total: 148
+PASS: 150   FAIL: 0   total: 150

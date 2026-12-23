@@ -175,6 +175,23 @@ double distToTeeAxis(const TeeCtx& c, double x, double y, double z, bool branch)
     const double xc = std::clamp(x, 0.0, c.Lb);
     return std::sqrt((x - xc) * (x - xc) + y * y + (z - c.zb) * (z - c.zb));
 }
+bool writeStraightPipeStep(const Segment& s, const std::string& stepPath, std::string& err) {
+    const double Ro = s.D * 0.5, Ri = Ro - s.t;
+    const gp_Ax2 ax(gp_Pnt(0.0, 0.0, 0.0), gp_Dir(0.0, 0.0, 1.0));
+    const TopoDS_Shape outer = BRepPrimAPI_MakeCylinder(ax, Ro, s.L).Shape();
+    const TopoDS_Shape inner = BRepPrimAPI_MakeCylinder(ax, Ri, s.L).Shape();
+    BRepAlgoAPI_Cut cut(outer, inner);
+    cut.Build();
+    if (!cut.IsDone()) { err = "OCC Cut（直管外壁 - 内腔）失败"; return false; }
+    const TopoDS_Shape hollow = cut.Shape();
+    BRepCheck_Analyzer ca(hollow);
+    if (!ca.IsValid()) { err = "OCC 直管实体有效性检查未通过"; return false; }
+    STEPControl_Writer writer;
+    writer.Transfer(hollow, STEPControl_AsIs);
+    if (writer.Write(stepPath.c_str()) != IFSelect_RetDone) { err = "OCC STEP 写出失败: " + stepPath; return false; }
+    return true;
+}
+
 bool writeTeePipeStep(const PVModelBuilder::TeeGeometry& g, const std::string& stepPath, std::string& err) {
     const double Ro = g.D * 0.5, Ri = Ro - g.t, Rbo = g.Db * 0.5, Rbi = Rbo - g.tb, Lm = g.L1 + g.L2;
     auto mkCyl = [](const gp_Pnt& p, const gp_Dir& d, double R, double H) {
@@ -582,6 +599,30 @@ BuildResult PVModelBuilder::buildTee(double D, double t, double L1, double L2, d
     _fittings = {Fitting{Fitting::Type::Tee, 0.0, 0.0, 1.5}};
     r.ok = true;
     r.message = "三通参数校验通过（OCC 实体 + gmsh 网格请调用 meshByGmsh）";
+    return r;
+}
+
+BuildResult PVModelBuilder::exportGeometryStep(const std::string& stepPath) const {
+    BuildResult r;
+    if (stepPath.empty()) { r.message = "STEP 输出路径为空"; return r; }
+    std::string err;
+    bool ok = false;
+    if (_bent) ok = writeBentPipeStep(_bend, stepPath, err);
+    else if (_tee) ok = writeTeePipeStep(_teeGeom, stepPath, err);
+    else if (_combined) {
+        const Segment& s0 = _segments.front();
+        ok = pathdetail::writePathWithTeeStep(s0.D, s0.t, _combinedGeom.items, _combinedGeom.teeS,
+                                               _combinedGeom.Db, _combinedGeom.tb, _combinedGeom.Lb, stepPath, err);
+    } else if (_path) {
+        const Segment& s0 = _segments.front();
+        ok = pathdetail::writePathPipeStep(s0.D, s0.t, _pathItems, stepPath, err);
+    } else if (_segments.size() == 1) {
+        ok = writeStraightPipeStep(_segments.front(), stepPath, err);
+    } else {
+        err = "尚未 build 模型（请先调用 build/buildBentPipe/buildTee/buildPipePath/buildPipeWithTee）";
+    }
+    r.ok = ok;
+    r.message = ok ? ("OCC 中空实体 STEP 已写出: " + stepPath) : err;
     return r;
 }
 
