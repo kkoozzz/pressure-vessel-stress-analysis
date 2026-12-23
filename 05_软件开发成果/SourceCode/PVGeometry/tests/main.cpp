@@ -121,6 +121,18 @@ int main() {
                     qr.elementCount, qr.maxAspectRatio, qr.minJacobian, qr.maxSkewness);
     }
 
+    {
+        // FastCAE 网格视图：导出固定 8 列 Nastran BDF（FastCAE Import Mesh 可读）
+        const bool bdfOk = b.exportMeshBdf(m, "pipe_straight_demo.bdf");
+        CHECK(bdfOk, "T-001 exportMeshBdf(straight C3D8 -> CHEXA) ok");
+        std::ifstream bf("pipe_straight_demo.bdf");
+        std::stringstream bs; bs << bf.rdbuf();
+        const std::string bt = bs.str();
+        CHECK(bt.find("BEGIN BULK") != std::string::npos && bt.find("GRID") != std::string::npos
+              && bt.find("CHEXA") != std::string::npos && bt.find("ENDDATA") != std::string::npos,
+              "T-001 BDF has BEGIN BULK / GRID / CHEXA / ENDDATA");
+    }
+
     // ---------- T-002 网格生成（Q-10 口径） ----------
     // 直管 C3D8：h 为壁厚方向径向单元高度，0 < h <= t/2（DN500 t=10 -> h<=5）；环/轴向密度自动推导
     PVModelBuilder b2;

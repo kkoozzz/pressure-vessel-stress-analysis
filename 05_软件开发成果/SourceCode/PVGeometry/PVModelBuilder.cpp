@@ -401,4 +401,43 @@ bool PVModelBuilder::exportMeshInp(const MeshData& m, const std::string& path) c
     return bool(f);
 }
 
+bool PVModelBuilder::exportMeshBdf(const MeshData& m, const std::string& path) const {
+    if (m.nodeCount() <= 0 || m.elementCount() <= 0 || path.empty()) return false;
+    std::ofstream f(path);
+    if (!f) return false;
+    const std::string ele = m.elementType;
+    const int stride = m.nodesPerElement > 0 ? m.nodesPerElement : 8;
+    int cornerCount = 4;
+    const char* card = "CTETRA";
+    if (ele == "C3D8" || stride == 8) { cornerCount = 8; card = "CHEXA"; }
+    else if (ele == "C3D4" || stride == 4) { cornerCount = 4; card = "CTETRA"; }
+    else if (ele == "C3D10" || stride == 10) { cornerCount = 4; card = "CTETRA"; }
+    else return false;
+
+    f << "$ PVGeometry " << ele << " mesh -> Nastran BDF (fixed 8-column fields, FastCAE Import Mesh)\n";
+    f << "BEGIN BULK\n";
+    f << std::fixed << std::setprecision(3);
+    for (int i = 0; i < m.nodeCount(); ++i) {
+        const int nid = m.nodeIds[i];
+        const double x = m.nodes[size_t(i) * 3];
+        const double y = m.nodes[size_t(i) * 3 + 1];
+        const double z = m.nodes[size_t(i) * 3 + 2];
+        char line[160];
+        std::snprintf(line, sizeof(line), "%-8s%8d%8d%8.3f%8.3f%8.3f%8d%8d\n",
+                      "GRID", nid, 0, x, y, z, 0, 0);
+        f << line;
+    }
+    for (int e = 0; e < m.elementCount(); ++e) {
+        char line[200];
+        int used = std::snprintf(line, sizeof(line), "%-8s%8d%8d", card, m.elementIds[e], 1);
+        for (int k = 0; k < cornerCount; ++k) {
+            used += std::snprintf(line + used, sizeof(line) - size_t(used), "%8d", m.elements[size_t(e) * stride + k]);
+        }
+        std::snprintf(line + used, sizeof(line) - size_t(used), "\n");
+        f << line;
+    }
+    f << "ENDDATA\n";
+    return bool(f);
+}
+
 }  // namespace PV

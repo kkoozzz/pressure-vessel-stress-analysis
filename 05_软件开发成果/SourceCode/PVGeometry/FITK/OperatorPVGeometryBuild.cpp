@@ -131,17 +131,20 @@ namespace PVFITK
         argValue(QStringLiteral("mesh"), doMesh);
         bool doRegister = true;
         argValue(QStringLiteral("registerFastCAEGeometry"), doRegister);
-        QString workDir, gmshExe, modelInpPath, geometryStepPath;
+        QString workDir, gmshExe, modelInpPath, geometryStepPath, modelBdfPath;
         argValue(QStringLiteral("workDir"), workDir);
         argValue(QStringLiteral("gmshExe"), gmshExe);
         argValue(QStringLiteral("modelInpPath"), modelInpPath);
         argValue(QStringLiteral("geometryStepPath"), geometryStepPath);
+        argValue(QStringLiteral("modelBdfPath"), modelBdfPath);
         if (workDir.isEmpty())
             workDir = QDir::currentPath() + QStringLiteral("/pv_geometry_work");
         if (modelInpPath.isEmpty())
             modelInpPath = workDir + QStringLiteral("/pv_geometry_model.inp");
         if (geometryStepPath.isEmpty())
             geometryStepPath = workDir + QStringLiteral("/pv_geometry.step");
+        if (modelBdfPath.isEmpty())
+            modelBdfPath = workDir + QStringLiteral("/pv_geometry_mesh.bdf");
         QDir().mkpath(workDir);
 
         // ---------- 2. 调用 3 号 PVGeometry 建模内核 ----------
@@ -282,6 +285,8 @@ namespace PVFITK
                 publishResult(false, QStringLiteral("模型片段导出失败：%1").arg(modelInpPath));
                 return false;
             }
+            // 导出 FastCAE "Import Mesh" 可读的固定 8 列 Nastran BDF（视图显示用）
+            builder.exportMeshBdf(mesh, modelBdfPath.toStdString());
         }
         const PV::BuildResult stepRes = builder.exportGeometryStep(geometryStepPath.toStdString());
         if (!stepRes.ok)
@@ -324,6 +329,7 @@ namespace PVFITK
         result.insert(QStringLiteral("kind"), kind);
         result.insert(QStringLiteral("geometryStepPath"), geometryStepPath);
         result.insert(QStringLiteral("modelInpPath"), modelInpPath);
+        if (doMesh) result.insert(QStringLiteral("modelBdfPath"), modelBdfPath);
         result.insert(QStringLiteral("fastcaeGeometryRegistered"), fastcaeRegistered);
         if (!fastcaeMessage.isEmpty())
             result.insert(QStringLiteral("fastcaeMessage"), fastcaeMessage);
@@ -364,6 +370,7 @@ namespace PVFITK
         setArgs(QStringLiteral("message"), QString::fromStdString(br.message));
         setArgs(QStringLiteral("geometryStepPath"), geometryStepPath);
         setArgs(QStringLiteral("modelInpPath"), modelInpPath);
+        if (doMesh) setArgs(QStringLiteral("modelBdfPath"), modelBdfPath);
         setArgs(QStringLiteral("fastcaeGeometryRegistered"), fastcaeRegistered);
         setArgs(QStringLiteral("result"), result);
         emit operatorAbstractSig2(this, QVariant::fromValue(result));
