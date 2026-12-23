@@ -20,6 +20,7 @@ class QLabel;
 class QLineEdit;
 class QPushButton;
 class QScrollArea;
+class QSplitter;
 class QTabWidget;
 class QTextEdit;
 
@@ -171,12 +172,16 @@ private:
     // 联调状态
     CalculiXProcess *m_solver = nullptr;
     PVPostWindow *m_postWindow = nullptr;
-    QDialog *m_postDialog = nullptr;
+    QWidget *m_postTab = nullptr;
+    QSplitter *m_rightSplit = nullptr;
+    QWidget *m_viewportCard = nullptr;
+    QWidget *m_leftPane = nullptr;
     MeshData m_mesh;
     bool m_meshReady = false;
     bool m_solverDone = false;
     bool m_solverBusy = false;
     QString m_workDir;
+    QString m_lastExportDir;
     QString m_modelInpPath;
     QString m_resultCsvPath;
     QJsonObject m_solverJson;
