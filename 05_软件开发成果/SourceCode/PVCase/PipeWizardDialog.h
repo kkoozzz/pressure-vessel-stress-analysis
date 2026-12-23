@@ -150,6 +150,14 @@ private:
     // 页面 3：压力结果预览
     QTextEdit *m_previewText = nullptr;
     PressurePlot *m_plot = nullptr;
+    QLabel *m_cardInValue = nullptr;
+    QLabel *m_cardInSub = nullptr;
+    QLabel *m_cardOutValue = nullptr;
+    QLabel *m_cardOutSub = nullptr;
+    QLabel *m_cardDpValue = nullptr;
+    QLabel *m_cardDpSub = nullptr;
+    QLabel *m_cardFlowValue = nullptr;
+    QLabel *m_cardFlowSub = nullptr;
 
     // 页面 4：求解与结果（V1.1 已接入下游模块；V1.1 增加模型/网格三维预览）
     QTextEdit *m_handoffText = nullptr;
