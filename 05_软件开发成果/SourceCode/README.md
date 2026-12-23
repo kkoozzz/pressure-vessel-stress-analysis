@@ -8,7 +8,7 @@
 SourceCode/
 ├─ CMakeLists.txt       顶层总装脚本（7 号维护）
 ├─ PVCase/              2 号：界面壳 PVUI（唯一包含 main.cpp 的程序入口，CMake 目标名 PVUI）
-├─ PVModelBuilder/      3 号：参数化几何建模 + Gmsh 网格 + .inp 片段（OCC）
+├─ PVGeometry/          3 号：参数化几何建模 + Gmsh 网格 + .inp 片段（OCC；关键类 PVModelBuilder）
 ├─ PVProject/           7 号：HDF5 六组项目存取 + CSV/校核报告导出
 ├─ PVSolver/            4 号：C++ 侧 CalculiX 进程封装（CalculiXProcess 等，静态库）
 ├─ OperatorsModel/      4 号：Python 求解器适配（calculix_solver.py 等，不参与 CMake 编译）
@@ -17,9 +17,7 @@ SourceCode/
 └─ PVValidation/        1 号：错误码 / 输入校验 / 日志 / 求解守卫（静态库 + 测试）
 ```
 
-> 目录名说明：1 号在 `05_软件开发成果/README.md` 中曾用 `PVGeometry/PVPost/PVData` 作为规划名，
-> 实际交付代码目录分别为 `PVModelBuilder/PVPostView/PVProject`（代码与各模块 README 均沿用后者），
-> 本表及顶层脚本以**实际目录**为准；`PVCase` 按 2 号迁移后的目录名，但 CMake 目标仍叫 `PVUI`。
+> 目录名说明：3 号已按 `文件夹表.csv` 将建模/网格模块迁至 `PVGeometry/`（关键类 `PVModelBuilder`、静态库目标仍为 `PVModelBuilder`，测试程序 `PVGeometryTests`）；其余实际目录为 `PVPostView/PVProject`；`PVCase` 按 2 号迁移后的目录名，但 CMake 目标仍叫 `PVUI`。
 
 - `PVUI`（位于 `PVCase/`）是**唯一**的程序入口；其余 C++ 模块编成静态库供后续界面接入。
 - `OperatorsModel`、`PVFluid` 是 Python 模块，不参与 CMake 编译，按接口规范用「子进程 + JSON/CSV 文件」方式调用（统一用系统 Python 3.10+，不要用 FastCAE 自带的 Python 3.7）。
@@ -65,14 +63,14 @@ cmake --build build
 | 可执行文件 | 来源 | 测试结果 |
 |---|---|---|
 | `PVValidationTests.exe` | PVValidation | 32 / 32 通过 |
-| `PVModelBuilderTests.exe` | PVModelBuilder（需 OCC DLL + `PV_GMSH_EXE`） | 114 / 114 通过 |
+| `PVGeometryTests.exe` | PVGeometry（需 OCC DLL + `PV_GMSH_EXE`） | 126 / 126 通过（Q-10 整改后） |
 | `PVProjectTests.exe` | PVProject（需 HDF5 DLL） | 61 / 61 通过 |
 | `PVPostViewTests.exe` | PVPostView（需 Qt DLL） | 87 / 87 通过 |
 | `pv_solver_tests.exe` | PVSolver（QtTest；配好 `CCX_EXECUTABLE/PV_ADAPTER_SCRIPT/PV_BENCHMARK_CONFIG/PV_PYTHON_EXECUTABLE` 跑真实 CalculiX） | 7 / 7 通过（含真实 `ccx` 求解） |
 | `PVUI.exe` / `PVPostViewDemo.exe` | PVCase / PVPostView | 离屏启动正常（界面骨架独立运行） |
 | Python unittest（PVFluid） | PVFluid | 52 / 52 通过 |
 
-C++ 合计 **301** 项 + Python **52** 项 = **353** 项断言/用例全部通过。详细命令与日志摘要见
+C++ 合计 **313** 项 + Python **52** 项 = **365** 项断言/用例全部通过。详细命令与日志摘要见
 `05_软件开发成果/TestCases/V1.0_总装构建与测试记录_20261223.md`。
 
 ## 模块现状（V1.0）
@@ -80,7 +78,7 @@ C++ 合计 **301** 项 + Python **52** 项 = **353** 项断言/用例全部通�
 | 模块目录 | 负责人 | 状态 | 说明 |
 |---|---|---|---|
 | PVValidation | 1 号 | ✅ 已合入 | 错误码 / 校验 / 日志 / SolverGuard，32 项测试 |
-| PVModelBuilder | 3 号 | ✅ 已合入 | 直管/弯头/三通 OCC 建模 + gmsh C3D10 + 导入，114 项测试 |
+| PVGeometry | 3 号 | ✅ 已合入 | 直管/弯头/三通 OCC 建模 + gmsh C3D10 + 导入；Q-10 h 口径与网格质量检查，126 项测试 |
 | PVCase（PVUI） | 2 号 | ✅ 已合入 | 5 页向导式界面骨架；**尚未链接其他模块**（内置预览算法） |
 | PVSolver / OperatorsModel | 4 号 | ✅ 已合入 | Python 求解链 + Qt 进程封装，真实 DN500 算例跑通，7 项 QtTest |
 | PVFluid | 5 号 | ✅ 已迁入并合入 | Python 纯标准库，逐段压力/汽蚀/外压，52 项 unittest |
