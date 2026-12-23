@@ -13,7 +13,7 @@
 // 设计参考 FastCAE FITK_Interface/FITKInterfaceIOHDF5 的 FITKAbstractHDF5Adaptor：
 // 每个数据组一个 Adaptor，基类负责公共属性（unit/version）与属性/数据集读写辅助，
 // 子类只实现 writeData()/readData()，由 PVProjectIO 统一调度整个工程文件。
-namespace PV {
+namespace PVProj {
 
 // 屏蔽 HDF5 默认错误栈输出（可选属性缺失、版本不兼容等属正常分支，由调用方处理），析构自动恢复
 class PVH5ErrorSilencer
@@ -83,4 +83,4 @@ protected:
     static const QString kSupportedMajor; // "1"
 };
 
-} // namespace PV
+} // namespace PVProj

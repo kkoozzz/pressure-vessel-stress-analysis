@@ -1,6 +1,6 @@
-# 第一版软件总装目录（SourceCode · V1.0）
+# 软件总装目录（SourceCode · V1.1 已联调）
 
-这里是压力管应力分析软件 **V1.0 的唯一总装目录**。各成员的功能模块由顶层 `CMakeLists.txt` 统一发现并总装。
+这里是压力管应力分析软件的总装目录（V1.0 模块基线 → **V1.1 界面联调**）。各成员的功能模块由顶层 `CMakeLists.txt` 统一发现并总装。
 
 ## 目录结构（与代码实际目录一致）
 
@@ -79,8 +79,19 @@ C++ 合计 **313** 项 + Python **52** 项 = **365** 项断言/用例全部通�
 |---|---|---|---|
 | PVValidation | 1 号 | ✅ 已合入 | 错误码 / 校验 / 日志 / SolverGuard，32 项测试 |
 | PVGeometry | 3 号 | ✅ 已合入 | 直管/弯头/三通 OCC 建模 + gmsh C3D10 + 导入；Q-10 h 口径与网格质量检查，126 项测试 |
-| PVCase（PVUI） | 2 号 | ✅ 已合入 | 5 页向导式界面骨架；**尚未链接其他模块**（内置预览算法） |
+| PVCase（PVUI） | 2 号 / 7 号联调 | ✅ V1.1 已联调 | 5 页向导界面；V1.1 已链接 PVFluid（Python 桥）、PVGeometry、PVSolver、PVPostView、PVProject，详见 `Version_V1.1/V1.1_版本说明.md` |
 | PVSolver / OperatorsModel | 4 号 | ✅ 已合入 | Python 求解链 + Qt 进程封装，真实 DN500 算例跑通，7 项 QtTest |
 | PVFluid | 5 号 | ✅ 已迁入并合入 | Python 纯标准库，逐段压力/汽蚀/外压，52 项 unittest |
 | PVPostView | 6 号 | ✅ 已合入 | FRD/CSV 读取、云图、路径线性化、曲线，87 项测试 |
 | PVProject | 7 号 | ✅ 已合入 | HDF5 六组 + CSV/报告导出，61 项测试 |
+
+## V1.1 界面联调补充（2026-12-23，7 号）
+
+- `PVPostView` 在顶层模块表中排在 `PVCase` 之前（PVUI 需链接 PVPostView）；`PVCase/CMakeLists.txt` 现在
+  `target_link_libraries(PVUI ... PVModelBuilder PVSolver PVPostView PVProject)`，不再支持脱离顶层单独构建。
+- 运行 PVUI 联调功能需要系统 Python 3.10+，可选环境变量：`PV_PYTHON_EXECUTABLE`、`PV_FLUID_BRIDGE`、
+  `PV_ADAPTER_SCRIPT`、`CCX_EXECUTABLE`、`PV_GMSH_EXE`（默认值见 `Version_V1.1/V1.1_版本说明.md` §3）。
+- 无界面自测：`QT_QPA_PLATFORM=offscreen PVUI.exe --selftest`（走完 5→3→4→6→7 全链路，exit=0 为通过）。
+- `PVProject` 的命名空间由 `PV` 改为 `PVProj`（避免与 `PVGeometry`/`PVPostView` 的 `PV::MeshData`、
+  `PV::PressureRow` 同名冲突导致整机链接后启动段错误，详见 7 号工作记录 P-01）。
+- 界面联调测试记录：`05_软件开发成果/TestCases/V1.1_界面联调测试记录_20261223.md`。

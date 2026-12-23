@@ -1,6 +1,6 @@
 #include "PVGeometryAdaptor.h"
 
-namespace PV {
+namespace PVProj {
 
 PVGeometryAdaptor::PVGeometryAdaptor(GeometryData *data)
     : PVHDF5AdaptorBase(QStringLiteral("geometry"), QStringLiteral("mm")), m_data(data)
@@ -103,4 +103,4 @@ bool PVGeometryAdaptor::readData(const H5::Group &group, ProjectIoResult &res)
     return true;
 }
 
-} // namespace PV
+} // namespace PVProj

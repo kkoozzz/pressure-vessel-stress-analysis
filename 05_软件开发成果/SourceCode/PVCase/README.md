@@ -89,3 +89,20 @@ cmake --build build --config Release
 - 输出/保存/求解按钮为占位（等待 4/6/7 号接口）；
 - `PVValidation` 错误码枚举目前只到 PV-E008；PV-E009/E010 告警暂以 `QStringList warnings` 承载（文案已按需求 v1.3），待 1 号扩充枚举；
 - 许用应力牌号默认值为示例（20#=137 MPa 按 ASME B31.3），Q-04 需与 4 号在 RV-02 前确认最终取值依据。
+
+## 7. V1.1 联调变更（7 号，2026-12-23）
+
+- 第 4 页压力预览改由 `PVFluidBridge` 调 5 号 `PVFluid/pvfluid_bridge.py`（水/柴油/乙二醇走 5 号，海水/原油回退界面预览并告警）。
+- 第 5 页按钮接入：`PVModelBuilder`（直管 C3D8 网格 + 导出 model.inp）、`CalculiXProcess`（4 号适配器 + ccx）、
+  `PVPostWindow`（云图）、`PVProject`（HDF5/CSV/报告，经 `PVProjectExport.cpp`）。
+- `CMakeLists.txt` 改为链接上述模块（须从顶层 `SourceCode/CMakeLists.txt` 总装构建）；`main.cpp` 增加 `--selftest` 离屏自测。
+- 已知边界：弯头/三通 gmsh 网格、逐段压力边界、屈服强度字段、温度字段未接入界面，见 `Version_V1.1/V1.1_版本说明.md` §5。
+
+
+## 7. V1.1 联调变更（7 号，2026-12-23）
+
+- 第 4 页压力预览改由 `PVFluidBridge` 调 5 号 `PVFluid/pvfluid_bridge.py`（水/柴油/乙二醇走 5 号，海水/原油回退界面预览并告警）。
+- 第 5 页按钮接入：`PVModelBuilder`（直管 C3D8 网格 + 导出 model.inp）、`CalculiXProcess`（4 号适配器 + ccx）、
+  `PVPostWindow`（云图）、`PVProject`（HDF5/CSV/报告，经 `PVProjectExport.cpp`）。
+- `CMakeLists.txt` 改为链接上述模块（须从顶层 `SourceCode/CMakeLists.txt` 总装构建）；`main.cpp` 增加 `--selftest` 离屏自测。
+- 已知边界：弯头/三通 gmsh 网格、逐段压力边界、屈服强度字段、温度字段未接入界面，见 `Version_V1.1/V1.1_版本说明.md` §5。

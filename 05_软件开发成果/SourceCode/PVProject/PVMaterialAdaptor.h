@@ -2,7 +2,7 @@
 
 #include "PVHDF5AdaptorBase.h"
 
-namespace PV {
+namespace PVProj {
 
 // /material：子组名 = 材料名，attrs E_MPa/nu/density_t_mm3/allowable_MPa/allowable_source/name
 class PVMaterialAdaptor : public PVHDF5AdaptorBase
@@ -16,4 +16,4 @@ private:
     MaterialData *m_data;
 };
 
-} // namespace PV
+} // namespace PVProj

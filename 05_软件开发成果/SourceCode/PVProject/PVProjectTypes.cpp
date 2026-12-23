@@ -1,6 +1,6 @@
 #include "PVProjectTypes.h"
 
-namespace PV {
+namespace PVProj {
 
 QString projectErrorCode(ProjectError error)
 {
@@ -28,4 +28,4 @@ QString projectErrorMessage(ProjectError error)
     return QString();
 }
 
-} // namespace PV
+} // namespace PVProj

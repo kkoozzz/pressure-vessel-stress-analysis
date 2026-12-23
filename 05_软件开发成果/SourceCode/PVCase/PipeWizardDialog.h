@@ -1,10 +1,15 @@
 #pragma once
 
+#include "CalculiXProcess.h"
+#include "PVFluidBridge.h"
 #include "PVFluidPreview.h"
+#include "PVModelBuilder.h"
+#include "PVPostWindow.h"
 #include "PVUiTypes.h"
 #include "PVValidator.h"
 
 #include <QDialog>
+#include <QJsonObject>
 #include <QWidget>
 
 class QCheckBox;
@@ -48,6 +53,12 @@ public:
     FluidCaseInput fluidInput() const;
     const FluidPreviewResult &lastFluidResult() const { return m_lastFluid; }
 
+    // 离屏自测入口（PVUI --selftest）：按界面默认参数自动执行 流体→网格→求解→导出
+    void runSelfTest();
+    bool selfTestFinished() const;
+    QString selfTestSummary() const { return m_selfTestSummary; }
+    bool selfTestOk() const { return m_selfTest && m_selfTestDone && !m_selfTestFailed; }
+
 private:
     void buildUi();
     QWidget *buildGeometryPage();
@@ -64,6 +75,17 @@ private:
     void applyGrade(int index);
     void refreshPreviewView();
     void refreshHandoffView();
+
+    // V1.1 多模块联调（3 号建模/网格 → 4 号 CalculiX → 6 号后处理 → 7 号导出）
+    void onBuildMesh();
+    void onRunSolver();
+    void onSolverFinished(const QJsonObject &result);
+    void onSolverFailed(const QString &code, const QString &message);
+    void onOpenPost();
+    void onExport();
+    void appendLog(const QString &line);
+    QString ensureWorkDir();
+    void updateFlowButtons();
 
     // 槽（使用函数指针连接，无需 Q_OBJECT / moc）
     void onNext();
@@ -126,8 +148,27 @@ private:
     QTextEdit *m_previewText = nullptr;
     PressurePlot *m_plot = nullptr;
 
-    // 页面 4：求解与结果接口占位
+    // 页面 4：求解与结果（V1.1 已接入下游模块）
     QTextEdit *m_handoffText = nullptr;
+    QPushButton *m_meshBtn = nullptr;
+    QPushButton *m_solveBtn = nullptr;
+    QPushButton *m_postBtn = nullptr;
+    QPushButton *m_exportBtn = nullptr;
+
+    // 联调状态
+    CalculiXProcess *m_solver = nullptr;
+    PVPostWindow *m_postWindow = nullptr;
+    QDialog *m_postDialog = nullptr;
+    MeshData m_mesh;
+    bool m_meshReady = false;
+    bool m_solverDone = false;
+    bool m_solverBusy = false;
+    QString m_workDir;
+    QString m_modelInpPath;
+    QString m_resultCsvPath;
+    QJsonObject m_solverJson;
+    FluidBackendResult m_fluidResult;
+    QStringList m_pipelineLog;
 
     // 框架与导航
     QListWidget *m_steps = nullptr;
@@ -142,6 +183,12 @@ private:
     FluidPreviewResult m_lastFluid;
     bool m_hasPreview = false;
     bool m_updatingUi = false;
+
+    // 离屏自测状态
+    bool m_selfTest = false;
+    bool m_selfTestDone = false;
+    bool m_selfTestFailed = false;
+    QString m_selfTestSummary;
 };
 
 } // namespace PV

@@ -1,6 +1,6 @@
 #include "PVResultAdaptor.h"
 
-namespace PV {
+namespace PVProj {
 
 PVResultAdaptor::PVResultAdaptor(ResultData *data)
     : PVHDF5AdaptorBase(QStringLiteral("result"), QStringLiteral("mm-MPa")), m_data(data)
@@ -138,4 +138,4 @@ bool PVResultAdaptor::readData(const H5::Group &group, ProjectIoResult &res)
     return true;
 }
 
-} // namespace PV
+} // namespace PVProj

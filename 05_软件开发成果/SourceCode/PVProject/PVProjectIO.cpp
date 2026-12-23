@@ -18,7 +18,7 @@
 
 #include <vector>
 
-namespace PV {
+namespace PVProj {
 
 namespace {
 
@@ -206,4 +206,4 @@ ProjectIoResult PVProjectIO::load(const QString &h5Path, ProjectData *data)
     return res;
 }
 
-} // namespace PV
+} // namespace PVProj

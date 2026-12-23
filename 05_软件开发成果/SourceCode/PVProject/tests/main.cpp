@@ -14,7 +14,7 @@
 #  include <windows.h>
 #endif
 
-using namespace PV;
+using namespace PVProj;
 
 static int g_pass = 0;
 static int g_fail = 0;

@@ -9,7 +9,7 @@
 // 单位约定：长度/坐标/位移 = mm（压力表/曲线的位置用 m，字段名带 _m 后缀）；
 // 应力/压力 = MPa（流体损失列名带 _Pa 后缀）；密度 = t/mm^3（钢 7.85e-9）。
 
-namespace PV {
+namespace PVProj {
 
 enum class ProjectError {
     Ok = 0,
@@ -176,4 +176,4 @@ struct ProjectData {
     ResultData result;
 };
 
-} // namespace PV
+} // namespace PVProj

@@ -1,6 +1,6 @@
 #include "PVFluidCaseAdaptor.h"
 
-namespace PV {
+namespace PVProj {
 
 PVFluidCaseAdaptor::PVFluidCaseAdaptor(FluidCaseData *data)
     : PVHDF5AdaptorBase(QStringLiteral("fluidcase"), QStringLiteral("MPa")), m_data(data)
@@ -89,4 +89,4 @@ bool PVFluidCaseAdaptor::readData(const H5::Group &group, ProjectIoResult &res)
     return true;
 }
 
-} // namespace PV
+} // namespace PVProj

@@ -6,7 +6,7 @@
 
 | 目录 | 职责 | 关键类 / 对外接口 | 负责人 |
 |---|---|---|---|
-| `PVCase/` | 材料与工况、压力边界导入（只读）、约束；界面骨架（目标 `PVUI`） | `PipeWizardDialog`、`PVLoadCase`；`setPressureFromFluid(rows)` | 2 号 |
+| `PVCase/` | 材料与工况、压力边界导入（只读）、约束；界面（目标 `PVUI`，V1.1 已联调下游模块） | `PipeWizardDialog`、`PVLoadCase`；`setPressureFromFluid(rows)` | 2 号（7 号联调） |
 | `PVGeometry/` | 参数化建模、Gmsh 网格、网格质量检查 | `PVModelBuilder`；`build(...)`、`suggestParams/mesh/meshByGmsh`、`assessMeshQuality` | 3 号 |
 | `PVSolver/`、`OperatorsModel/` | 生成 `.inp`、调 `ccx.exe`、解析 `.frd/.dat`（C++ 封装 + Python 求解链） | `CalculiXProcess`、`OperatorCalculiXSolve`、`calculix_solver.py`；`run(job)` | 4 号 |
 | `PVFluid/` | 物性插值、Re 判别、损失、逐段推进、汽蚀/外压（Python） | `PressureSolver`、`FluidLibrary`；`solve(case) -> PressureResult` | 5 号 |

@@ -39,8 +39,8 @@ set(PV_MODULES
     PVGeometry
     PVProject
     PVSolver
-    PVCase   # 2 号界面骨架：目录按模块表命名为 PVCase，CMake 目标名仍为 PVUI
-    PVPostView
+    PVPostView  # 6 号后处理静态库：PVUI 需要链接，须排在 PVCase 之前
+    PVCase      # 2 号界面：整机唯一程序入口，目标名 PVUI
 )
 
 foreach(mod IN LISTS PV_MODULES)
