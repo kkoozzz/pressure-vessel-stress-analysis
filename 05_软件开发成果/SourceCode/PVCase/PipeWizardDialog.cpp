@@ -18,12 +18,15 @@
 #include <QJsonObject>
 #include <QLabel>
 #include <QLineEdit>
-#include <QListWidget>
 #include <QMessageBox>
 #include <QPainter>
 #include <QPushButton>
-#include <QStackedWidget>
+#include <QScrollArea>
+#include <QSizePolicy>
+#include <QSplitter>
+#include <QTabWidget>
 #include <QTextEdit>
+#include <QTimer>
 #include <QVBoxLayout>
 #include <QtMath>
 
@@ -89,7 +92,7 @@ namespace PV {
 
 PressurePlot::PressurePlot(QWidget *parent) : QWidget(parent)
 {
-    setMinimumSize(340, 260);
+    setMinimumSize(280, 170);
 }
 
 void PressurePlot::setData(double pIn, double pOut, bool hasData)
@@ -109,7 +112,7 @@ void PressurePlot::paintEvent(QPaintEvent *event)
     p.setPen(QColor(200, 206, 214));
     p.drawRect(rect().adjusted(0, 0, -1, -1));
 
-    const QRectF area(58, 34, width() - 84, height() - 82);
+    const QRectF area(56, 58, width() - 78, height() - 104);
     p.setPen(QColor(35, 45, 60));
     QFont f = p.font();
     f.setBold(true);
@@ -118,6 +121,11 @@ void PressurePlot::paintEvent(QPaintEvent *event)
                QStringLiteral("沿程净压 Δp 预览（MPa）"));
     f.setBold(false);
     p.setFont(f);
+    if (m_hasData) {
+        p.setPen(QColor(74, 92, 118));
+        p.drawText(QRectF(12, 28, width() - 24, 20), Qt::AlignLeft | Qt::AlignVCenter,
+                   QStringLiteral("● 入口 Δp = %1      ● 出口 Δp = %2").arg(fmt(m_pIn, 4), fmt(m_pOut, 4)));
+    }
 
     p.setPen(QColor(150, 158, 170));
     p.drawLine(area.bottomLeft(), area.bottomRight());
@@ -162,20 +170,15 @@ void PressurePlot::paintEvent(QPaintEvent *event)
     p.setBrush(QColor(28, 110, 200));
     p.drawEllipse(left, 4, 4);
     p.drawEllipse(right, 4, 4);
-    p.setPen(QColor(35, 45, 60));
-    p.drawText(QRectF(area.left() + 6, left.y() - 22, 180, 18), Qt::AlignLeft,
-               QStringLiteral("入口 Δp = %1").arg(fmt(m_pIn, 4)));
-    p.drawText(QRectF(area.right() - 190, right.y() - 22, 184, 18), Qt::AlignRight,
-               QStringLiteral("出口 Δp = %1").arg(fmt(m_pOut, 4)));
 }
 
 // ============================ PipeWizardDialog ============================
 
 PipeWizardDialog::PipeWizardDialog(QWidget *parent) : QDialog(parent)
 {
-    setWindowTitle(QStringLiteral("压力管道应力分析 - PipeStress（V1.1 全模块联调 · 模型/网格三维预览）"));
-    setMinimumSize(1060, 720);
-    resize(1120, 780);
+    setWindowTitle(QStringLiteral("PipeStress V1.1 · 压力管道应力分析工作台"));
+    setMinimumSize(1280, 760);
+    resize(1440, 900);
     buildUi();
     loadDefaults();
     m_solver = new CalculiXProcess(this);
@@ -184,6 +187,11 @@ PipeWizardDialog::PipeWizardDialog(QWidget *parent) : QDialog(parent)
     connect(m_solver, &CalculiXProcess::failed, this,
             [this](const QString &code, const QString &message) { onSolverFailed(code, message); });
     updateFlowButtons();
+    // 打开即展示默认算例的压力与三维模型，避免空白工作台
+    QTimer::singleShot(0, this, [this]() {
+        if (!m_selfTest && !m_hasPreview)
+            onComputePreview();
+    });
 }
 
 QLineEdit *PipeWizardDialog::makeEdit(const QString &text, int minWidth)
@@ -196,79 +204,290 @@ QLineEdit *PipeWizardDialog::makeEdit(const QString &text, int minWidth)
 
 void PipeWizardDialog::buildUi()
 {
-    auto *root = new QVBoxLayout(this);
-    root->setContentsMargins(14, 12, 14, 12);
-    root->setSpacing(10);
+    setStyleSheet(QStringLiteral(R"QSS(
+QDialog { background:#eef1f5; color:#263241; font-family:"Microsoft YaHei UI","Segoe UI"; font-size:9pt; }
+QLabel { color:#263241; }
+QLineEdit, QComboBox { background:#ffffff; border:1px solid #cdd5df; border-radius:3px; padding:4px 6px; min-height:20px; selection-background-color:#1d6fd0; }
+QLineEdit:focus, QComboBox:focus { border:1px solid #1d6fd0; }
+QLineEdit:disabled, QComboBox:disabled { background:#f0f2f5; color:#8b97a6; }
+QPushButton { background:#ffffff; border:1px solid #c8d1dc; border-radius:3px; padding:5px 12px; color:#263241; }
+QPushButton:hover { background:#e8f1fb; border-color:#7fb0e6; }
+QPushButton:pressed { background:#d8e7f8; }
+QPushButton:disabled { color:#9aa6b5; background:#f2f4f7; border-color:#d9dee5; }
+QPushButton#primaryBtn { background:#1668c4; color:white; border:1px solid #1259aa; font-weight:bold; padding:6px 14px; }
+QPushButton#primaryBtn:hover { background:#1f78da; }
+QPushButton#primaryBtn:disabled { background:#a9bfd8; border-color:#a9bfd8; color:#f0f4f8; }
+QPushButton#toolBtn { background:#f7f9fc; border:1px solid #d5dce6; padding:6px 12px; }
+QPushButton#toolBtn:hover { background:#e8f1fb; border-color:#7fb0e6; }
+QGroupBox { background:#ffffff; border:1px solid #d7dee8; border-radius:4px; margin-top:14px; padding:10px 8px 8px 8px; font-weight:bold; color:#17527e; }
+QGroupBox::title { subcontrol-origin:margin; subcontrol-position:top left; left:10px; top:2px; padding:0 6px; background:#ffffff; }
+QCheckBox { color:#364556; spacing:6px; }
+QScrollArea { border:none; background:#eef1f5; }
+QScrollBar:vertical { background:#eef1f5; width:10px; margin:0; }
+QScrollBar::handle:vertical { background:#c2ccd8; border-radius:4px; min-height:24px; }
+QTabWidget::pane { border:1px solid #d3dbe5; background:#ffffff; top:-1px; }
+QTabBar::tab { background:#e9edf3; color:#415064; padding:6px 16px; border:1px solid #d3dbe5; border-bottom:none; margin-right:2px; }
+QTabBar::tab:selected { background:#ffffff; color:#1668c4; font-weight:bold; }
+QTextEdit { border:none; background:#ffffff; color:#1f2a38; }
+QSplitter::handle { background:#dbe1e9; }
+QFrame#headerBar { background:#17263a; border:none; }
+QFrame#toolbarBar { background:#ffffff; border-bottom:1px solid #d7dee8; }
+QFrame#viewportCard { background:#ffffff; border:1px solid #d3dbe5; border-radius:3px; }
+QFrame#statusBar { background:#e3e8ef; border-top:1px solid #ced6e0; }
+QLabel#brandTitle { color:#ffffff; font-size:14pt; font-weight:bold; }
+QLabel#brandSub { color:#9fb6cf; font-size:8pt; }
+QLabel#brandBadge { background:#1e79d6; color:white; border-radius:3px; font-weight:bold; }
+QLabel#panelTitle { color:#33465c; font-weight:bold; font-size:9.5pt; }
+QLabel#statusText { color:#5a6b80; }
+)QSS"));
 
+    auto *root = new QVBoxLayout(this);
+    root->setContentsMargins(0, 0, 0, 0);
+    root->setSpacing(0);
+
+    // ── 顶部品牌栏 ──
+    auto *header = new QFrame(this);
+    header->setObjectName(QStringLiteral("headerBar"));
+    header->setFixedHeight(58);
+    auto *hl = new QHBoxLayout(header);
+    hl->setContentsMargins(14, 6, 14, 6);
+    hl->setSpacing(10);
+    auto *badge = new QLabel(QStringLiteral("PS"), header);
+    badge->setObjectName(QStringLiteral("brandBadge"));
+    badge->setAlignment(Qt::AlignCenter);
+    badge->setFixedSize(38, 30);
+    hl->addWidget(badge);
+    auto *titleCol = new QVBoxLayout();
+    titleCol->setSpacing(0);
+    auto *title = new QLabel(QStringLiteral("PipeStress 压力管道应力分析"), header);
+    title->setObjectName(QStringLiteral("brandTitle"));
+    auto *sub = new QLabel(QStringLiteral("参数设置 · 三维建模 · 求解计算 · 后处理一体化工作台"), header);
+    sub->setObjectName(QStringLiteral("brandSub"));
+    titleCol->addWidget(title);
+    titleCol->addWidget(sub);
+    hl->addLayout(titleCol);
+    hl->addStretch(1);
+    auto *verLabel = new QLabel(QStringLiteral("V1.1 全模块联调"), header);
+    verLabel->setStyleSheet(QStringLiteral("color:#cfe3ff;border:1px solid #3c5a7c;border-radius:3px;padding:3px 8px;"));
+    hl->addWidget(verLabel);
+    m_resetBtn = new QPushButton(QStringLiteral("恢复默认"), header);
+    m_resetBtn->setStyleSheet(QStringLiteral(
+        "QPushButton{background:#243a54;color:#dbe8f7;border:1px solid #3d5a7a;border-radius:3px;padding:5px 12px;}"
+        "QPushButton:hover{background:#2d4a6b;}"));
+    hl->addWidget(m_resetBtn);
+    root->addWidget(header);
+
+    // ── 流程工具栏 ──
+    auto *toolbar = new QFrame(this);
+    toolbar->setObjectName(QStringLiteral("toolbarBar"));
+    toolbar->setFixedHeight(46);
+    auto *tb = new QHBoxLayout(toolbar);
+    tb->setContentsMargins(12, 5, 12, 5);
+    tb->setSpacing(6);
+    auto *flowTag = new QLabel(QStringLiteral("工作流"), toolbar);
+    flowTag->setObjectName(QStringLiteral("panelTitle"));
+    tb->addWidget(flowTag);
+    auto *sep1 = new QFrame(toolbar);
+    sep1->setFrameShape(QFrame::VLine);
+    sep1->setStyleSheet(QStringLiteral("color:#d7dee8;"));
+    tb->addWidget(sep1);
+
+    m_previewBtn = new QPushButton(QStringLiteral("计算压力"), toolbar);
+    m_previewBtn->setObjectName(QStringLiteral("primaryBtn"));
+    m_previewBtn->setToolTip(QStringLiteral("校验几何/材料/流体参数，调用 5 号 PVFluid 计算逐段压力并刷新预览"));
+    m_meshBtn = new QPushButton(QStringLiteral("生成网格"), toolbar);
+    m_meshBtn->setObjectName(QStringLiteral("toolBtn"));
+    m_meshBtn->setToolTip(QStringLiteral("调用 3 号 PVGeometry：build → suggestParams → mesh(C3D8) → 导出 model.inp"));
+    m_solveBtn = new QPushButton(QStringLiteral("运行求解"), toolbar);
+    m_solveBtn->setObjectName(QStringLiteral("toolBtn"));
+    m_solveBtn->setToolTip(QStringLiteral("调用 4 号 PVSolver/CalculiX：写配置 → 求解 → 解析 frd/dat"));
+    m_postBtn = new QPushButton(QStringLiteral("应力云图"), toolbar);
+    m_postBtn->setObjectName(QStringLiteral("toolBtn"));
+    m_postBtn->setToolTip(QStringLiteral("打开 6 号 PVPostWindow 显示应力云图"));
+    m_exportBtn = new QPushButton(QStringLiteral("导出报告"), toolbar);
+    m_exportBtn->setObjectName(QStringLiteral("toolBtn"));
+    m_exportBtn->setToolTip(QStringLiteral("调用 7 号 PVProject：HDF5 工程文件 + CSV + Markdown 校核报告"));
+    tb->addWidget(m_previewBtn);
+    tb->addWidget(m_meshBtn);
+    tb->addWidget(m_solveBtn);
+    tb->addWidget(m_postBtn);
+    tb->addWidget(m_exportBtn);
+    tb->addStretch(1);
+    auto *unitHint = new QLabel(QStringLiteral("单位  mm / MPa / m³·h⁻¹"), toolbar);
+    unitHint->setObjectName(QStringLiteral("statusText"));
+    tb->addWidget(unitHint);
+    root->addWidget(toolbar);
+
+    // ── 状态/告警提示条 ──
     m_banner = new QLabel(this);
     m_banner->setWordWrap(true);
     m_banner->setTextFormat(Qt::RichText);
+    m_banner->setStyleSheet(QStringLiteral("background:#eaf2fb;color:#284a6d;border-bottom:1px solid #cbdcf0;padding:5px 12px;"));
     m_banner->setText(QStringLiteral(
-        "<b>压力管道应力分析（PipeStress）</b>　"
-        "<span style='color:#4a5568;'>按《需求规格 v1.3》：压力由流体工况计算得到，界面不提供管内压力直填入口；结构侧只接收净压 Δp = p_abs − p_ext。</span>"));
+        "<b>压力管道应力分析</b>　按《需求规格 v1.3》：压力由流体工况计算得到，界面不提供管内压力直填入口；结构侧只接收净压 Δp = p_abs − p_ext。"));
     root->addWidget(m_banner);
 
-    auto *body = new QHBoxLayout();
-    body->setSpacing(12);
-    root->addLayout(body, 1);
+    // ── 主工作区：左参数 / 右视图与结果 ──
+    auto *split = new QSplitter(Qt::Horizontal, this);
+    split->setHandleWidth(4);
+    split->setChildrenCollapsible(false);
 
-    m_steps = new QListWidget(this);
-    m_steps->addItem(QStringLiteral("1  管道几何"));
-    m_steps->addItem(QStringLiteral("2  材料与许用应力"));
-    m_steps->addItem(QStringLiteral("3  流体工况（压力来源）"));
-    m_steps->addItem(QStringLiteral("4  压力结果预览（5 号）"));
-    m_steps->addItem(QStringLiteral("5  求解与结果（联调）"));
-    m_steps->setFixedWidth(205);
-    m_steps->setSpacing(6);
-    m_steps->setStyleSheet(QStringLiteral(
-        "QListWidget{background:#f5f7fa;border:1px solid #d9dee7;border-radius:6px;padding:6px;}"
-        "QListWidget::item{padding:10px 8px;border-radius:4px;}"
-        "QListWidget::item:selected{background:#1c6ec8;color:white;}"));
-    body->addWidget(m_steps);
+    auto *leftPane = new QWidget(split);
+    leftPane->setMinimumWidth(360);
+    leftPane->setMaximumWidth(470);
+    auto *leftLay = new QVBoxLayout(leftPane);
+    leftLay->setContentsMargins(0, 0, 0, 0);
+    leftLay->setSpacing(0);
+    auto *leftHead = new QLabel(QStringLiteral("模型参数  /  PARAMETERS"), leftPane);
+    leftHead->setObjectName(QStringLiteral("panelTitle"));
+    leftHead->setStyleSheet(QStringLiteral("padding:8px 10px 4px 10px;color:#33465c;font-weight:bold;"));
+    leftLay->addWidget(leftHead);
 
-    m_stack = new QStackedWidget(this);
-    m_stack->addWidget(buildGeometryPage());
-    m_stack->addWidget(buildMaterialPage());
-    m_stack->addWidget(buildFluidPage());
-    m_stack->addWidget(buildPreviewPage());
-    m_stack->addWidget(buildHandoffPage());
-    body->addWidget(m_stack, 1);
+    m_paramScroll = new QScrollArea(leftPane);
+    m_paramScroll->setWidgetResizable(true);
+    m_paramScroll->setFrameShape(QFrame::NoFrame);
+    m_paramScroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    auto *paramBody = new QWidget(m_paramScroll);
+    auto *paramLay = new QVBoxLayout(paramBody);
+    paramLay->setContentsMargins(8, 2, 8, 10);
+    paramLay->setSpacing(8);
+    paramLay->addWidget(buildGeometryPage());
+    paramLay->addWidget(buildMaterialPage());
+    paramLay->addWidget(buildFluidPage());
+    paramLay->addStretch(1);
+    m_paramScroll->setWidget(paramBody);
+    leftLay->addWidget(m_paramScroll, 1);
+    split->addWidget(leftPane);
 
-    auto *bottom = new QHBoxLayout();
-    m_resetBtn = new QPushButton(QStringLiteral("恢复默认"), this);
-    m_previewBtn = new QPushButton(QStringLiteral("校验并计算压力预览"), this);
-    m_prevBtn = new QPushButton(QStringLiteral("上一步"), this);
-    m_nextBtn = new QPushButton(QStringLiteral("下一步"), this);
-    m_closeBtn = new QPushButton(QStringLiteral("关闭"), this);
-    m_previewBtn->setStyleSheet(QStringLiteral(
-        "QPushButton{background:#1c6ec8;color:white;border:none;border-radius:4px;padding:6px 14px;}"
-        "QPushButton:hover{background:#155ba6;}"));
-    bottom->addWidget(m_resetBtn);
-    bottom->addStretch(1);
-    bottom->addWidget(m_previewBtn);
-    bottom->addWidget(m_prevBtn);
-    bottom->addWidget(m_nextBtn);
-    bottom->addWidget(m_closeBtn);
-    root->addLayout(bottom);
+    auto *rightSplit = new QSplitter(Qt::Vertical, split);
+    rightSplit->setHandleWidth(4);
+    rightSplit->setChildrenCollapsible(false);
 
-    connect(m_steps, &QListWidget::currentRowChanged, this, &PipeWizardDialog::onStepClicked);
-    connect(m_prevBtn, &QPushButton::clicked, this, &PipeWizardDialog::onPrev);
-    connect(m_nextBtn, &QPushButton::clicked, this, &PipeWizardDialog::onNext);
+    auto *viewportCard = new QFrame(rightSplit);
+    viewportCard->setObjectName(QStringLiteral("viewportCard"));
+    auto *vpLay = new QVBoxLayout(viewportCard);
+    vpLay->setContentsMargins(1, 1, 1, 1);
+    vpLay->setSpacing(0);
+    auto *vpHead = new QWidget(viewportCard);
+    auto *vpH = new QHBoxLayout(vpHead);
+    vpH->setContentsMargins(10, 5, 10, 4);
+    vpH->setSpacing(8);
+    auto *vpTitle = new QLabel(QStringLiteral("三维模型 / 网格视图"), vpHead);
+    vpTitle->setObjectName(QStringLiteral("panelTitle"));
+    auto *vpSub = new QLabel(QStringLiteral("PVGeometry · gmsh / C3D8"), vpHead);
+    vpSub->setObjectName(QStringLiteral("statusText"));
+    vpH->addWidget(vpTitle);
+    vpH->addWidget(vpSub);
+    vpH->addStretch(1);
+    m_exagCheck = new QCheckBox(QStringLiteral("径向放大"), vpHead);
+    m_exagCheck->setChecked(true);
+    m_exagCheck->setToolTip(QStringLiteral("长径比大时便于观察，仅示意、不改变网格数据"));
+    vpH->addWidget(m_exagCheck);
+    auto *fitBtn = new QPushButton(QStringLiteral("复位视图"), vpHead);
+    fitBtn->setObjectName(QStringLiteral("toolBtn"));
+    vpH->addWidget(fitBtn);
+    vpLay->addWidget(vpHead);
+    m_modelView = new PVModelView(viewportCard);
+    m_modelView->setExaggerateRadial(true);
+    m_modelView->setMinimumHeight(280);
+    m_modelView->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
+    vpLay->addWidget(m_modelView, 1);
+    rightSplit->addWidget(viewportCard);
+
+    m_workspaceTabs = new QTabWidget(rightSplit);
+    m_workspaceTabs->setMinimumHeight(220);
+    m_workspaceTabs->addTab(buildPreviewPage(), QStringLiteral("压力结果"));
+    m_workspaceTabs->addTab(buildHandoffPage(), QStringLiteral("求解与日志"));
+    rightSplit->addWidget(m_workspaceTabs);
+    rightSplit->setStretchFactor(0, 3);
+    rightSplit->setStretchFactor(1, 2);
+    rightSplit->setSizes({480, 260});
+    split->addWidget(rightSplit);
+    split->setStretchFactor(0, 0);
+    split->setStretchFactor(1, 1);
+    split->setSizes({395, 1045});
+    root->addWidget(split, 1);
+
+    // ── 底部状态栏 ──
+    auto *statusBar = new QFrame(this);
+    statusBar->setObjectName(QStringLiteral("statusBar"));
+    statusBar->setFixedHeight(26);
+    auto *sl = new QHBoxLayout(statusBar);
+    sl->setContentsMargins(12, 0, 12, 0);
+    m_statusLabel = new QLabel(QStringLiteral("就绪 · 默认算例：DN500 水，Q=200 m³/h，H=408 m"), statusBar);
+    m_statusLabel->setObjectName(QStringLiteral("statusText"));
+    auto *rightTag = new QLabel(QStringLiteral("PVCase · 2 号界面工作台"), statusBar);
+    rightTag->setObjectName(QStringLiteral("statusText"));
+    sl->addWidget(m_statusLabel);
+    sl->addStretch(1);
+    sl->addWidget(rightTag);
+    root->addWidget(statusBar);
+
+    connect(m_exagCheck, &QCheckBox::toggled, this, [this](bool on) {
+        if (m_modelView)
+            m_modelView->setExaggerateRadial(on);
+    });
+    connect(fitBtn, &QPushButton::clicked, this, [this]() {
+        if (m_modelView)
+            m_modelView->resetView();
+    });
+    connect(m_meshBtn, &QPushButton::clicked, this, &PipeWizardDialog::onBuildMesh);
+    connect(m_solveBtn, &QPushButton::clicked, this, &PipeWizardDialog::onRunSolver);
+    connect(m_postBtn, &QPushButton::clicked, this, &PipeWizardDialog::onOpenPost);
+    connect(m_exportBtn, &QPushButton::clicked, this, &PipeWizardDialog::onExport);
     connect(m_resetBtn, &QPushButton::clicked, this, &PipeWizardDialog::onReset);
     connect(m_previewBtn, &QPushButton::clicked, this, &PipeWizardDialog::onComputePreview);
-    connect(m_closeBtn, &QPushButton::clicked, this, &QDialog::close);
+
+    // 参数变化后使旧结果失效，防止拿旧压力/旧网格求解
+    const auto markParamsDirty = [this]() {
+        if (m_updatingUi || m_selfTest || m_paramsDirty)
+            return;
+        m_paramsDirty = true;
+        m_hasPreview = false;
+        updateFlowButtons();
+        if (m_statusLabel)
+            m_statusLabel->setText(QStringLiteral("参数已修改 · 请重新点击“计算压力”刷新结果与模型"));
+    };
+    for (QLineEdit *edit : findChildren<QLineEdit *>())
+        connect(edit, &QLineEdit::textEdited, this, [markParamsDirty](const QString &) { markParamsDirty(); });
+    for (QComboBox *combo : findChildren<QComboBox *>())
+        connect(combo, QOverload<int>::of(&QComboBox::currentIndexChanged), this,
+                [markParamsDirty](int) { markParamsDirty(); });
+    for (QCheckBox *cb : findChildren<QCheckBox *>()) {
+        if (cb == m_exagCheck)
+            continue;
+        connect(cb, &QCheckBox::toggled, this, [markParamsDirty](bool) { markParamsDirty(); });
+    }
 }
 
 QWidget *PipeWizardDialog::buildGeometryPage()
 {
     auto *page = new QWidget(this);
     auto *lay = new QVBoxLayout(page);
-    lay->setContentsMargins(10, 4, 6, 4);
+    lay->setContentsMargins(0, 0, 0, 0);
+    lay->setSpacing(4);
 
-    auto *box = new QGroupBox(QStringLiteral("管道几何（FR-01 / IH-01、IH-02）"), page);
+    auto *box = new QGroupBox(QStringLiteral("管道几何  ·  FR-01"), page);
+    box->setToolTip(QStringLiteral(
+        "单位 mm；D 允许 60~2000，t 允许 1~50；t > D/20 仅提示薄壁假设不满足。"
+        "弯头角度仅支持 45° 或 90°，R_b ≥ 1.5D 为长半径；勾选支管后填写 D_b/t_b/L_b/z_b。"));
     auto *form = new QFormLayout(box);
-    form->setLabelAlignment(Qt::AlignRight);
-    form->setSpacing(12);
+    form->setContentsMargins(10, 13, 8, 8);
+    form->setLabelAlignment(Qt::AlignRight | Qt::AlignVCenter);
+    form->setSpacing(7);
+    form->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
+
+    auto addUnitRow = [&](const QString &label, QLineEdit *edit, const QString &unit) {
+        auto *row = new QHBoxLayout();
+        row->setContentsMargins(0, 0, 0, 0);
+        row->setSpacing(5);
+        row->addWidget(edit, 1);
+        auto *u = new QLabel(unit, box);
+        u->setStyleSheet(QStringLiteral("color:#7a8796;"));
+        row->addWidget(u);
+        form->addRow(label, row);
+    };
+
     m_D = makeEdit(QStringLiteral("508"));
     m_t = makeEdit(QStringLiteral("10"));
     m_L = makeEdit(QStringLiteral("50000"));
@@ -285,30 +504,23 @@ QWidget *PipeWizardDialog::buildGeometryPage()
         for (QLineEdit *edit : {m_branchDb, m_branchTb, m_branchLb, m_branchZ})
             edit->setEnabled(on);
     });
-    form->addRow(QStringLiteral("外径 D："), m_D);
-    form->addRow(QStringLiteral("壁厚 t："), m_t);
-    form->addRow(QStringLiteral("计算管长 L："), m_L);
-    form->addRow(QStringLiteral("弯头角度："), m_bendAngle);
-    form->addRow(QStringLiteral("弯头曲率半径 R_b："), m_bendRb);
+
+    addUnitRow(QStringLiteral("外径 D"), m_D, QStringLiteral("mm"));
+    addUnitRow(QStringLiteral("壁厚 t"), m_t, QStringLiteral("mm"));
+    addUnitRow(QStringLiteral("计算管长 L"), m_L, QStringLiteral("mm"));
+    addUnitRow(QStringLiteral("弯头角度"), m_bendAngle, QStringLiteral("°"));
+    addUnitRow(QStringLiteral("弯头曲率半径 R_b"), m_bendRb, QStringLiteral("mm"));
     form->addRow(QString(), m_hasBranch);
-    form->addRow(QStringLiteral("支管外径 D_b："), m_branchDb);
-    form->addRow(QStringLiteral("支管壁厚 t_b："), m_branchTb);
-    form->addRow(QStringLiteral("支管长度 L_b："), m_branchLb);
-    form->addRow(QStringLiteral("支管位置 z_b："), m_branchZ);
-    auto *unitHint = new QLabel(QStringLiteral(
-        "单位统一为 mm；D 允许 60~2000，t 允许 1~50；t > D/20 仅提示“不满足薄壁假设”，不阻断。"
-        "弯头角度仅支持 45° 或 90°；R_b ≥ 1.5D 为长半径，1.0D~1.5D 提示短半径，< 1.0D 拒绝。"
-        "勾选支管后填写 D_b/t_b/L_b/z_b（Q-09，FR-01）。"), box);
-    unitHint->setWordWrap(true);
-    unitHint->setStyleSheet(QStringLiteral("color:#4a5568;"));
-    form->addRow(QString(), unitHint);
+    addUnitRow(QStringLiteral("支管外径 D_b"), m_branchDb, QStringLiteral("mm"));
+    addUnitRow(QStringLiteral("支管壁厚 t_b"), m_branchTb, QStringLiteral("mm"));
+    addUnitRow(QStringLiteral("支管长度 L_b"), m_branchLb, QStringLiteral("mm"));
+    addUnitRow(QStringLiteral("支管位置 z_b"), m_branchZ, QStringLiteral("mm"));
     lay->addWidget(box);
 
     m_geoStatus = new QLabel(QStringLiteral("尚未校验"), page);
     m_geoStatus->setWordWrap(true);
-    m_geoStatus->setStyleSheet(QStringLiteral("color:#4a5568;"));
+    m_geoStatus->setStyleSheet(QStringLiteral("color:#6b7a8d;padding:0 3px 2px 3px;"));
     lay->addWidget(m_geoStatus);
-    lay->addStretch(1);
     return page;
 }
 
@@ -316,12 +528,29 @@ QWidget *PipeWizardDialog::buildMaterialPage()
 {
     auto *page = new QWidget(this);
     auto *lay = new QVBoxLayout(page);
-    lay->setContentsMargins(10, 4, 6, 4);
+    lay->setContentsMargins(0, 0, 0, 0);
+    lay->setSpacing(4);
 
-    auto *box = new QGroupBox(QStringLiteral("材料与许用应力（FR-04 / IH-04；Q-04）"), page);
+    auto *box = new QGroupBox(QStringLiteral("材料与许用应力  ·  FR-04"), page);
+    box->setToolTip(QStringLiteral("许用应力来源随材料属性一并写入 inp / HDF5 / 校核报告；牌号自动回填，手工修改后切为自定义。"));
     auto *form = new QFormLayout(box);
-    form->setLabelAlignment(Qt::AlignRight);
-    form->setSpacing(12);
+    form->setContentsMargins(10, 13, 8, 8);
+    form->setLabelAlignment(Qt::AlignRight | Qt::AlignVCenter);
+    form->setSpacing(7);
+    form->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
+
+    auto addUnitRow = [&](const QString &label, QLineEdit *edit, const QString &unit, const QString &unitTip = QString()) {
+        auto *row = new QHBoxLayout();
+        row->setContentsMargins(0, 0, 0, 0);
+        row->setSpacing(5);
+        row->addWidget(edit, 1);
+        auto *u = new QLabel(unit, box);
+        u->setStyleSheet(QStringLiteral("color:#7a8796;"));
+        if (!unitTip.isEmpty())
+            u->setToolTip(unitTip);
+        row->addWidget(u);
+        form->addRow(label, row);
+    };
 
     m_grade = new QComboBox(box);
     for (int i = 0; i < kGradeCount; ++i)
@@ -334,35 +563,17 @@ QWidget *PipeWizardDialog::buildMaterialPage()
     m_allowSource->addItem(QStringLiteral("GB/T 150 温度折减"));
     m_allowSource->addItem(QStringLiteral("用户输入"));
 
-    auto *eRow = new QHBoxLayout();
-    eRow->addWidget(m_E, 1);
-    eRow->addWidget(new QLabel(QStringLiteral("MPa"), box));
-    auto *nuRow = new QHBoxLayout();
-    nuRow->addWidget(m_nu, 1);
-    nuRow->addWidget(new QLabel(QStringLiteral("无量纲，0 < ν < 0.5"), box));
-    auto *allowRow = new QHBoxLayout();
-    allowRow->addWidget(m_allow, 1);
-    allowRow->addWidget(new QLabel(QStringLiteral("MPa"), box));
-
-    form->addRow(QStringLiteral("材质牌号："), m_grade);
-    form->addRow(QStringLiteral("弹性模量 E："), eRow);
-    form->addRow(QStringLiteral("泊松比 ν："), nuRow);
-    form->addRow(QStringLiteral("许用应力 [σ]："), allowRow);
-    form->addRow(QStringLiteral("许用应力依据："), m_allowSource);
-
-    auto *note = new QLabel(QStringLiteral(
-        "Q-04：许用应力来源随材料属性一并写入 solveFile.inp / HDF5 / 校核报告，结论不得只写“安全”。"
-        "牌号选择会自动回填 E、ν、[σ]；手工修改任一数值后自动切为“自定义”。"), box);
-    note->setWordWrap(true);
-    note->setStyleSheet(QStringLiteral("color:#4a5568;"));
-    form->addRow(QString(), note);
+    form->addRow(QStringLiteral("材质牌号"), m_grade);
+    addUnitRow(QStringLiteral("弹性模量 E"), m_E, QStringLiteral("MPa"));
+    addUnitRow(QStringLiteral("泊松比 ν"), m_nu, QStringLiteral("—"), QStringLiteral("无量纲，0 < ν < 0.5"));
+    addUnitRow(QStringLiteral("许用应力 [σ]"), m_allow, QStringLiteral("MPa"));
+    form->addRow(QStringLiteral("许用应力依据"), m_allowSource);
     lay->addWidget(box);
 
     m_matStatus = new QLabel(QStringLiteral("尚未校验"), page);
     m_matStatus->setWordWrap(true);
-    m_matStatus->setStyleSheet(QStringLiteral("color:#4a5568;"));
+    m_matStatus->setStyleSheet(QStringLiteral("color:#6b7a8d;padding:0 3px 2px 3px;"));
     lay->addWidget(m_matStatus);
-    lay->addStretch(1);
 
     connect(m_grade, QOverload<int>::of(&QComboBox::currentIndexChanged), this,
             [this](int idx) { applyGrade(idx); });
@@ -384,32 +595,50 @@ QWidget *PipeWizardDialog::buildFluidPage()
 {
     auto *page = new QWidget(this);
     auto *lay = new QVBoxLayout(page);
-    lay->setContentsMargins(10, 4, 10, 4);
+    lay->setContentsMargins(0, 0, 0, 0);
+    lay->setSpacing(4);
 
-    auto *box = new QGroupBox(QStringLiteral("流体工况（FR-13/FR-14；压力由本页派生，界面无内压输入框）"), page);
+    auto *box = new QGroupBox(QStringLiteral("流体工况  ·  FR-13"), page);
+    box->setToolTip(QStringLiteral(
+        "压力由流体工况派生，界面不设置管内压力输入框；输出绝压、净压 Δp = p_abs − p_ext 与汽蚀/外压告警。"));
     auto *form = new QFormLayout(box);
-    form->setLabelAlignment(Qt::AlignRight);
-    form->setSpacing(10);
+    form->setContentsMargins(10, 13, 8, 8);
+    form->setLabelAlignment(Qt::AlignRight | Qt::AlignVCenter);
+    form->setSpacing(7);
+    form->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
+
+    auto addUnitRow = [&](const QString &label, QLineEdit *edit, const QString &unit) {
+        auto *row = new QHBoxLayout();
+        row->setContentsMargins(0, 0, 0, 0);
+        row->setSpacing(5);
+        row->addWidget(edit, 1);
+        auto *u = new QLabel(unit, box);
+        u->setStyleSheet(QStringLiteral("color:#7a8796;"));
+        row->addWidget(u);
+        form->addRow(label, row);
+    };
 
     m_pExt = makeEdit(QStringLiteral("101.325"));
-    auto *pExtRow = new QHBoxLayout();
-    pExtRow->addWidget(m_pExt, 1);
-    pExtRow->addWidget(new QLabel(QStringLiteral("kPa（默认标准大气压 101.325 kPa，可改 0~10000 kPa）"), box));
-    form->addRow(QStringLiteral("外部环境压力 p_ext："), pExtRow);
+    addUnitRow(QStringLiteral("外部环境压力 p_ext"), m_pExt, QStringLiteral("kPa"));
+    m_pExt->setToolTip(QStringLiteral("默认标准大气压 101.325 kPa，可改 0~10000 kPa"));
 
     m_sourceType = new QComboBox(box);
     m_sourceType->addItem(QStringLiteral("泵扬程 H（m）"));
     m_sourceType->addItem(QStringLiteral("高位槽液位差 h（m）"));
-    m_sourceType->addItem(QStringLiteral("系统入口表压 p_in（MPa，表压）"));
-    m_sourceType->addItem(QStringLiteral("出口接外部环境（出口表压 0）"));
-    form->addRow(QStringLiteral("压力来源（四选一）："), m_sourceType);
+    m_sourceType->addItem(QStringLiteral("入口表压 p_in（MPa，表压）"));
+    m_sourceType->addItem(QStringLiteral("出口接外部环境"));
+    form->addRow(QStringLiteral("压力来源"), m_sourceType);
 
     m_sourceValue = makeEdit(QStringLiteral("408"));
     m_sourceUnit = new QLabel(QStringLiteral("m"), box);
+    m_sourceUnit->setStyleSheet(QStringLiteral("color:#7a8796;"));
+    m_sourceUnit->setWordWrap(true);
     auto *srcRow = new QHBoxLayout();
+    srcRow->setContentsMargins(0, 0, 0, 0);
+    srcRow->setSpacing(5);
     srcRow->addWidget(m_sourceValue, 1);
     srcRow->addWidget(m_sourceUnit);
-    form->addRow(QStringLiteral("压力来源数值："), srcRow);
+    form->addRow(QStringLiteral("压力来源数值"), srcRow);
 
     m_medium = new QComboBox(box);
     int cnt = 0;
@@ -417,38 +646,29 @@ QWidget *PipeWizardDialog::buildFluidPage()
     for (int i = 0; i < cnt; ++i)
         m_medium->addItem(QString::fromUtf8(tab[i].name));
     m_mediumInfo = new QLabel(box);
-    m_mediumInfo->setStyleSheet(QStringLiteral("color:#4a5568;"));
-    form->addRow(QStringLiteral("介质（液体库）："), m_medium);
+    m_mediumInfo->setStyleSheet(QStringLiteral("color:#6b7a8d;"));
+    m_mediumInfo->setWordWrap(true);
+    form->addRow(QStringLiteral("介质（液体库）"), m_medium);
     form->addRow(QString(), m_mediumInfo);
 
     m_Q = makeEdit(QStringLiteral("200"));
-    auto *qRow = new QHBoxLayout();
-    qRow->addWidget(m_Q, 1);
-    qRow->addWidget(new QLabel(QStringLiteral("m³/h（Q 与 v 互算；v 须满足 0 < v ≤ 5 m/s）"), box));
-    form->addRow(QStringLiteral("体积流量 Q："), qRow);
+    addUnitRow(QStringLiteral("体积流量 Q"), m_Q, QStringLiteral("m³/h"));
+    m_Q->setToolTip(QStringLiteral("Q 与 v 互算；v 须满足 0 < v ≤ 5 m/s"));
 
     m_elbowCount = makeEdit(QStringLiteral("2"));
     m_elbowZeta = makeEdit(QStringLiteral("0.3"));
     m_otherZeta = makeEdit(QStringLiteral("1.5"));
     m_dz = makeEdit(QStringLiteral("0.0"));
-    form->addRow(QStringLiteral("90° 弯头数量："), m_elbowCount);
-    form->addRow(QStringLiteral("单个弯头 ζ："), m_elbowZeta);
-    form->addRow(QStringLiteral("其他局部阻力 Σζ："), m_otherZeta);
-    form->addRow(QStringLiteral("出口相对入口标高差 Δz（m）："), m_dz);
-
-    auto *note = new QLabel(QStringLiteral(
-        "说明：ρ、μ、p_v 取所选介质物性（示例库，后续由 5 号液体库扩充）；其他局部阻力默认 1.5 = 入口 0.5 + 出口 1.0。"
-        "本页与后续页面均不保存/不传输“管内设计压力”，只输出绝压 p_abs、净压 Δp = p_abs − p_ext 及告警标志。"), box);
-    note->setWordWrap(true);
-    note->setStyleSheet(QStringLiteral("color:#4a5568;"));
-    form->addRow(QString(), note);
+    form->addRow(QStringLiteral("90° 弯头数量"), m_elbowCount);
+    form->addRow(QStringLiteral("单个弯头 ζ"), m_elbowZeta);
+    form->addRow(QStringLiteral("其他局部阻力 Σζ"), m_otherZeta);
+    addUnitRow(QStringLiteral("出口相对入口 Δz"), m_dz, QStringLiteral("m"));
     lay->addWidget(box);
 
     m_fluidStatus = new QLabel(QStringLiteral("尚未校验"), page);
     m_fluidStatus->setWordWrap(true);
-    m_fluidStatus->setStyleSheet(QStringLiteral("color:#4a5568;"));
+    m_fluidStatus->setStyleSheet(QStringLiteral("color:#6b7a8d;padding:0 3px 2px 3px;"));
     lay->addWidget(m_fluidStatus);
-    lay->addStretch(1);
 
     connect(m_sourceType, QOverload<int>::of(&QComboBox::currentIndexChanged), this,
             [this](int) { updateSourceUnit(); });
@@ -460,25 +680,21 @@ QWidget *PipeWizardDialog::buildFluidPage()
 QWidget *PipeWizardDialog::buildPreviewPage()
 {
     auto *page = new QWidget(this);
-    auto *lay = new QVBoxLayout(page);
-    lay->setContentsMargins(10, 4, 6, 4);
-    auto *hint = new QLabel(QStringLiteral(
-        "压力结果预览（数据源：5 号 PVFluid 正式计算；5 号液体库无对应介质的“海水/原油”回退界面预览并在告警中标注）"), page);
-    hint->setStyleSheet(QStringLiteral("color:#4a5568;"));
-    lay->addWidget(hint);
+    auto *lay = new QHBoxLayout(page);
+    lay->setContentsMargins(6, 6, 6, 6);
+    lay->setSpacing(6);
 
-    auto *row = new QHBoxLayout();
     m_previewText = new QTextEdit(page);
     m_previewText->setReadOnly(true);
-    m_previewText->setMinimumHeight(380);
+    m_previewText->setMinimumHeight(170);
     QFont mono(QStringLiteral("Consolas"));
-    mono.setPointSize(10);
+    mono.setPointSize(9);
     m_previewText->setFont(mono);
-    row->addWidget(m_previewText, 5);
+    lay->addWidget(m_previewText, 5);
 
     m_plot = new PressurePlot(page);
-    row->addWidget(m_plot, 4);
-    lay->addLayout(row, 1);
+    m_plot->setMinimumHeight(170);
+    lay->addWidget(m_plot, 4);
     return page;
 }
 
@@ -486,55 +702,16 @@ QWidget *PipeWizardDialog::buildHandoffPage()
 {
     auto *page = new QWidget(this);
     auto *lay = new QVBoxLayout(page);
-    lay->setContentsMargins(10, 4, 6, 4);
-    auto *hint = new QLabel(QStringLiteral(
-        "求解与结果（V1.1 起接入：3 号 OCC/gmsh 建模网格 → 4 号 CalculiX 求解 → 6 号后处理云图 → 7 号 HDF5/CSV/报告；"
-        "V1.1 新增右侧模型/网格三维预览）"), page);
-    hint->setWordWrap(true);
-    hint->setStyleSheet(QStringLiteral("color:#4a5568;"));
-    lay->addWidget(hint);
+    lay->setContentsMargins(6, 6, 6, 6);
+    lay->setSpacing(0);
 
-    auto *row = new QHBoxLayout();
     m_handoffText = new QTextEdit(page);
     m_handoffText->setReadOnly(true);
-    m_handoffText->setMinimumHeight(320);
+    m_handoffText->setMinimumHeight(170);
     QFont mono(QStringLiteral("Consolas"));
     mono.setPointSize(9);
     m_handoffText->setFont(mono);
-    row->addWidget(m_handoffText, 3);
-
-    auto *right = new QVBoxLayout();
-    right->setSpacing(4);
-    m_modelView = new PVModelView(page);
-    m_modelView->setMinimumHeight(320);
-    right->addWidget(m_modelView, 1);
-    m_exagCheck = new QCheckBox(QStringLiteral("径向放大显示（长径比大时便于观察，仅示意、不改变网格数据）"), page);
-    m_exagCheck->setChecked(true);
-    m_exagCheck->setToolTip(QStringLiteral("关闭后按真实比例 1:1 显示（长直管将被压缩成细长条）"));
-    right->addWidget(m_exagCheck);
-    row->addLayout(right, 4);
-    lay->addLayout(row, 1);
-    connect(m_exagCheck, &QCheckBox::toggled, this, [this](bool on) {
-        if (m_modelView)
-            m_modelView->setExaggerateRadial(on);
-    });
-
-    auto *btns = new QHBoxLayout();
-    m_meshBtn = new QPushButton(QStringLiteral("① 生成模型/网格（3 号）"), page);
-    m_solveBtn = new QPushButton(QStringLiteral("② 运行 CalculiX（4 号）"), page);
-    m_postBtn = new QPushButton(QStringLiteral("③ 应力云图（6 号）"), page);
-    m_exportBtn = new QPushButton(QStringLiteral("④ 保存/导出（7 号）"), page);
-    m_meshBtn->setToolTip(QStringLiteral("调用 PVGeometry：build → suggestParams → mesh(C3D8) → 导出 model.inp"));
-    m_solveBtn->setToolTip(QStringLiteral("调用 PVSolver/OperatorsModel：写配置 → calculix_solver.py → ccx.exe → 解析 frd/dat"));
-    m_postBtn->setToolTip(QStringLiteral("打开 PVPostWindow 加载 result_<job>.csv 并显示应力云图"));
-    m_exportBtn->setToolTip(QStringLiteral("调用 PVProject：HDF5 工程文件 + pressure/result CSV + Markdown 校核报告"));
-    for (QPushButton *b : {m_meshBtn, m_solveBtn, m_postBtn, m_exportBtn})
-        btns->addWidget(b);
-    lay->addLayout(btns);
-    connect(m_meshBtn, &QPushButton::clicked, this, &PipeWizardDialog::onBuildMesh);
-    connect(m_solveBtn, &QPushButton::clicked, this, &PipeWizardDialog::onRunSolver);
-    connect(m_postBtn, &QPushButton::clicked, this, &PipeWizardDialog::onOpenPost);
-    connect(m_exportBtn, &QPushButton::clicked, this, &PipeWizardDialog::onExport);
+    lay->addWidget(m_handoffText);
     return page;
 }
 
@@ -588,6 +765,7 @@ void PipeWizardDialog::loadDefaults()
     m_lastFluid = FluidPreviewResult();
     m_fluidResult = FluidBackendResult();
     m_hasPreview = false;
+    m_paramsDirty = false;
     m_mesh = MeshData();
     m_meshReady = false;
     if (m_modelView)
@@ -604,7 +782,6 @@ void PipeWizardDialog::loadDefaults()
     updateMediumInfo();
     refreshPreviewView();
     refreshHandoffView();
-    updateStepButtons();
     updateFlowButtons();
 }
 
@@ -1065,102 +1242,37 @@ void PipeWizardDialog::refreshHandoffView()
     m_handoffText->setPlainText(lines.join(QStringLiteral("\n")));
 }
 
-// ============================ 导航交互 ============================
-
-void PipeWizardDialog::updateStepButtons()
-{
-    const int row = m_stack->currentIndex();
-    m_prevBtn->setEnabled(row > 0);
-    m_nextBtn->setEnabled(row < 4);
-    m_nextBtn->setText(row == 3 ? QStringLiteral("下一步：求解接口") : QStringLiteral("下一步"));
-}
-
-void PipeWizardDialog::onPrev()
-{
-    const int row = m_stack->currentIndex();
-    if (row <= 0)
-        return;
-    m_updatingUi = true;
-    m_stack->setCurrentIndex(row - 1);
-    m_steps->setCurrentRow(row - 1);
-    m_updatingUi = false;
-    updateStepButtons();
-}
-
-void PipeWizardDialog::onNext()
-{
-    const int row = m_stack->currentIndex();
-    if (row >= 4)
-        return;
-    if (!validateStep(row, true))
-        return;
-    if (row == 1 && m_hasPreview) {
-        // 材料修改后压力预览不依赖材料，仍保留；下游交接摘要会在进入时刷新
-    }
-    if (row == 2) {
-        refreshPreviewView();
-        refreshHandoffView();
-    }
-    m_updatingUi = true;
-    m_stack->setCurrentIndex(row + 1);
-    m_steps->setCurrentRow(row + 1);
-    m_updatingUi = false;
-    updateStepButtons();
-    if (row + 1 == 4) {
-        refreshHandoffView();
-        if (!m_meshReady && !m_solverBusy)
-            onBuildMesh(); // 进入第 5 页时自动建模/划网格，模型预览立即显示
-    }
-}
+// ============================ 工作台交互 ============================
 
 void PipeWizardDialog::onComputePreview()
 {
-    const int jump[] = {0, 1, 2};
-    for (int step : jump) {
-        if (!validateStep(step, true)) {
-            m_updatingUi = true;
-            m_stack->setCurrentIndex(step);
-            m_steps->setCurrentRow(step);
-            m_updatingUi = false;
-            updateStepButtons();
+    for (int step : {0, 1, 2}) {
+        if (!validateStep(step, true))
             return;
-        }
     }
+    m_paramsDirty = false;
     refreshPreviewView();
     refreshHandoffView();
-    m_updatingUi = true;
-    m_stack->setCurrentIndex(3);
-    m_steps->setCurrentRow(3);
-    m_updatingUi = false;
-    updateStepButtons();
-}
-
-void PipeWizardDialog::onStepClicked(int row)
-{
-    if (m_updatingUi || row < 0 || row >= m_stack->count())
-        return;
-    m_stack->setCurrentIndex(row);
-    updateStepButtons();
-    if (row == 3)
-        refreshPreviewView();
-    if (row == 4) {
-        refreshHandoffView();
-        if (!m_meshReady && !m_solverBusy)
-            onBuildMesh(); // 进入第 5 页时自动建模/划网格，模型预览立即显示
-    }
+    if (!m_selfTest)
+        onBuildMesh(); // 压力与三维模型同屏刷新
+    if (m_workspaceTabs)
+        m_workspaceTabs->setCurrentIndex(0);
 }
 
 void PipeWizardDialog::onReset()
 {
     loadDefaults();
-    m_updatingUi = true;
-    m_stack->setCurrentIndex(0);
-    m_steps->setCurrentRow(0);
-    m_updatingUi = false;
-    updateStepButtons();
+    if (m_workspaceTabs)
+        m_workspaceTabs->setCurrentIndex(0);
     m_banner->setText(QStringLiteral(
-        "<b>压力管道应力分析（PipeStress）</b>　"
+        "<b>压力管道应力分析</b>　"
         "<span style='color:#4a5568;'>已恢复默认参数（V-004/V-005 基准：DN500 水，Q=200 m³/h，H=408 m，p_ext=101.325 kPa）。</span>"));
+    if (m_statusLabel)
+        m_statusLabel->setText(QStringLiteral("已恢复默认参数 · DN500 水 · Q=200 m³/h · H=408 m"));
+    QTimer::singleShot(0, this, [this]() {
+        if (!m_selfTest && !m_hasPreview)
+            onComputePreview();
+    });
 }
 
 // ============================ 对外数据访问 ============================
@@ -1265,37 +1377,39 @@ void PipeWizardDialog::appendLog(const QString &line)
     const QString stamped = QStringLiteral("[%1] %2")
                                 .arg(QDateTime::currentDateTime().toString(QStringLiteral("HH:mm:ss")), line);
     m_pipelineLog << stamped;
+    if (m_statusLabel)
+        m_statusLabel->setText(stamped.left(160));
     refreshHandoffView();
 }
 
 void PipeWizardDialog::updateFlowButtons()
 {
-    if (m_meshBtn)
+    if (m_meshBtn) {
         m_meshBtn->setEnabled(!m_solverBusy);
+        m_meshBtn->setText(QStringLiteral("生成网格"));
+    }
     if (m_solveBtn) {
-        m_solveBtn->setEnabled(m_meshReady && m_hasPreview && !m_solverBusy);
-        m_solveBtn->setText(m_solverBusy ? QStringLiteral("② 求解中…")
-                                         : QStringLiteral("② 运行 CalculiX（4 号）"));
+        m_solveBtn->setEnabled(m_meshReady && m_hasPreview && !m_paramsDirty && !m_solverBusy);
+        m_solveBtn->setText(m_solverBusy ? QStringLiteral("求解中…")
+                                         : QStringLiteral("运行求解"));
     }
     const bool haveResult = m_solverDone && !m_resultCsvPath.isEmpty();
-    if (m_postBtn)
-        m_postBtn->setEnabled(haveResult);
-    if (m_exportBtn)
-        m_exportBtn->setEnabled(haveResult);
+    if (m_postBtn) {
+        m_postBtn->setEnabled(haveResult && !m_paramsDirty);
+        m_postBtn->setText(QStringLiteral("应力云图"));
+    }
+    if (m_exportBtn) {
+        m_exportBtn->setEnabled(haveResult && !m_paramsDirty);
+        m_exportBtn->setText(QStringLiteral("导出报告"));
+    }
 }
 
 void PipeWizardDialog::onBuildMesh()
 {
     if (m_solverBusy)
         return;
-    if (!validateStep(0, true)) {
-        m_updatingUi = true;
-        m_stack->setCurrentIndex(0);
-        m_steps->setCurrentRow(0);
-        m_updatingUi = false;
-        updateStepButtons();
+    if (!validateStep(0, true))
         return;
-    }
     const PipeGeometry g = geometryInput();
     ensureWorkDir();
 
@@ -1367,12 +1481,12 @@ void PipeWizardDialog::onRunSolver()
     if (m_solverBusy)
         return;
     if (!m_meshReady) {
-        QMessageBox::information(this, QStringLiteral("尚未网格"), QStringLiteral("请先点击“① 生成模型/网格”。"));
+        QMessageBox::information(this, QStringLiteral("尚未网格"), QStringLiteral("请先点击工具栏“生成网格”。"));
         return;
     }
     if (!m_hasPreview) {
         if (!validateStep(2, true)) {
-            QMessageBox::information(this, QStringLiteral("流体工况未就绪"), QStringLiteral("请先完成并校验前三步（尤其流体工况）。"));
+            QMessageBox::information(this, QStringLiteral("流体工况未就绪"), QStringLiteral("请先完成左侧参数并计算压力。"));
             return;
         }
     }
@@ -1748,11 +1862,8 @@ void PipeWizardDialog::runSelfTest()
                            saved ? QDir(m_workDir).filePath(QStringLiteral("model_view.png"))
                                  : QStringLiteral("PNG 导出失败")));
     }
-    m_updatingUi = true;
-    m_stack->setCurrentIndex(4);
-    m_steps->setCurrentRow(4);
-    m_updatingUi = false;
-    updateStepButtons();
+    if (m_workspaceTabs)
+        m_workspaceTabs->setCurrentIndex(0);
     onRunSolver();
     if (!m_solverBusy && !m_solverDone) {
         m_selfTestFailed = true;

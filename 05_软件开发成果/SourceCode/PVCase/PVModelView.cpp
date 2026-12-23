@@ -1,6 +1,7 @@
 #include "PVModelView.h"
 
 #include <QFont>
+#include <QLinearGradient>
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPixmap>
@@ -252,29 +253,41 @@ void PVModelView::paintEvent(QPaintEvent *event)
 {
     Q_UNUSED(event);
     QPainter p(this);
-    p.fillRect(rect(), QColor(247, 249, 252));
-    p.setPen(QColor(210, 216, 226));
+    QLinearGradient bg(0, 0, 0, height());
+    bg.setColorAt(0.0, QColor(39, 48, 63));
+    bg.setColorAt(1.0, QColor(19, 25, 35));
+    p.fillRect(rect(), bg);
+
+    // 工程网格底纹（仅装饰）
+    p.setPen(QPen(QColor(255, 255, 255, 14), 1));
+    for (int x = 24; x < width(); x += 44)
+        p.drawLine(x, 46, x, height() - 30);
+    for (int y = 52; y < height() - 30; y += 44)
+        p.drawLine(1, y, width() - 2, y);
+    p.setPen(QColor(68, 83, 104));
     p.drawRect(rect().adjusted(0, 0, -1, -1));
 
     // 标题
     QFont f = p.font();
     f.setBold(true);
+    f.setPointSize(8);
     p.setFont(f);
-    p.setPen(QColor(32, 42, 56));
+    p.setPen(QColor(150, 195, 240));
     p.drawText(QRect(12, 8, width() - 24, 20), Qt::AlignLeft | Qt::AlignVCenter,
-               QStringLiteral("3 号模型 / 网格三维预览（PVGeometry）"));
+               QStringLiteral("MODEL VIEW  ·  PVGeometry 网格"));
     f.setBold(false);
+    f.setPointSize(9);
     p.setFont(f);
 
     if (m_faces.empty()) {
-        p.setPen(QColor(120, 130, 145));
-        p.drawText(rect().adjusted(20, 40, -20, -20), Qt::AlignCenter,
-                   QStringLiteral("尚未生成模型与网格\n\n点击下方「① 生成模型/网格（3 号）」后在此显示三维模型\n（左键拖动旋转 · 滚轮缩放）"));
+        p.setPen(QColor(142, 160, 182));
+        p.drawText(rect().adjusted(20, 44, -20, -28), Qt::AlignCenter,
+                   QStringLiteral("尚未生成模型与网格\n\n在左侧设置管径 / 壁厚 / 长度后，点击工具栏「生成网格」\n左键拖动旋转 · 滚轮缩放 · 双击复位"));
         return;
     }
 
     if (!m_info.isEmpty()) {
-        p.setPen(QColor(74, 85, 104));
+        p.setPen(QColor(170, 191, 215));
         p.drawText(QRect(12, 28, width() - 24, 18), Qt::AlignLeft | Qt::AlignVCenter, m_info);
     }
 
@@ -369,26 +382,26 @@ void PVModelView::paintEvent(QPaintEvent *event)
         poly.reserve(fc.n);
         for (int j = 0; j < fc.n; ++j)
             poly << QPointF(px[size_t(fc.v[j])], py[size_t(fc.v[j])]);
-        const int r = std::min(255, int(30 + 110 * vf.shade));
-        const int g = std::min(255, int(35 + 146 * vf.shade));
-        const int b = std::min(255, int(40 + 206 * vf.shade));
+        const int r = std::min(255, int(58 + 138 * vf.shade));
+        const int g = std::min(255, int(96 + 126 * vf.shade));
+        const int b = std::min(255, int(132 + 106 * vf.shade));
         const QColor c(r, g, b);
-        QPen pen(c.darker(118));
-        pen.setWidthF(0.6);
+        QPen pen(QColor(18, 30, 44));
+        pen.setWidthF(0.55);
         p.setPen(pen);
         p.setBrush(c);
         p.drawPolygon(poly);
     }
 
     // 底部说明
-    p.setPen(QColor(74, 85, 104));
+    p.setPen(QColor(166, 186, 210));
     if (m_exaggerate && m_radialK > 1.0001)
         p.drawText(QRect(12, height() - 24, width() - 24, 18), Qt::AlignLeft | Qt::AlignVCenter,
                    QStringLiteral("径向示意放大 ×%1（非真实比例，仅便于观察模型）").arg(m_radialK <= 9.95 ? QString::number(m_radialK, 'f', 1) : QString::number(int(std::lround(m_radialK)))));
     else
         p.drawText(QRect(12, height() - 24, width() - 24, 18), Qt::AlignLeft | Qt::AlignVCenter,
                    QStringLiteral("真实比例（1:1）"));
-    p.setPen(QColor(140, 150, 165));
+    p.setPen(QColor(126, 145, 168));
     p.drawText(QRect(12, height() - 24, width() - 24, 18), Qt::AlignRight | Qt::AlignVCenter,
                QStringLiteral("左键拖动旋转 · 滚轮缩放 · 双击复位"));
 }

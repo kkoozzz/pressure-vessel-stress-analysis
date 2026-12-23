@@ -17,9 +17,9 @@ class QCheckBox;
 class QComboBox;
 class QLabel;
 class QLineEdit;
-class QListWidget;
 class QPushButton;
-class QStackedWidget;
+class QScrollArea;
+class QTabWidget;
 class QTextEdit;
 
 namespace PV {
@@ -40,9 +40,10 @@ private:
     bool m_hasData = false;
 };
 
-// 压力管道应力分析向导式主对话框（2 号：总体设计 / 界面及交互）。
-// 页面顺序：①管道几何 → ②材料与许用应力 → ③流体工况 → ④压力结果预览 → ⑤求解与结果接口占位。
-// 关键约束：界面不提供“管内压力”输入框；压力只能由③流体工况派生，结构侧只用净压 Δp。
+// 压力管道应力分析工作台主窗口（2 号：总体设计 / 界面及交互）。
+// FastCAE 风格单页工作台：左侧统一参数面板（几何/材料/流体工况同屏），
+// 中央三维模型/网格视图，底部结果与求解日志页签，顶部流程工具栏。
+// 关键约束：界面不提供“管内压力”输入框；压力只能由流体工况派生，结构侧只用净压 Δp。
 class PipeWizardDialog : public QDialog
 {
 public:
@@ -67,10 +68,9 @@ private:
     QWidget *buildFluidPage();
     QWidget *buildPreviewPage();
     QWidget *buildHandoffPage();
-    QLineEdit *makeEdit(const QString &text, int minWidth = 150);
+    QLineEdit *makeEdit(const QString &text, int minWidth = 90);
 
     void loadDefaults();
-    void updateStepButtons();
     void updateSourceUnit();
     void updateMediumInfo();
     void applyGrade(int index);
@@ -89,11 +89,8 @@ private:
     void updateFlowButtons();
 
     // 槽（使用函数指针连接，无需 Q_OBJECT / moc）
-    void onNext();
-    void onPrev();
     void onReset();
     void onComputePreview();
-    void onStepClicked(int row);
 
     // 校验与数据收集（复用 PVValidation；全角数字按 R-004 先归一化）
     bool readField(QLineEdit *edit, const QString &field, const QString &unit,
@@ -173,19 +170,18 @@ private:
     FluidBackendResult m_fluidResult;
     QStringList m_pipelineLog;
 
-    // 框架与导航
-    QListWidget *m_steps = nullptr;
-    QStackedWidget *m_stack = nullptr;
+    // 工作台框架（单页 FastCAE 风格）
+    QScrollArea *m_paramScroll = nullptr;
+    QTabWidget *m_workspaceTabs = nullptr;
     QLabel *m_banner = nullptr;
-    QPushButton *m_prevBtn = nullptr;
-    QPushButton *m_nextBtn = nullptr;
-    QPushButton *m_previewBtn = nullptr;
+    QLabel *m_statusLabel = nullptr;
     QPushButton *m_resetBtn = nullptr;
-    QPushButton *m_closeBtn = nullptr;
+    QPushButton *m_previewBtn = nullptr;
 
     FluidPreviewResult m_lastFluid;
     bool m_hasPreview = false;
     bool m_updatingUi = false;
+    bool m_paramsDirty = false;
 
     // 离屏自测状态
     bool m_selfTest = false;
