@@ -2,17 +2,20 @@
 
 ## 1. 模块目录与负责人（`SourceCode/` 下）
 
+> 下表按 **V1.0 实际代码目录**填写（原规划的 `PVGeometry / PVPost / PVData` 占位目录已并入实际目录，避免重复）。
+
 | 目录 | 职责 | 关键类 / 对外接口 | 负责人 |
 |---|---|---|---|
-| `PVCase/` | 材料与工况、压力边界导入（只读）、约束 | `PVCasePanel`、`PVLoadCase`；`setPressureFromFluid(rows)` | 2 号 |
-| `PVGeometry/` | 参数化建模、Gmsh 网格、网格质量检查 | `PVModelBuilder`；`build(...)`、`mesh(h)` | 3 号 |
-| `PVSolver/` | 生成 `.inp`、调 `ccx.exe`、解析 `.frd/.dat` | `InpWriter`、`OperatorCalculiXSolve`、`FrdParser`；`run(job)` | 4 号 |
-| `PVFluid/` | 物性插值、Re 判别、损失、逐段推进、汽蚀/外压 | `PressureSolver`、`FluidLibrary`；`solve(case) -> PressureResult` | 5 号 |
-| `PVPost/` | 云图、壁厚路径线性化、曲线 | `PVPostView`、`PathLinearize`；`show(result)` | 6 号 |
-| `PVData/` | HDF5 存取、CSV/报告导出、集成打包 | `PVProject`、`ReportWriter`；`save/load`、`export` | 7 号 |
+| `PVCase/` | 材料与工况、压力边界导入（只读）、约束；界面骨架（目标 `PVUI`） | `PipeWizardDialog`、`PVLoadCase`；`setPressureFromFluid(rows)` | 2 号 |
+| `PVModelBuilder/` | 参数化建模、Gmsh 网格、网格质量检查 | `PVModelBuilder`；`build(...)`、`mesh(h)` | 3 号 |
+| `PVSolver/`、`OperatorsModel/` | 生成 `.inp`、调 `ccx.exe`、解析 `.frd/.dat`（C++ 封装 + Python 求解链） | `CalculiXProcess`、`OperatorCalculiXSolve`、`calculix_solver.py`；`run(job)` | 4 号 |
+| `PVFluid/` | 物性插值、Re 判别、损失、逐段推进、汽蚀/外压（Python） | `PressureSolver`、`FluidLibrary`；`solve(case) -> PressureResult` | 5 号 |
+| `PVPostView/` | 云图、壁厚路径线性化、曲线 | `PVPostView`、`PVPostCalc`、`PVFrdReader`；`show(result)` | 6 号 |
+| `PVProject/` | HDF5 存取、CSV/报告导出、集成打包 | `PVProjectIO`、`PVReportWriter`；`save/load`、`export` | 7 号 |
 | `PVValidation/` | 输入校验、错误码、日志（纯库，可单测） | `PVValidator`；`validate(field, value) -> Code` | 1 号 |
 
-每个模块目录内必须有 `README.md`（职责、负责人、接口、编译方法、提交范围），模板见上述七个目录现有内容。
+每个模块目录内必须有 `README.md`（职责、负责人、接口、编译方法、提交范围）。
+总装构建与各模块测试结果见 `SourceCode/README.md`、`TestCases/V1.0_总装构建与测试记录_20261223.md`。
 
 ## 2. 其他子目录
 
