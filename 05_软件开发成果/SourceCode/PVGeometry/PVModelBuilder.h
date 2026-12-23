@@ -41,6 +41,10 @@ public:
     // 网格质量检查（雅可比/体积、长宽比、四面体 Skewness；阈值见 README §5）
     static BuildResult assessMeshQuality(const MeshData& m, MeshQualityReport& rep);
 
+    // 导出当前已 build 模型的 OCC 中空实体 STEP（直管/弯头/三通/多弯头/弯头+支管组合）。
+    // 供 FastCAE 建模接口（FITK InterfaceGeometry 的 FGTImport 几何命令）与外部三维显示使用。
+    BuildResult exportGeometryStep(const std::string& stepPath) const;
+
     // 调试导出：只写 *NODE / *ELEMENT
     bool exportMeshInp(const MeshData& m, const std::string& path) const;
 

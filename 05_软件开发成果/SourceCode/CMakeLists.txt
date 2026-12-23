@@ -25,6 +25,10 @@ set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
 set(CMAKE_LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/lib")
 set(CMAKE_ARCHIVE_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/lib")
 
+# FastCAE/FITK 接入（可选）：设置后 3 号 PVGeometry 同时编译 FITK 组件/操作器 OBJECT 库（PVGeometryFITK）
+# 例：-DPV_FASTCAE_SOURCE_DIR=E:/APPRadioss 或 <FastCAE 基座根目录>
+set(PV_FASTCAE_SOURCE_DIR "" CACHE PATH "FastCAE/FITK 应用根目录（含 FITK_Kernel/FITK_Interface/FITK_Component），可选")
+
 # 第三方依赖默认路径（可用 -D 覆盖，按本机实际安装位置调整）
 if(NOT DEFINED OCC_DIR)
     set(OCC_DIR "D:/FastCAETools/Win64/OCC" CACHE PATH "OpenCASCADE 根目录（含 include/ 与 lib/）")
