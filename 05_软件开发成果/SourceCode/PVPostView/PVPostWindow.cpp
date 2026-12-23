@@ -3,6 +3,7 @@
 #include "PVContourWidget.h"
 #include "PVCurveWidget.h"
 #include "PVFrdReader.h"
+#include "PVStress3DView.h"
 
 #include <QCheckBox>
 #include <QComboBox>
@@ -35,21 +36,25 @@ void PVPostWindow::buildUi()
     root->setContentsMargins(10, 10, 10, 8);
     root->setSpacing(6);
 
-    // 顶部：文件选择
-    auto *topBar = new QHBoxLayout();
-    auto *openResultBtn = new QPushButton(QStringLiteral("打开结果文件 (.frd / result_<job>.csv)"));
+    // 顶部：文件选择（嵌入 PVUI 工作台时隐藏，由工作台自动加载当前结果）
+    m_topBar = new QWidget();
+    auto *topBar = new QHBoxLayout(m_topBar);
+    topBar->setContentsMargins(0, 0, 0, 0);
+    auto *openResultBtn = new QPushButton(QStringLiteral("打开结果文件"));
+    openResultBtn->setToolTip(QStringLiteral("支持 CalculiX .frd 或平台导出的 result_<job>.csv"));
     openResultBtn->setObjectName(QStringLiteral("btnOpenResult"));
     m_fileLabel = new QLabel(QStringLiteral("未加载结果文件"));
-    m_fileLabel->setStyleSheet(QStringLiteral("color:#444;"));
-    auto *openPressureBtn = new QPushButton(QStringLiteral("打开压力结果 (pressure_<job>.csv)"));
+    m_fileLabel->setStyleSheet(QStringLiteral("color:#445;"));
+    auto *openPressureBtn = new QPushButton(QStringLiteral("打开压力结果"));
+    openPressureBtn->setToolTip(QStringLiteral("选择 pressure_<job>.csv，用于绘制沿程压降曲线"));
     openPressureBtn->setObjectName(QStringLiteral("btnOpenPressure"));
     m_pressureLabel = new QLabel(QStringLiteral("未加载压力结果"));
-    m_pressureLabel->setStyleSheet(QStringLiteral("color:#444;"));
+    m_pressureLabel->setStyleSheet(QStringLiteral("color:#445;"));
     topBar->addWidget(openResultBtn);
     topBar->addWidget(m_fileLabel, 1);
     topBar->addWidget(openPressureBtn);
     topBar->addWidget(m_pressureLabel, 1);
-    root->addLayout(topBar);
+    root->addWidget(m_topBar);
 
     // 结果摘要
     m_summaryLabel = new QLabel(QStringLiteral("请打开结果文件"));
@@ -64,20 +69,27 @@ void PVPostWindow::buildUi()
     auto *left = new QVBoxLayout();
     left->setSpacing(8);
 
-    // ---- 显示设置 ----
-    auto *displayGroup = new QGroupBox(QStringLiteral("显示设置"));
+    // ---- 云图设置 ----
+    auto *displayGroup = new QGroupBox(QStringLiteral("云图设置"));
     auto *displayForm = new QFormLayout(displayGroup);
     m_componentCombo = new QComboBox();
     m_componentCombo->addItems({QStringLiteral("等效应力 σ_eq"), QStringLiteral("环向应力 σ_θ"),
                                 QStringLiteral("轴向应力 σ_z"), QStringLiteral("合位移 |u|")});
+    m_componentCombo->setToolTip(QStringLiteral("等效应力（von Mises）：由三个方向应力合成，用于强度校核\n"
+                                                "环向应力：沿管道圆周方向\n轴向应力：沿管道轴线方向\n合位移：总变形量"));
     m_surfaceCombo = new QComboBox();
-    m_surfaceCombo->addItems({QStringLiteral("外壁展开 (θ–z)"), QStringLiteral("内壁展开 (θ–z)"),
-                              QStringLiteral("轴向剖面 (r–z)")});
+    m_surfaceCombo->addItems({QStringLiteral("外表面"), QStringLiteral("内表面"),
+                              QStringLiteral("半剖（显示壁厚）"), QStringLiteral("轴向剖面（二维）")});
+    m_surfaceCombo->setCurrentIndex(2);
+    m_surfaceCombo->setToolTip(QStringLiteral("半剖：切开朝向观察者的一半管壁，可同时看到内壁与壁厚方向的应力梯度（推荐）\n"
+                                              "外表面 / 内表面：在完整三维管壁上显示对应壁面结果\n"
+                                              "轴向剖面：沿壁厚剖开查看径向分布（显示在二维展开图页签）"));
     m_paletteCombo = new QComboBox();
-    m_paletteCombo->addItems({QStringLiteral("彩虹 (蓝→红)"), QStringLiteral("蓝–白–红"),
+    m_paletteCombo->addItems({QStringLiteral("彩虹（蓝→红）"), QStringLiteral("蓝–白–红"),
                               QStringLiteral("灰度")});
-    m_autoScaleCheck = new QCheckBox(QStringLiteral("自动色标"));
+    m_autoScaleCheck = new QCheckBox(QStringLiteral("自动色标（全局）"));
     m_autoScaleCheck->setChecked(true);
+    m_autoScaleCheck->setToolTip(QStringLiteral("按整个模型的最大/最小值统一色标，便于比较内壁、外壁与不同分量"));
     m_minSpin = new QDoubleSpinBox();
     m_maxSpin = new QDoubleSpinBox();
     for (QDoubleSpinBox *spin : {m_minSpin, m_maxSpin}) {
@@ -85,29 +97,34 @@ void PVPostWindow::buildUi()
         spin->setDecimals(4);
         spin->setSingleStep(1.0);
     }
-    displayForm->addRow(QStringLiteral("分量"), m_componentCombo);
-    displayForm->addRow(QStringLiteral("云图"), m_surfaceCombo);
+    m_minSpin->setToolTip(QStringLiteral("色标最小值（数值越小颜色越偏蓝）"));
+    m_maxSpin->setToolTip(QStringLiteral("色标最大值（数值越大颜色越偏红）"));
+    displayForm->addRow(QStringLiteral("显示分量"), m_componentCombo);
+    displayForm->addRow(QStringLiteral("显示位置"), m_surfaceCombo);
     displayForm->addRow(QStringLiteral("色带"), m_paletteCombo);
     displayForm->addRow(QString(), m_autoScaleCheck);
     displayForm->addRow(QStringLiteral("色标下限"), m_minSpin);
     displayForm->addRow(QStringLiteral("色标上限"), m_maxSpin);
     left->addWidget(displayGroup);
 
-    // ---- 路径线性化 ----
-    auto *linearGroup = new QGroupBox(QStringLiteral("路径线性化 (FR-08)"));
+    // ---- 应力线性化（沿壁厚分解） ----
+    auto *linearGroup = new QGroupBox(QStringLiteral("应力线性化"));
+    linearGroup->setToolTip(QStringLiteral("在选定轴向位置沿壁厚（内壁→外壁）提取应力，并分解为薄膜应力与弯曲应力"));
     auto *linearForm = new QFormLayout(linearGroup);
     m_sectionCombo = new QComboBox();
     m_sectionCombo->setObjectName(QStringLiteral("comboSection"));
-    linearForm->addRow(QStringLiteral("截面 z"), m_sectionCombo);
+    m_sectionCombo->setToolTip(QStringLiteral("选择用于线性化分解的管道横截面位置"));
+    linearForm->addRow(QStringLiteral("截面位置 z"), m_sectionCombo);
     left->addWidget(linearGroup);
 
     // ---- 导出 ----
     auto *exportGroup = new QGroupBox(QStringLiteral("导出"));
     auto *exportLayout = new QVBoxLayout(exportGroup);
     auto *btnPng = new QPushButton(QStringLiteral("导出当前云图 PNG"));
+    btnPng->setToolTip(QStringLiteral("导出当前正在查看的三维云图或二维云图"));
     auto *btnDefl = new QPushButton(QStringLiteral("导出挠度曲线 CSV"));
     auto *btnPress = new QPushButton(QStringLiteral("导出压降曲线 CSV"));
-    auto *btnLinear = new QPushButton(QStringLiteral("导出线性化 CSV"));
+    auto *btnLinear = new QPushButton(QStringLiteral("导出线性化结果 CSV"));
     for (QPushButton *b : {btnPng, btnDefl, btnPress, btnLinear})
         exportLayout->addWidget(b);
     left->addWidget(exportGroup);
@@ -120,6 +137,7 @@ void PVPostWindow::buildUi()
 
     // ---- 右侧标签页 ----
     m_tabs = new QTabWidget();
+    m_view3d = new PVStress3DView();
     m_contour = new PVContourWidget();
     m_deflection = new PVCurveWidget();
     m_pressure = new PVCurveWidget();
@@ -128,15 +146,21 @@ void PVPostWindow::buildUi()
     m_linearSummary->setWordWrap(true);
     m_linearSummary->setStyleSheet(QStringLiteral("color:#123; padding:4px;"));
 
-    m_tabs->addTab(m_contour, QStringLiteral("应力云图 (FR-07)"));
-    m_tabs->addTab(m_deflection, QStringLiteral("挠度沿管轴 (FR-09)"));
-    m_tabs->addTab(m_pressure, QStringLiteral("压降沿程 (FR-09)"));
+    m_tabs->addTab(m_view3d, QStringLiteral("三维云图"));
+    m_tabs->setTabToolTip(0, QStringLiteral("在三维管壁模型上显示应力/位移云图，可旋转、缩放"));
+    m_tabs->addTab(m_deflection, QStringLiteral("挠度曲线"));
+    m_tabs->setTabToolTip(1, QStringLiteral("沿管轴方向的合位移变化曲线"));
+    m_tabs->addTab(m_pressure, QStringLiteral("压降曲线"));
+    m_tabs->setTabToolTip(2, QStringLiteral("沿程净压变化曲线"));
     auto *linearPage = new QWidget();
     auto *linearPageLayout = new QVBoxLayout(linearPage);
     linearPageLayout->setContentsMargins(0, 0, 0, 0);
     linearPageLayout->addWidget(m_linearSummary);
     linearPageLayout->addWidget(m_linearCurve, 1);
-    m_tabs->addTab(linearPage, QStringLiteral("路径线性化 (FR-08)"));
+    m_tabs->addTab(linearPage, QStringLiteral("应力线性化"));
+    m_tabs->setTabToolTip(3, QStringLiteral("沿壁厚的薄膜应力与弯曲应力分解"));
+    m_tabs->addTab(m_contour, QStringLiteral("二维展开图"));
+    m_tabs->setTabToolTip(4, QStringLiteral("外壁/内壁 θ–z 展开云图或轴向 r–z 剖面云图"));
     body->addWidget(m_tabs, 1);
     root->addLayout(body, 1);
 
@@ -207,6 +231,13 @@ void PVPostWindow::setCurrentTab(int index)
 {
     if (m_tabs && index >= 0 && index < m_tabs->count())
         m_tabs->setCurrentIndex(index);
+}
+
+void PVPostWindow::setEmbeddedMode(bool embedded)
+{
+    if (m_topBar)
+        m_topBar->setVisible(!embedded);
+    setWindowTitle(QStringLiteral("PipeStress V1.2 — 应力云图与结果分析"));
 }
 
 void PVPostWindow::setDisplay(int componentIndex, int surfaceIndex, int paletteIndex)
@@ -355,22 +386,36 @@ void PVPostWindow::onContourSettingChanged()
         return;
     refreshContour();
     refreshLinearization();
+    if (m_surfaceCombo && m_surfaceCombo->currentIndex() == 3 && m_tabs && m_contour)
+        m_tabs->setCurrentWidget(m_contour);
 }
 
 void PVPostWindow::refreshContour()
 {
     if (!m_result.valid()) {
+        if (m_view3d)
+            m_view3d->clear();
         m_contour->clear();
         return;
     }
     const StressComponent comp = currentComponent();
-    const int surfaceMode = m_surfaceCombo->currentIndex(); // 0 外壁 1 内壁 2 剖面
+    const int surfaceMode = m_surfaceCombo->currentIndex(); // 0 外表面 1 内表面 2 半剖 3 轴向剖面
+
+    // 自动色标：使用整个模型/当前分量的全局最小与最大值，保证内壁、外壁与二维/三维显示一致可比
+    double globalMin = 1e300, globalMax = -1e300;
+    for (const NodeResult &nd : m_result.nodes) {
+        const double v = componentValue(nd, comp);
+        globalMin = std::min(globalMin, v);
+        globalMax = std::max(globalMax, v);
+    }
+    if (!(globalMax > globalMin))
+        globalMax = globalMin + 1.0;
 
     ContourMap map;
     QString title;
     QString xLabel;
     QString yLabel;
-    if (surfaceMode == 2) {
+    if (surfaceMode == 3) {
         map = buildSectionMap(m_result.nodes, comp);
         const QString kind = (comp == StressComponent::Displacement) ? QStringLiteral("位移云图")
                                                     : QStringLiteral("应力云图");
@@ -388,22 +433,35 @@ void PVPostWindow::refreshContour()
         yLabel = QStringLiteral("周向 θ (°)");
     }
 
-    m_contour->setPalette(static_cast<ColorPalette>(std::max(0, m_paletteCombo->currentIndex())));
-    m_contour->setAutoScale(m_autoScaleCheck->isChecked());
-
+    double shownMin = globalMin, shownMax = globalMax;
     if (m_autoScaleCheck->isChecked()) {
         m_updating = true;
-        m_minSpin->setValue(map.minValue);
-        m_maxSpin->setValue(map.maxValue);
-        const double step = std::max(1e-4, (map.maxValue - map.minValue) / 20.0);
+        m_minSpin->setValue(globalMin);
+        m_maxSpin->setValue(globalMax);
+        const double step = std::max(1e-4, (globalMax - globalMin) / 20.0);
         m_minSpin->setSingleStep(step);
         m_maxSpin->setSingleStep(step);
         m_updating = false;
-        m_contour->setScaleRange(map.minValue, map.maxValue);
     } else {
-        m_contour->setScaleRange(m_minSpin->value(), m_maxSpin->value());
+        shownMin = m_minSpin->value();
+        shownMax = m_maxSpin->value();
+        if (!(shownMax > shownMin))
+            shownMax = shownMin + 1.0;
     }
+
+    m_contour->setPalette(static_cast<ColorPalette>(std::max(0, m_paletteCombo->currentIndex())));
+    m_contour->setAutoScale(false);
+    m_contour->setScaleRange(shownMin, shownMax);
     m_contour->setMap(map, title, xLabel, yLabel, componentUnit(comp));
+
+    if (m_view3d) {
+        m_view3d->setResult(m_result);
+        m_view3d->setComponent(comp);
+        m_view3d->setSurfaceMode(surfaceMode <= 2 ? surfaceMode : 0);
+        m_view3d->setPalette(std::max(0, m_paletteCombo->currentIndex()));
+        m_view3d->setExaggerateRadial(true);
+        m_view3d->setScaleRange(shownMin, shownMax);
+    }
 }
 
 void PVPostWindow::refreshDeflection()
@@ -466,9 +524,13 @@ void PVPostWindow::refreshLinearization()
 
 bool PVPostWindow::exportContourPng(const QString &path)
 {
-    if (!m_contour->hasMap())
-        return false;
-    return m_contour->savePng(path);
+    if (m_tabs && m_view3d && m_tabs->currentWidget() == m_view3d && m_view3d->hasModel())
+        return m_view3d->savePng(path);
+    if (m_contour && m_contour->hasMap())
+        return m_contour->savePng(path);
+    if (m_view3d && m_view3d->hasModel())
+        return m_view3d->savePng(path);
+    return false;
 }
 
 bool PVPostWindow::exportDeflectionCsv(const QString &path)

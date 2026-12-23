@@ -14,6 +14,7 @@ class QTabWidget;
 namespace PV {
 
 class PVContourWidget;
+class PVStress3DView;
 class PVCurveWidget;
 
 // PVPostWindow：后处理主窗口（可作为独立演示程序，也可由 PVUI 以嵌入/弹窗方式调用）
@@ -30,8 +31,9 @@ public:
     bool loadResultFile(const QString &path);   // .frd 或 result_<job>.csv
     bool loadPressureFile(const QString &path); // pressure_<job>.csv
     void showResult(const PostResultSet &result);
-    void setCurrentTab(int index);              // 0 云图 1 挠度 2 压降 3 线性化
+    void setCurrentTab(int index);              // 0 三维云图 1 挠度 2 压降 3 线性化 4 二维展开图
     void setDisplay(int componentIndex, int surfaceIndex, int paletteIndex); // 预置云图显示设置
+    void setEmbeddedMode(bool embedded);       // 嵌入 PVUI 工作台时隐藏文件栏，只保留结果查看
 
     const PostResultSet &resultSet() const { return m_result; }
     const QVector<PressureRow> &pressureRows() const { return m_pressureRows; }
@@ -57,6 +59,7 @@ private:
     StressComponent currentComponent() const;
     QString defaultJobName() const;
 
+    QWidget *m_topBar = nullptr;
     QLabel *m_fileLabel = nullptr;
     QLabel *m_pressureLabel = nullptr;
     QLabel *m_summaryLabel = nullptr;
@@ -71,6 +74,7 @@ private:
     QDoubleSpinBox *m_maxSpin = nullptr;
 
     QTabWidget *m_tabs = nullptr;
+    PVStress3DView *m_view3d = nullptr;
     PVContourWidget *m_contour = nullptr;
     PVCurveWidget *m_deflection = nullptr;
     PVCurveWidget *m_pressure = nullptr;

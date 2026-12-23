@@ -179,7 +179,7 @@ void PressurePlot::paintEvent(QPaintEvent *event)
 
 PipeWizardDialog::PipeWizardDialog(QWidget *parent) : QDialog(parent)
 {
-    setWindowTitle(QStringLiteral("PipeStress V1.1 · 压力管道应力分析工作台"));
+    setWindowTitle(QStringLiteral("PipeStress V1.2 · 压力管道应力分析工作台"));
     setWindowFlags(windowFlags() | Qt::WindowMinMaxButtonsHint | Qt::WindowCloseButtonHint);
     setSizeGripEnabled(true);
     setMinimumSize(1100, 700);
@@ -276,7 +276,7 @@ QLabel#metricSub { color:#6b7a8d; font-size:8pt; }
     titleCol->addWidget(sub);
     hl->addLayout(titleCol);
     hl->addStretch(1);
-    auto *verLabel = new QLabel(QStringLiteral("V1.1 全模块联调"), header);
+    auto *verLabel = new QLabel(QStringLiteral("V1.2 界面优化"), header);
     verLabel->setStyleSheet(QStringLiteral("color:#cfe3ff;border:1px solid #3c5a7c;border-radius:3px;padding:3px 8px;"));
     hl->addWidget(verLabel);
     m_resetBtn = new QPushButton(QStringLiteral("恢复默认"), header);
@@ -303,19 +303,19 @@ QLabel#metricSub { color:#6b7a8d; font-size:8pt; }
 
     m_previewBtn = new QPushButton(QStringLiteral("计算压力"), toolbar);
     m_previewBtn->setObjectName(QStringLiteral("primaryBtn"));
-    m_previewBtn->setToolTip(QStringLiteral("校验几何/材料/流体参数，调用 5 号 PVFluid 计算逐段压力并刷新预览"));
+    m_previewBtn->setToolTip(QStringLiteral("校验几何、材料与流体参数，计算入口/出口压力和压降并刷新结果"));
     m_meshBtn = new QPushButton(QStringLiteral("生成网格"), toolbar);
     m_meshBtn->setObjectName(QStringLiteral("toolBtn"));
-    m_meshBtn->setToolTip(QStringLiteral("调用 3 号 PVGeometry：build → suggestParams → mesh(C3D8) → 导出 model.inp"));
+    m_meshBtn->setToolTip(QStringLiteral("按当前管道尺寸生成 C3D8 网格并写入计算模型"));
     m_solveBtn = new QPushButton(QStringLiteral("运行求解"), toolbar);
     m_solveBtn->setObjectName(QStringLiteral("toolBtn"));
-    m_solveBtn->setToolTip(QStringLiteral("调用 4 号 PVSolver/CalculiX：写配置 → 求解 → 解析 frd/dat"));
+    m_solveBtn->setToolTip(QStringLiteral("调用 CalculiX 求解器，计算管道应力与变形"));
     m_postBtn = new QPushButton(QStringLiteral("应力云图"), toolbar);
     m_postBtn->setObjectName(QStringLiteral("toolBtn"));
-    m_postBtn->setToolTip(QStringLiteral("打开 6 号 PVPostWindow 显示应力云图"));
+    m_postBtn->setToolTip(QStringLiteral("查看三维应力云图、挠度/压降曲线与应力线性化结果"));
     m_exportBtn = new QPushButton(QStringLiteral("导出报告"), toolbar);
     m_exportBtn->setObjectName(QStringLiteral("toolBtn"));
-    m_exportBtn->setToolTip(QStringLiteral("调用 7 号 PVProject：HDF5 工程文件 + CSV + Markdown 校核报告"));
+    m_exportBtn->setToolTip(QStringLiteral("选择导出文件夹，生成工程文件（HDF5）、CSV 数据与 Markdown 校核报告"));
     tb->addWidget(m_previewBtn);
     tb->addWidget(m_meshBtn);
     tb->addWidget(m_solveBtn);
@@ -333,7 +333,7 @@ QLabel#metricSub { color:#6b7a8d; font-size:8pt; }
     m_banner->setTextFormat(Qt::RichText);
     m_banner->setStyleSheet(QStringLiteral("background:#eaf2fb;color:#284a6d;border-bottom:1px solid #cbdcf0;padding:5px 12px;"));
     m_banner->setText(QStringLiteral(
-        "<b>压力管道应力分析</b>　按《需求规格 v1.3》：压力由流体工况计算得到，界面不提供管内压力直填入口；结构侧只接收净压 Δp = p_abs − p_ext。"));
+        "<b>压力管道应力分析</b>　操作顺序：设定管道几何与流体工况 → <b>计算压力</b> → <b>生成网格</b> → <b>运行求解</b> → 查看<b>应力云图</b> / <b>导出报告</b>。管内压力由流体工况自动计算，无需手工输入。"));
     root->addWidget(m_banner);
 
     // ── 主工作区：左参数 / 右视图与结果 ──
@@ -384,7 +384,7 @@ QLabel#metricSub { color:#6b7a8d; font-size:8pt; }
     vpH->setSpacing(8);
     auto *vpTitle = new QLabel(QStringLiteral("三维模型 / 网格视图"), vpHead);
     vpTitle->setObjectName(QStringLiteral("panelTitle"));
-    auto *vpSub = new QLabel(QStringLiteral("PVGeometry · gmsh / C3D8"), vpHead);
+    auto *vpSub = new QLabel(QStringLiteral("等直管模型 · C3D8 实体单元"), vpHead);
     vpSub->setObjectName(QStringLiteral("statusText"));
     vpH->addWidget(vpTitle);
     vpH->addWidget(vpSub);
@@ -407,7 +407,7 @@ QLabel#metricSub { color:#6b7a8d; font-size:8pt; }
     m_workspaceTabs = new QTabWidget(m_rightSplit);
     m_workspaceTabs->setMinimumHeight(270);
     m_workspaceTabs->addTab(buildPreviewPage(), QStringLiteral("压力结果"));
-    m_workspaceTabs->addTab(buildHandoffPage(), QStringLiteral("求解与日志"));
+    m_workspaceTabs->addTab(buildHandoffPage(), QStringLiteral("计算日志"));
     m_rightSplit->addWidget(m_workspaceTabs);
     m_rightSplit->setStretchFactor(0, 3);
     m_rightSplit->setStretchFactor(1, 2);
@@ -427,6 +427,8 @@ QLabel#metricSub { color:#6b7a8d; font-size:8pt; }
             m_viewportCard->setVisible(!cloud);
         if (m_rightSplit)
             m_rightSplit->setSizes(cloud ? QList<int>{0, 700} : QList<int>{410, 330});
+        if (m_postBtn)
+            m_postBtn->setText(cloud ? QStringLiteral("← 返回建模") : QStringLiteral("应力云图"));
     });
 
     // ── 底部状态栏 ──
@@ -437,7 +439,7 @@ QLabel#metricSub { color:#6b7a8d; font-size:8pt; }
     sl->setContentsMargins(12, 0, 12, 0);
     m_statusLabel = new QLabel(QStringLiteral("就绪 · 默认算例：DN500 水，Q=200 m³/h，H=408 m"), statusBar);
     m_statusLabel->setObjectName(QStringLiteral("statusText"));
-    auto *rightTag = new QLabel(QStringLiteral("PVCase · 2 号界面工作台"), statusBar);
+    auto *rightTag = new QLabel(QStringLiteral("压力管道应力分析工作台"), statusBar);
     rightTag->setObjectName(QStringLiteral("statusText"));
     sl->addWidget(m_statusLabel);
     sl->addStretch(1);
@@ -499,10 +501,10 @@ QWidget *PipeWizardDialog::buildGeometryPage()
     lay->setContentsMargins(0, 0, 0, 0);
     lay->setSpacing(4);
 
-    auto *box = new QGroupBox(QStringLiteral("管道几何  ·  FR-01"), page);
+    auto *box = new QGroupBox(QStringLiteral("管道几何"), page);
     box->setToolTip(QStringLiteral(
-        "单位 mm；D 允许 60~2000，t 允许 1~50；t > D/20 仅提示薄壁假设不满足。"
-        "弯头角度仅支持 45° 或 90°，R_b ≥ 1.5D 为长半径；勾选支管后填写 D_b/t_b/L_b/z_b。"));
+        "单位 mm；外径 D 允许 60~2000，壁厚 t 允许 1~50；t > D/20 仅提示薄壁假设不满足。"
+        "当前版本三维建模与结构求解按等直管（C3D8 实体单元）进行。"));
     auto *form = new QFormLayout(box);
     form->setContentsMargins(10, 13, 8, 8);
     form->setLabelAlignment(Qt::AlignRight | Qt::AlignVCenter);
@@ -526,6 +528,7 @@ QWidget *PipeWizardDialog::buildGeometryPage()
     m_bendAngle = makeEdit(QStringLiteral("90"));
     m_bendRb = makeEdit(QStringLiteral("762"));
     m_hasBranch = new QCheckBox(QStringLiteral("含支管（三通）"), box);
+    m_hasBranch->hide(); // 当前版本按等直管建模，支管开关不展示（保留默认值供数据模型使用）
     m_branchDb = makeEdit(QStringLiteral("108"));
     m_branchTb = makeEdit(QStringLiteral("6"));
     m_branchLb = makeEdit(QStringLiteral("1000"));
@@ -540,13 +543,13 @@ QWidget *PipeWizardDialog::buildGeometryPage()
     addUnitRow(QStringLiteral("外径 D"), m_D, QStringLiteral("mm"));
     addUnitRow(QStringLiteral("壁厚 t"), m_t, QStringLiteral("mm"));
     addUnitRow(QStringLiteral("计算管长 L"), m_L, QStringLiteral("mm"));
-    addUnitRow(QStringLiteral("弯头角度"), m_bendAngle, QStringLiteral("°"));
-    addUnitRow(QStringLiteral("弯头曲率半径 R_b"), m_bendRb, QStringLiteral("mm"));
-    form->addRow(QString(), m_hasBranch);
-    addUnitRow(QStringLiteral("支管外径 D_b"), m_branchDb, QStringLiteral("mm"));
-    addUnitRow(QStringLiteral("支管壁厚 t_b"), m_branchTb, QStringLiteral("mm"));
-    addUnitRow(QStringLiteral("支管长度 L_b"), m_branchLb, QStringLiteral("mm"));
-    addUnitRow(QStringLiteral("支管位置 z_b"), m_branchZ, QStringLiteral("mm"));
+    // 说明：弯头/三通字段（m_bendAngle 等）仍保留默认值供数据模型与报告使用，
+    // 但当前三维建模与求解固定为等直管 C3D8，界面不再展示未被求解使用的输入项，避免误导。
+    auto *geoNote = new QLabel(QStringLiteral(
+        "说明：本版本按等直管建模并求解（C3D8 实体单元），暂不含弯头与支管的三维建模。"), box);
+    geoNote->setWordWrap(true);
+    geoNote->setStyleSheet(QStringLiteral("color:#6b7a8d;font-size:8pt;padding-top:2px;"));
+    form->addRow(QString(), geoNote);
     lay->addWidget(box);
 
     m_geoStatus = new QLabel(QStringLiteral("尚未校验"), page);
@@ -563,7 +566,7 @@ QWidget *PipeWizardDialog::buildMaterialPage()
     lay->setContentsMargins(0, 0, 0, 0);
     lay->setSpacing(4);
 
-    auto *box = new QGroupBox(QStringLiteral("材料与许用应力  ·  FR-04"), page);
+    auto *box = new QGroupBox(QStringLiteral("材料与许用应力"), page);
     box->setToolTip(QStringLiteral("许用应力来源随材料属性一并写入 inp / HDF5 / 校核报告；牌号自动回填，手工修改后切为自定义。"));
     auto *form = new QFormLayout(box);
     form->setContentsMargins(10, 13, 8, 8);
@@ -630,9 +633,9 @@ QWidget *PipeWizardDialog::buildFluidPage()
     lay->setContentsMargins(0, 0, 0, 0);
     lay->setSpacing(4);
 
-    auto *box = new QGroupBox(QStringLiteral("流体工况  ·  FR-13"), page);
+    auto *box = new QGroupBox(QStringLiteral("流体工况"), page);
     box->setToolTip(QStringLiteral(
-        "压力由流体工况派生，界面不设置管内压力输入框；输出绝压、净压 Δp = p_abs − p_ext 与汽蚀/外压告警。"));
+        "压力由流体工况计算得到（不直接输入管内压力）：根据流量、介质、管路高差和阻力，计算入口/出口净压与压降，并做汽蚀校核。"));
     auto *form = new QFormLayout(box);
     form->setContentsMargins(10, 13, 8, 8);
     form->setLabelAlignment(Qt::AlignRight | Qt::AlignVCenter);
@@ -691,10 +694,18 @@ QWidget *PipeWizardDialog::buildFluidPage()
     m_elbowZeta = makeEdit(QStringLiteral("0.3"));
     m_otherZeta = makeEdit(QStringLiteral("1.5"));
     m_dz = makeEdit(QStringLiteral("0.0"));
-    form->addRow(QStringLiteral("90° 弯头数量"), m_elbowCount);
-    form->addRow(QStringLiteral("单个弯头 ζ"), m_elbowZeta);
-    form->addRow(QStringLiteral("其他局部阻力 Σζ"), m_otherZeta);
-    addUnitRow(QStringLiteral("出口相对入口 Δz"), m_dz, QStringLiteral("m"));
+    m_elbowCount->setToolTip(QStringLiteral("90° 弯头个数，仅用于计算局部水头损失（压降），不参与三维建模"));
+    m_elbowZeta->setToolTip(QStringLiteral("单个 90° 弯头的局部阻力系数 ζ（无量纲）"));
+    m_otherZeta->setToolTip(QStringLiteral("阀门、三通等其他管件的局部阻力系数之和 Σζ（无量纲）"));
+    form->addRow(QStringLiteral("弯头数量（仅用于压降）"), m_elbowCount);
+    form->addRow(QStringLiteral("单个弯头阻力系数 ζ"), m_elbowZeta);
+    form->addRow(QStringLiteral("其他管件阻力系数 Σζ"), m_otherZeta);
+    addUnitRow(QStringLiteral("出口相对入口高差 Δz"), m_dz, QStringLiteral("m"));
+    auto *fluidNote = new QLabel(QStringLiteral(
+        "说明：弯头与管件数量只影响压降计算，不改变三维模型（当前按等直管建模）。"), box);
+    fluidNote->setWordWrap(true);
+    fluidNote->setStyleSheet(QStringLiteral("color:#6b7a8d;font-size:8pt;padding-top:2px;"));
+    form->addRow(QString(), fluidNote);
     lay->addWidget(box);
 
     m_fluidStatus = new QLabel(QStringLiteral("尚未校验"), page);
@@ -739,29 +750,21 @@ QWidget *PipeWizardDialog::buildPreviewPage()
         v->addWidget(sub);
         cards->addWidget(card, 1);
     };
-    addCard(QStringLiteral("入口净压 Δp_in"), m_cardInValue, m_cardInSub);
-    addCard(QStringLiteral("出口净压 Δp_out"), m_cardOutValue, m_cardOutSub);
-    addCard(QStringLiteral("总压降 Δp_total"), m_cardDpValue, m_cardDpSub);
+    addCard(QStringLiteral("入口净压（相对外压）"), m_cardInValue, m_cardInSub);
+    addCard(QStringLiteral("出口净压（相对外压）"), m_cardOutValue, m_cardOutSub);
+    addCard(QStringLiteral("总压降"), m_cardDpValue, m_cardDpSub);
     addCard(QStringLiteral("流速 / 流态"), m_cardFlowValue, m_cardFlowSub);
     lay->addLayout(cards);
 
-    auto *body = new QHBoxLayout();
-    body->setContentsMargins(0, 0, 0, 0);
-    body->setSpacing(8);
-
+    // 结果说明表占满整块区域；曲线图（压降/挠度等）统一放在“应力云图”页签中查看
     m_previewText = new QTextEdit(page);
     m_previewText->setReadOnly(true);
-    m_previewText->setMinimumHeight(150);
+    m_previewText->setMinimumHeight(170);
     m_previewText->setStyleSheet(QStringLiteral(
         "QTextEdit{border:1px solid #d7e3ef;border-radius:4px;background:#ffffff;padding:4px 8px;}"
         "QTextEdit{font-family:'Microsoft YaHei UI','Segoe UI';font-size:9pt;color:#1f2a38;}"));
-    body->addWidget(m_previewText, 6);
-
-    m_plot = new PressurePlot(page);
-    m_plot->setMinimumHeight(150);
-    m_plot->setStyleSheet(QStringLiteral("border:1px solid #d7e3ef;border-radius:4px;"));
-    body->addWidget(m_plot, 4);
-    lay->addLayout(body, 1);
+    lay->addWidget(m_previewText, 1);
+    m_plot = nullptr;
     return page;
 }
 
@@ -1199,13 +1202,14 @@ void PipeWizardDialog::refreshPreviewView()
             "<p style='font-size:10pt;color:#33465c;'><b>尚未计算压力</b></p>"
             "<p>请确认左侧“管道几何 / 材料与许用应力 / 流体工况”，"
             "然后点击工具栏的 <b>计算压力</b>。</p>"
-            "<p style='color:#7a8796;'>说明：本软件不提供管内压力直接输入；压力由流体工况计算得到，"
-            "结构侧只使用净压 Δp = p_abs − p_ext。</p></div>"));
+            "<p style='color:#7a8796;'>说明：管内压力由流量、介质和管路条件计算得到，"
+            "不需要也不提供手工输入；后续结构计算使用“净压”＝绝对压力 − 外部环境压力。</p></div>"));
         if (m_cardInValue) { m_cardInValue->setText(QStringLiteral("—")); m_cardInSub->setText(QStringLiteral("等待计算")); }
         if (m_cardOutValue) { m_cardOutValue->setText(QStringLiteral("—")); m_cardOutSub->setText(QStringLiteral("等待计算")); }
         if (m_cardDpValue) { m_cardDpValue->setText(QStringLiteral("—")); m_cardDpSub->setText(QStringLiteral("等待计算")); }
         if (m_cardFlowValue) { m_cardFlowValue->setText(QStringLiteral("—")); m_cardFlowSub->setText(QStringLiteral("等待计算")); }
-        m_plot->setData(0.0, 0.0, false);
+        if (m_plot)
+            m_plot->setData(0.0, 0.0, false);
         return;
     }
 
@@ -1217,26 +1221,26 @@ void PipeWizardDialog::refreshPreviewView()
     // 顶部指标卡
     if (m_cardInValue) {
         m_cardInValue->setText(fmt(r.pGaugeIn, 4) + QStringLiteral(" MPa"));
-        m_cardInSub->setText(QStringLiteral("绝压 %1 MPa").arg(fmt(r.pAbsIn, 4)));
+        m_cardInSub->setText(QStringLiteral("绝对压力 %1 MPa").arg(fmt(r.pAbsIn, 4)));
         m_cardOutValue->setText(fmt(r.pGaugeOut, 4) + QStringLiteral(" MPa"));
-        m_cardOutSub->setText(QStringLiteral("绝压 %1 MPa").arg(fmt(r.pAbsOut, 4)));
+        m_cardOutSub->setText(QStringLiteral("绝对压力 %1 MPa").arg(fmt(r.pAbsOut, 4)));
         m_cardDpValue->setText(fmt(r.dpTotal_MPa * 1000.0, 3) + QStringLiteral(" kPa"));
-        m_cardDpSub->setText(QStringLiteral("沿程 %1 + 局部 %2 kPa")
+        m_cardDpSub->setText(QStringLiteral("沿程损失 %1 + 局部损失 %2 kPa")
                                  .arg(fmt(r.dpF_MPa * 1000.0, 3), fmt(r.dpM_MPa * 1000.0, 3)));
         m_cardFlowValue->setText(fmt(r.v, 3) + QStringLiteral(" m/s"));
-        m_cardFlowSub->setText(QStringLiteral("%1 · Re %2").arg(r.regime, QString::number(r.Re, 'f', 0)));
+        m_cardFlowSub->setText(QStringLiteral("%1 · 雷诺数 %2").arg(r.regime, QString::number(r.Re, 'f', 0)));
     }
 
-    // 结构化结果表（避免整段等宽原始文本难以阅读）
+    // 结构化结果表（通俗中文说明，隐藏内部模块编号与开发术语）
     QString srcDesc;
     switch (f.sourceType) {
     case PressureSourceType::PumpHead: srcDesc = QStringLiteral("泵扬程 H = %1 m").arg(fmt(f.sourceValue, 2)); break;
     case PressureSourceType::TankLevel: srcDesc = QStringLiteral("高位槽液位差 h = %1 m").arg(fmt(f.sourceValue, 2)); break;
-    case PressureSourceType::InletPressure: srcDesc = QStringLiteral("系统入口表压 p_in = %1 MPa").arg(fmt(f.sourceValue, 4)); break;
-    case PressureSourceType::OutletToAmbient: srcDesc = QStringLiteral("出口接外部环境（出口表压 0）"); break;
+    case PressureSourceType::InletPressure: srcDesc = QStringLiteral("系统入口表压 = %1 MPa").arg(fmt(f.sourceValue, 4)); break;
+    case PressureSourceType::OutletToAmbient: srcDesc = QStringLiteral("出口通外部环境（出口表压为 0）"); break;
     }
 
-    const QString cellL = QStringLiteral("width='25%' style='color:#66758a;padding:3px 4px;vertical-align:top;'");
+    const QString cellL = QStringLiteral("width='24%' style='color:#66758a;padding:3px 4px;vertical-align:top;'");
     const QString cellR = QStringLiteral("style='color:#1f2a38;padding:3px 4px;'");
     const QString secL = QStringLiteral("colspan='2' style='background:#eef4fa;color:#17527e;font-weight:bold;padding:4px 6px;'");
     auto row = [&](const QString &label, const QString &value) {
@@ -1246,51 +1250,51 @@ void PipeWizardDialog::refreshPreviewView()
         return QStringLiteral("<tr><td %1>%2</td></tr>").arg(secL, title);
     };
     const QString dataSource = m_fluidResult.official
-        ? QStringLiteral("5 号 PVFluid 正式结果（Python solve）")
-        : QStringLiteral("界面预览算法（5 号液体库无该介质）");
+        ? QStringLiteral("正式计算结果")
+        : QStringLiteral("界面预览算法（介质库中无该介质，结果仅供参考）");
     const QString cavHtml = r.cavitationRisk
-        ? QStringLiteral("<span style='color:#c0392b;font-weight:bold;'>不通过（汽蚀风险，PV-E009 告警）</span>")
-        : QStringLiteral("<span style='color:#1c7a3a;font-weight:bold;'>通过</span>");
+        ? QStringLiteral("<span style='color:#c0392b;font-weight:bold;'>不通过（有汽蚀风险）</span>")
+        : QStringLiteral("<span style='color:#1c7a3a;font-weight:bold;'>通过（最低压力高于汽化压力）</span>");
 
     QStringList rows;
-    rows << sec(QStringLiteral("流体工况与压力来源"));
-    rows << row(QStringLiteral("介质 / 数据源"), QStringLiteral("%1　·　%2").arg(f.medium, dataSource));
-    rows << row(QStringLiteral("管道尺寸"), QStringLiteral("D %1 mm　·　t %2 mm　·　L %3 m　·　内径 %4 mm")
+    rows << sec(QStringLiteral("计算条件"));
+    rows << row(QStringLiteral("介质与来源"), QStringLiteral("%1　·　%2").arg(f.medium, dataSource));
+    rows << row(QStringLiteral("管道尺寸"), QStringLiteral("外径 %1 mm　·　壁厚 %2 mm　·　长度 %3 m　·　内径 %4 mm")
                                             .arg(fmt(g.D, 1), fmt(g.t, 1), fmt(g.L / 1000.0, 2), fmt(r.Di, 1)));
     rows << row(QStringLiteral("压力来源"), QStringLiteral("%1　·　体积流量 %2 m³/h").arg(srcDesc, fmt(f.Q, 2)));
-    rows << row(QStringLiteral("边界条件"), QStringLiteral("外部环境压力 %1 kPa　·　标高差 Δz %2 m")
+    rows << row(QStringLiteral("环境与高差"), QStringLiteral("外部环境压力 %1 kPa　·　出口相对入口高差 %2 m")
                                           .arg(fmt(f.pExtKPa, 3), fmt(f.deltaZ, 2)));
-    rows << sec(QStringLiteral("流动与压降"));
-    rows << row(QStringLiteral("流速 / 雷诺数"), QStringLiteral("%1 m/s　·　Re = %2（%3）")
+    rows << sec(QStringLiteral("流动与压力损失"));
+    rows << row(QStringLiteral("流速 / 流态"), QStringLiteral("%1 m/s　·　雷诺数 %2（%3）")
                                                 .arg(fmt(r.v, 4), QString::number(r.Re, 'f', 1), r.regime));
-    rows << row(QStringLiteral("沿程阻力系数 λ"), fmt(r.lambda, 5));
-    rows << row(QStringLiteral("沿程压降 Δp_f"), QStringLiteral("%1 Pa（%2 MPa）")
-                                                .arg(fmt(r.dpF_MPa * 1.0e6, 2), QString::number(r.dpF_MPa, 'e', 3)));
-    rows << row(QStringLiteral("局部压降 Δp_m"), QStringLiteral("%1 Pa（Σζ = %2：%3 个弯头 × %4 + 其他 %5）")
-                                                .arg(fmt(r.dpM_MPa * 1.0e6, 2), fmt(sumZeta, 2))
-                                                .arg(f.elbowCount).arg(fmt(f.elbowZeta, 2), fmt(f.otherZeta, 2)));
-    rows << row(QStringLiteral("总压降 Δp_total"), QStringLiteral("<b>%1 kPa</b>（%2 MPa）")
-                                                  .arg(fmt(r.dpTotal_MPa * 1000.0, 3), fmt(r.dpTotal_MPa, 6)));
-    rows << sec(QStringLiteral("压力口径与校核（净压 = 绝对压力 − 外部环境压力）"));
-    rows << row(QStringLiteral("入口"), QStringLiteral("绝压 %1 − 外压 %2 = <b>净压 %3 MPa</b>")
-                                          .arg(fmt(r.pAbsIn, 6), fmt(f.pExtKPa / 1000.0, 6), fmt(r.pGaugeIn, 6)));
-    rows << row(QStringLiteral("出口"), QStringLiteral("绝压 %1 − 外压 %2 = <b>净压 %3 MPa</b>")
-                                          .arg(fmt(r.pAbsOut, 6), fmt(f.pExtKPa / 1000.0, 6), fmt(r.pGaugeOut, 6)));
-    rows << row(QStringLiteral("全线最小绝压"), QStringLiteral("%1 MPa；汽蚀余量 %2 MPa")
-                                            .arg(fmt(r.pAbsMin, 6), fmt(r.cavitationMargin, 6)));
-    rows << row(QStringLiteral("汽蚀校核 FR-14"), cavHtml);
-    rows << row(QStringLiteral("告警"), r.warnings.isEmpty()
+    rows << row(QStringLiteral("沿程阻力系数 λ"), QStringLiteral("%1（用于计算沿程压力损失）").arg(fmt(r.lambda, 4)));
+    rows << row(QStringLiteral("沿程压力损失"), QStringLiteral("%1 kPa").arg(fmt(r.dpF_MPa * 1000.0, 3)));
+    rows << row(QStringLiteral("局部压力损失"), QStringLiteral("%1 kPa（弯头 %2 个 × 阻力系数 %3 + 其他管件 %4，合计 Σζ = %5）")
+                                                .arg(fmt(r.dpM_MPa * 1000.0, 3))
+                                                .arg(f.elbowCount).arg(fmt(f.elbowZeta, 2), fmt(f.otherZeta, 2), fmt(sumZeta, 2)));
+    rows << row(QStringLiteral("总压降"), QStringLiteral("<b>%1 kPa</b>（沿程损失 + 局部损失 = 入口压力 − 出口压力）")
+                                                  .arg(fmt(r.dpTotal_MPa * 1000.0, 3)));
+    rows << sec(QStringLiteral("压力结果与校核"));
+    rows << row(QStringLiteral("入口压力"), QStringLiteral("净压 <b>%1 MPa</b>（绝对压力 %2 MPa − 外部压力 %3 MPa）")
+                                          .arg(fmt(r.pGaugeIn, 4), fmt(r.pAbsIn, 4), fmt(f.pExtKPa / 1000.0, 4)));
+    rows << row(QStringLiteral("出口压力"), QStringLiteral("净压 <b>%1 MPa</b>（绝对压力 %2 MPa − 外部压力 %3 MPa）")
+                                          .arg(fmt(r.pGaugeOut, 4), fmt(r.pAbsOut, 4), fmt(f.pExtKPa / 1000.0, 4)));
+    rows << row(QStringLiteral("全线最低绝对压力"), QStringLiteral("%1 MPa（距汽化压力还有 %2 MPa 余量）")
+                                            .arg(fmt(r.pAbsMin, 4), fmt(r.cavitationMargin, 4)));
+    rows << row(QStringLiteral("汽蚀校核"), cavHtml);
+    rows << row(QStringLiteral("提示与告警"), r.warnings.isEmpty()
                                              ? QStringLiteral("无")
                                              : QStringLiteral("<span style='color:#a26a00;'>%1</span>").arg(r.warnings.join(QStringLiteral("；"))));
-    rows << row(QStringLiteral("传给下游"), QStringLiteral("逐段净压 Δp_i（本预览为入口→出口单段）；不含“管内设计压力”输入项"));
+    rows << row(QStringLiteral("后续用途"), QStringLiteral("入口、出口净压将作为结构应力计算的边界压力（入口→出口）"));
 
     m_previewText->setHtml(QStringLiteral(
         "<table width='100%' cellspacing='0' cellpadding='2' style='border-collapse:collapse;'>%1</table>")
         .arg(rows.join(QString())));
-    m_plot->setData(r.pGaugeIn, r.pGaugeOut, true);
+    if (m_plot)
+        m_plot->setData(r.pGaugeIn, r.pGaugeOut, true);
 
     if (r.cavitationRisk || r.externalPressureWarn)
-        m_banner->setText(QStringLiteral("<b>压力结果预览</b>　<span style='color:#a26a00;'>存在告警（见结果表），告警不阻断，但须写入报告结论页。</span>"));
+        m_banner->setText(QStringLiteral("<b>压力结果预览</b>　<span style='color:#a26a00;'>存在告警（见结果表），告警不阻断计算，但请在报告中说明。</span>"));
     else
         m_banner->setText(QStringLiteral("<b>压力结果预览</b>　<span style='color:#1c7a3a;'>计算完成：入口净压 %1 MPa → 出口净压 %2 MPa</span>")
                               .arg(fmt(r.pGaugeIn, 4), fmt(r.pGaugeOut, 4)));
@@ -1410,7 +1414,7 @@ void PipeWizardDialog::onReset()
         m_rightSplit->setSizes(QList<int>{410, 330});
     m_banner->setText(QStringLiteral(
         "<b>压力管道应力分析</b>　"
-        "<span style='color:#4a5568;'>已恢复默认参数（V-004/V-005 基准：DN500 水，Q=200 m³/h，H=408 m，p_ext=101.325 kPa）。</span>"));
+        "<span style='color:#4a5568;'>已恢复默认参数（DN500 水，Q=200 m³/h，H=408 m，外部环境压力 101.325 kPa）。</span>"));
     if (m_statusLabel)
         m_statusLabel->setText(QStringLiteral("已恢复默认参数 · DN500 水 · Q=200 m³/h · H=408 m"));
     QTimer::singleShot(0, this, [this]() {
@@ -1543,11 +1547,14 @@ void PipeWizardDialog::updateFlowButtons()
     }
     const bool haveResult = m_solverDone && !m_resultCsvPath.isEmpty();
     if (m_postBtn) {
-        m_postBtn->setEnabled(haveResult && !m_paramsDirty);
-        m_postBtn->setText(QStringLiteral("应力云图"));
-        m_postBtn->setToolTip(haveResult && !m_paramsDirty
-            ? QStringLiteral("打开 6 号 PVPostWindow 显示应力云图、曲线与线性化")
-            : QStringLiteral("需先完成“运行求解”；当前尚无可用的应力结果"));
+        const bool cloudActive = m_postTab && m_workspaceTabs && m_workspaceTabs->currentWidget() == m_postTab;
+        m_postBtn->setEnabled(cloudActive || (haveResult && !m_paramsDirty));
+        m_postBtn->setText(cloudActive ? QStringLiteral("← 返回建模") : QStringLiteral("应力云图"));
+        m_postBtn->setToolTip(cloudActive
+            ? QStringLiteral("返回建模工作台（也可点击云图页签左上角的返回按钮）")
+            : (haveResult && !m_paramsDirty
+                ? QStringLiteral("查看三维应力云图、挠度/压降曲线与应力线性化结果")
+                : QStringLiteral("需先完成“运行求解”；当前尚无可用的应力结果")));
     }
     if (m_exportBtn) {
         m_exportBtn->setEnabled(haveResult && !m_paramsDirty);
@@ -1823,10 +1830,36 @@ void PipeWizardDialog::onSolverFailed(const QString &code, const QString &messag
                          QStringLiteral("[%1] %2%3").arg(code, message, hint));
 }
 
+void PipeWizardDialog::closePostView()
+{
+    if (m_workspaceTabs) {
+        const int idx = m_postTab ? m_workspaceTabs->indexOf(m_postTab) : -1;
+        m_workspaceTabs->setCurrentIndex(0);
+        if (idx >= 0)
+            m_workspaceTabs->removeTab(idx);
+    }
+    if (m_leftPane)
+        m_leftPane->setVisible(true);
+    if (m_viewportCard)
+        m_viewportCard->setVisible(true);
+    if (m_rightSplit)
+        m_rightSplit->setSizes(QList<int>{410, 330});
+    if (m_postBtn) {
+        m_postBtn->setText(QStringLiteral("应力云图"));
+        m_postBtn->setToolTip(QStringLiteral("查看三维应力云图、挠度/压降曲线与应力线性化结果"));
+    }
+    if (m_statusLabel)
+        m_statusLabel->setText(QStringLiteral("已返回建模工作台 · 可继续修改参数、查看三维模型或重新求解"));
+}
+
 void PipeWizardDialog::onOpenPost()
 {
+    if (m_postTab && m_workspaceTabs && m_workspaceTabs->currentWidget() == m_postTab) {
+        closePostView();
+        return;
+    }
     if (m_resultCsvPath.isEmpty()) {
-        QMessageBox::information(this, QStringLiteral("尚无结果"), QStringLiteral("请先完成 CalculiX 求解。"));
+        QMessageBox::information(this, QStringLiteral("尚无结果"), QStringLiteral("请先点击“运行求解”完成应力计算。"));
         return;
     }
     if (!m_postTab) {
@@ -1838,31 +1871,28 @@ void PipeWizardDialog::onOpenPost()
         auto *hl = new QHBoxLayout(head);
         hl->setContentsMargins(4, 2, 4, 2);
         hl->setSpacing(8);
-        auto *title = new QLabel(QStringLiteral("6 号 PVPostView · 应力云图 / 挠度曲线 / 路径线性化"), head);
+        auto *backBtn = new QPushButton(QStringLiteral("← 返回建模工作台"), head);
+        backBtn->setObjectName(QStringLiteral("primaryBtn"));
+        backBtn->setToolTip(QStringLiteral("关闭云图页签，回到左侧参数、三维模型与压力结果"));
+        auto *title = new QLabel(QStringLiteral("应力云图与结果分析"), head);
         title->setObjectName(QStringLiteral("panelTitle"));
-        auto *closeBtn = new QPushButton(QStringLiteral("关闭云图"), head);
-        closeBtn->setObjectName(QStringLiteral("toolBtn"));
-        closeBtn->setToolTip(QStringLiteral("关闭云图页签并返回三维视图与压力结果"));
+        auto *subTitle = new QLabel(QStringLiteral("三维云图 · 挠度/压降曲线 · 应力线性化"), head);
+        subTitle->setObjectName(QStringLiteral("statusText"));
+        hl->addWidget(backBtn);
         hl->addWidget(title);
+        hl->addWidget(subTitle);
         hl->addStretch(1);
-        hl->addWidget(closeBtn);
         lay->addWidget(head);
         auto *postScroll = new QScrollArea(m_postTab);
         postScroll->setWidgetResizable(true);
         postScroll->setFrameShape(QFrame::NoFrame);
         m_postWindow = new PVPostWindow(postScroll);
-        m_postWindow->setMinimumSize(980, 600);
+        m_postWindow->setEmbeddedMode(true);
+        m_postWindow->setMinimumSize(900, 560);
         m_postWindow->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
         postScroll->setWidget(m_postWindow);
         lay->addWidget(postScroll, 1);
-        connect(closeBtn, &QPushButton::clicked, this, [this]() {
-            if (!m_workspaceTabs || !m_postTab)
-                return;
-            m_workspaceTabs->setCurrentIndex(0);
-            const int idx = m_workspaceTabs->indexOf(m_postTab);
-            if (idx >= 0)
-                m_workspaceTabs->removeTab(idx);
-        });
+        connect(backBtn, &QPushButton::clicked, this, [this]() { closePostView(); });
     }
     if (!m_postWindow->loadResultFile(m_resultCsvPath)) {
         appendLog(QStringLiteral("6 号后处理：加载结果文件失败 %1").arg(m_resultCsvPath));
@@ -1880,8 +1910,12 @@ void PipeWizardDialog::onOpenPost()
         m_viewportCard->setVisible(false);
     if (m_rightSplit)
         m_rightSplit->setSizes(QList<int>{0, 700});
+    if (m_postBtn) {
+        m_postBtn->setText(QStringLiteral("← 返回建模"));
+        m_postBtn->setToolTip(QStringLiteral("再次点击返回建模工作台（也可点击云图页签左上角的返回按钮）"));
+    }
     if (m_statusLabel)
-        m_statusLabel->setText(QStringLiteral("6 号 PVPostView：应力云图已内嵌到工作台，可点击“关闭云图”返回"));
+        m_statusLabel->setText(QStringLiteral("三维应力云图 · 可旋转/缩放模型，切换分量或色带；点击“← 返回建模工作台”回到主界面"));
 }
 
 void PipeWizardDialog::onExport()
