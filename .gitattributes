@@ -21,3 +21,8 @@
 *.frd text eol=lf whitespace=-blank-at-eol
 *.dat text eol=lf whitespace=-blank-at-eol
 *.sta text eol=lf whitespace=-blank-at-eol
+
+# 发行包二进制
+*.exe binary
+*.dll binary
+*.pyd binary

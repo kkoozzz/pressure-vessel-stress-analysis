@@ -78,3 +78,7 @@ Testing/
 
 # 个人编辑器配置
 .vscode/
+
+# 可运行版发行包（dist/ 下保留内置运行时的 exe/dll/pyd）
+!dist/
+!dist/**
