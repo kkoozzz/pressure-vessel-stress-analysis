@@ -163,7 +163,7 @@ int main(int argc, char *argv[])
         }
 
         // 网格：显式 --mesh 优先；否则在结果文件同目录自动查找 <job>_tet.msh / <job>.msh / <job>.inp
-        MeshData mesh;
+        PostMeshData mesh;
         QString usedMesh = QStringLiteral("(自动直管四面体网格)");
         if (meshPath.isEmpty())
             meshPath = findNearbyMesh(resultPath);

@@ -67,22 +67,22 @@ void buildLookupTable(vtkLookupTable *lut, ColorPalette palette, double minValue
     lut->Build();
 }
 
-bool vtkCellInfo(MeshCellType type, int &vtkType, int &needNodes)
+bool vtkCellInfo(PostMeshCellType type, int &vtkType, int &needNodes)
 {
     switch (type) {
-    case MeshCellType::Tet4:
+    case PostMeshCellType::Tet4:
         vtkType = VTK_TETRA;
         needNodes = 4;
         return true;
-    case MeshCellType::Tet10:
+    case PostMeshCellType::Tet10:
         vtkType = VTK_QUADRATIC_TETRA;
         needNodes = 10;
         return true;
-    case MeshCellType::Hex8:
+    case PostMeshCellType::Hex8:
         vtkType = VTK_HEXAHEDRON;
         needNodes = 8;
         return true;
-    case MeshCellType::Hex20:
+    case PostMeshCellType::Hex20:
         vtkType = VTK_QUADRATIC_HEXAHEDRON;
         needNodes = 20;
         return true;
@@ -103,7 +103,7 @@ PVVtkScene::PVVtkScene()
 
 PVVtkScene::~PVVtkScene() = default;
 
-bool PVVtkScene::build(const PostResultSet &result, const MeshData &mesh, StressComponent component,
+bool PVVtkScene::build(const PostResultSet &result, const PostMeshData &mesh, StressComponent component,
                        ColorPalette palette, bool autoScale, double minValue, double maxValue,
                        bool showEdges, bool useAutoMeshFallback, QString *error)
 {
@@ -118,8 +118,8 @@ bool PVVtkScene::build(const PostResultSet &result, const MeshData &mesh, Stress
         return false;
     }
 
-    MeshData autoMesh;
-    const MeshData *useMesh = &mesh;
+    PostMeshData autoMesh;
+    const PostMeshData *useMesh = &mesh;
     if (!mesh.valid()) {
         if (!useAutoMeshFallback || !buildAutoPipeMesh(result.nodes, autoMesh)) {
             if (error)
@@ -147,7 +147,7 @@ bool PVVtkScene::build(const PostResultSet &result, const MeshData &mesh, Stress
     int matchedById = 0;
     int matchedByCoord = 0;
     for (int i = 0; i < nMeshNodes; ++i) {
-        const MeshNode &mn = useMesh->nodes.at(i);
+        const PostMeshNode &mn = useMesh->nodes.at(i);
         points->SetPoint(i, mn.x, mn.y, mn.z);
         int ridx = -1;
         const auto it = resultById.constFind(mn.id);
@@ -190,7 +190,7 @@ bool PVVtkScene::build(const PostResultSet &result, const MeshData &mesh, Stress
     // 2) 构建 VTK 非结构网格（四面体 / 六面体）
     vtkNew<vtkUnstructuredGrid> grid;
     grid->SetPoints(points);
-    for (const MeshCell &cell : useMesh->cells) {
+    for (const PostMeshCell &cell : useMesh->cells) {
         int vtkType = 0;
         int need = 0;
         if (!vtkCellInfo(cell.type, vtkType, need))

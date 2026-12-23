@@ -334,7 +334,7 @@ QString PVPostWindow::autoFindMeshFile(const QString &resultPath) const
 
 bool PVPostWindow::loadMeshFile(const QString &path)
 {
-    MeshData mesh;
+    PostMeshData mesh;
     const PostStatus st = readMeshFile(path, mesh);
     if (!st.ok()) {
         setStatusMessage(st.message);
@@ -410,12 +410,12 @@ void PVPostWindow::showResult(const PostResultSet &result)
                              .arg(result.nodes.size()));
 
     // 自动查找同名四面体网格（<job>_tet.msh / <job>.msh / <job>.inp 等）；找不到则自动剖分直管四面体网格
-    m_mesh = MeshData();
+    m_mesh = PostMeshData();
     m_meshPath.clear();
     const QString found = autoFindMeshFile(result.sourcePath);
     bool meshLoaded = false;
     if (!found.isEmpty()) {
-        MeshData mesh;
+        PostMeshData mesh;
         if (readMeshFile(found, mesh).ok()) {
             m_mesh = mesh;
             m_meshPath = found;

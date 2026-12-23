@@ -12,7 +12,7 @@ class vtkRenderer;
 class vtkRenderWindow;
 
 // PVVtkScene：基于 FastCAE 随附 VTK 9.4 的三维表面云图渲染场景（与 Qt 解耦）
-//   - 输入：节点结果 PostResultSet + 三维网格 MeshData（.msh/.inp 四面体/六面体，或自动直管四面体网格）
+//   - 输入：节点结果 PostResultSet + 三维网格 PostMeshData（.msh/.inp 四面体/六面体，或自动直管四面体网格）
 //   - 输出：vtkRenderer（表面云图 + 色标 + 包围盒），可挂到 QVTKOpenGLNativeWidget 或离屏 vtkRenderWindow
 //   - 结果读取、云图着色、色标范围/色带、三维显示全部由 VTK 管线完成
 
@@ -27,7 +27,7 @@ public:
     PVVtkScene &operator=(const PVVtkScene &) = delete;
 
     // 构建/重建场景。mesh 无效时，若 useAutoMeshFallback=true 且节点为结构化直管节点云，则自动生成四面体网格。
-    bool build(const PostResultSet &result, const MeshData &mesh, StressComponent component,
+    bool build(const PostResultSet &result, const PostMeshData &mesh, StressComponent component,
                ColorPalette palette, bool autoScale, double minValue, double maxValue,
                bool showEdges, bool useAutoMeshFallback = true, QString *error = nullptr);
 

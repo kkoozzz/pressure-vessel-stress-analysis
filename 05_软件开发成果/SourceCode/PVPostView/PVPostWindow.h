@@ -37,7 +37,7 @@ public:
     void setEmbeddedMode(bool embedded);           // 嵌入 PVUI 工作台时隐藏文件栏，只保留结果查看
 
     const PostResultSet &resultSet() const { return m_result; }
-    const MeshData &meshData() const { return m_mesh; }
+    const PostMeshData &meshData() const { return m_mesh; }
     const QVector<PressureRow> &pressureRows() const { return m_pressureRows; }
     double currentComponentIndex() const;
     double sectionZ() const;
@@ -87,7 +87,7 @@ private:
     QLabel *m_linearSummary = nullptr;
 
     PostResultSet m_result;
-    MeshData m_mesh;
+    PostMeshData m_mesh;
     QString m_meshPath;
     QVector<PressureRow> m_pressureRows;
     QString m_pressurePath;

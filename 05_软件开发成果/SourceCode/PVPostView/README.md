@@ -15,7 +15,7 @@
 | `PVPostTypes.h/.cpp` | 公共类型：错误码 `PV-E007`、`PostStatus`、`StressComponent`（等效应力 / 环向 / 轴向 / 合位移）、`NodeResult` / `PostResultSet`、分量标签与单位、固定提示文案 |
 | `PVFrdReader.h/.cpp` | 读取 CalculiX ASCII `.frd`（`2C` 节点坐标 + `100CL` 的 `DISP` / `STRESS`，取最后一个增量步）与 `result_<job>.csv`；缺失、截断、缺数据集、缺列、非数值一律返回 `PV-E007` |
 | `PVPostCalc.h/.cpp` | 与界面无关的后处理计算：分量统计、沿壁厚线性化（σ_m / σ_b）、壁厚应力曲线、挠度沿管轴曲线、`pressure_<job>.csv` 读取与压降沿程曲线、色带映射、曲线 CSV 导出（旧版展开/剖面插值与 `contourColor` 保留兼容） |
-| `PVMesh.h/.cpp` | **新增**：网格读取与自动网格生成。`MeshData/MeshNode/MeshCell`（Tet4 / Tet10 / Hex8 / Hex20）；`readMeshFile` 支持 Gmsh `.msh`（ASCII v2.2、v4.1，元素 type 4/11/5/17）与 CalculiX `.inp`（`*NODE` + `*ELEMENT, TYPE=C3D4/C3D10/C3D8/C3D20…`）；`buildAutoPipeMesh` 将结构化直管节点云按 6 个四面体/六面体剖分为全四面体网格（无网格文件时的回退路径）；失败统一 `PV-E007` 文案 |
+| `PVMesh.h/.cpp` | **新增**：网格读取与自动网格生成。`PostMeshData/PostMeshNode/PostMeshCell`（Tet4 / Tet10 / Hex8 / Hex20）；`readMeshFile` 支持 Gmsh `.msh`（ASCII v2.2、v4.1，元素 type 4/11/5/17）与 CalculiX `.inp`（`*NODE` + `*ELEMENT, TYPE=C3D4/C3D10/C3D8/C3D20…`）；`buildAutoPipeMesh` 将结构化直管节点云按 6 个四面体/六面体剖分为全四面体网格（无网格文件时的回退路径）；失败统一 `PV-E007` 文案 |
 | `PVVtkScene.h/.cpp` | **新增**：VTK 9.4 PIMPL 场景。`vtkPoints/vtkUnstructuredGrid → vtkDataSetSurfaceFilter → vtkPolyDataMapper`（标量着色 + `vtkLookupTable` 256 色，彩虹/蓝白红/灰度）；`vtkActor`（Phong、可切换边线）、`vtkScalarBarActor`（标题如 `sigma_eq [MPa]`、`%.4g` 6 标签）、`vtkOutlineFilter` 包围盒；结果节点与网格节点按 `node_id` 匹配（失败回退最近坐标）；`resetCamera(preset)` 支持等轴测/轴向俯视/径向侧视；`saveRenderWindowPng()` 离屏导出 1280×720 PNG |
 | `PVVtkWidget.h/.cpp` | **新增**：`QVTKOpenGLNativeWidget` 封装，持有 `PVVtkScene`，提供 `setScene/clearScene/resetCamera/savePng` 等接口 |
 | `PVContourWidget.h/.cpp` | 旧版二维 QPainter 云图控件（展开/剖面），主窗口已不再使用，仅保留接口与历史对照 |

@@ -30,23 +30,23 @@ QStringList splitFields(const QString &line)
 }
 
 // Gmsh 单元类型 -> 内部单元类型 / 节点数
-bool gmshCellType(int gmshType, MeshCellType &type, int &nodeCount)
+bool gmshCellType(int gmshType, PostMeshCellType &type, int &nodeCount)
 {
     switch (gmshType) {
     case 4: // 4-node tetrahedron
-        type = MeshCellType::Tet4;
+        type = PostMeshCellType::Tet4;
         nodeCount = 4;
         return true;
     case 11: // 10-node tetrahedron
-        type = MeshCellType::Tet10;
+        type = PostMeshCellType::Tet10;
         nodeCount = 10;
         return true;
     case 5: // 8-node hexahedron
-        type = MeshCellType::Hex8;
+        type = PostMeshCellType::Hex8;
         nodeCount = 8;
         return true;
     case 17: // 20-node hexahedron
-        type = MeshCellType::Hex20;
+        type = PostMeshCellType::Hex20;
         nodeCount = 20;
         return true;
     default:
@@ -54,7 +54,7 @@ bool gmshCellType(int gmshType, MeshCellType &type, int &nodeCount)
     }
 }
 
-PostStatus readGmshV2(const QStringList &lines, MeshData &out)
+PostStatus readGmshV2(const QStringList &lines, PostMeshData &out)
 {
     const int nodeStart = lines.indexOf(QStringLiteral("$Nodes"));
     const int elemStart = lines.indexOf(QStringLiteral("$Elements"));
@@ -76,7 +76,7 @@ PostStatus readGmshV2(const QStringList &lines, MeshData &out)
         if (f.size() < 4)
             return meshFail(QStringLiteral("Gmsh 节点行格式错误（第 %1 行）").arg(nodeStart + 3 + k));
         bool okId = false, okX = false, okY = false, okZ = false;
-        MeshNode n;
+        PostMeshNode n;
         n.id = f.at(0).toInt(&okId);
         n.x = f.at(1).toDouble(&okX);
         n.y = f.at(2).toDouble(&okY);
@@ -107,14 +107,14 @@ PostStatus readGmshV2(const QStringList &lines, MeshData &out)
             return meshFail(QStringLiteral("Gmsh 单元号重复：%1").arg(elmId));
         seenElm.insert(elmId);
 
-        MeshCellType ctype = MeshCellType::Tet4;
+        PostMeshCellType ctype = PostMeshCellType::Tet4;
         int need = 0;
         if (!gmshCellType(gtype, ctype, need))
             continue; // 跳过线/面等非体单元
         const int base = 3 + ntags;
         if (f.size() < base + need)
             return meshFail(QStringLiteral("Gmsh 单元节点数不足（第 %1 行）").arg(elemStart + 3 + k));
-        MeshCell cell;
+        PostMeshCell cell;
         cell.type = ctype;
         cell.nodes.reserve(need);
         for (int j = 0; j < need; ++j) {
@@ -132,7 +132,7 @@ PostStatus readGmshV2(const QStringList &lines, MeshData &out)
     return PostStatus::success();
 }
 
-PostStatus readGmshV4(const QStringList &lines, MeshData &out)
+PostStatus readGmshV4(const QStringList &lines, PostMeshData &out)
 {
     const int nodeStart = lines.indexOf(QStringLiteral("$Nodes"));
     const int elemStart = lines.indexOf(QStringLiteral("$Elements"));
@@ -194,7 +194,7 @@ PostStatus readGmshV4(const QStringList &lines, MeshData &out)
         if (cf.size() < 3)
             return meshFail(QStringLiteral("Gmsh v4 节点坐标行格式错误"));
         bool okX = false, okY = false, okZ = false;
-        MeshNode n;
+        PostMeshNode n;
         n.id = orderedIds.at(gotCoords);
         n.x = cf.at(0).toDouble(&okX);
         n.y = cf.at(1).toDouble(&okY);
@@ -231,7 +231,7 @@ PostStatus readGmshV4(const QStringList &lines, MeshData &out)
         if (!okT || !okN || nInBlock < 0)
             return meshFail(QStringLiteral("Gmsh v4 单元块头含无效字段"));
 
-        MeshCellType ctype = MeshCellType::Tet4;
+        PostMeshCellType ctype = PostMeshCellType::Tet4;
         int need = 0;
         const bool known = gmshCellType(gtype, ctype, need);
         for (int k = 0; k < nInBlock; ++k) {
@@ -242,7 +242,7 @@ PostStatus readGmshV4(const QStringList &lines, MeshData &out)
                 continue; // 跳过非体单元
             if (f.size() < 1 + need)
                 return meshFail(QStringLiteral("Gmsh v4 单元节点数不足"));
-            MeshCell cell;
+            PostMeshCell cell;
             cell.type = ctype;
             cell.nodes.reserve(need);
             for (int j = 0; j < need; ++j) {
@@ -260,27 +260,27 @@ PostStatus readGmshV4(const QStringList &lines, MeshData &out)
     return PostStatus::success();
 }
 
-bool inpCellType(const QString &typeUpper, MeshCellType &type, int &nodeCount)
+bool inpCellType(const QString &typeUpper, PostMeshCellType &type, int &nodeCount)
 {
     if (typeUpper == QLatin1String("C3D4") || typeUpper == QLatin1String("C3D4T")) {
-        type = MeshCellType::Tet4;
+        type = PostMeshCellType::Tet4;
         nodeCount = 4;
         return true;
     }
     if (typeUpper == QLatin1String("C3D10") || typeUpper == QLatin1String("C3D10T")
         || typeUpper == QLatin1String("C3D10M")) {
-        type = MeshCellType::Tet10;
+        type = PostMeshCellType::Tet10;
         nodeCount = 10;
         return true;
     }
     if (typeUpper == QLatin1String("C3D8") || typeUpper == QLatin1String("C3D8R")
         || typeUpper == QLatin1String("C3D8I")) {
-        type = MeshCellType::Hex8;
+        type = PostMeshCellType::Hex8;
         nodeCount = 8;
         return true;
     }
     if (typeUpper == QLatin1String("C3D20") || typeUpper == QLatin1String("C3D20R")) {
-        type = MeshCellType::Hex20;
+        type = PostMeshCellType::Hex20;
         nodeCount = 20;
         return true;
     }
@@ -289,29 +289,29 @@ bool inpCellType(const QString &typeUpper, MeshCellType &type, int &nodeCount)
 
 } // namespace
 
-int MeshData::tetraCount() const
+int PostMeshData::tetraCount() const
 {
     int n = 0;
-    for (const MeshCell &c : cells) {
-        if (c.type == MeshCellType::Tet4 || c.type == MeshCellType::Tet10)
+    for (const PostMeshCell &c : cells) {
+        if (c.type == PostMeshCellType::Tet4 || c.type == PostMeshCellType::Tet10)
             ++n;
     }
     return n;
 }
 
-int MeshData::hexCount() const
+int PostMeshData::hexCount() const
 {
     int n = 0;
-    for (const MeshCell &c : cells) {
-        if (c.type == MeshCellType::Hex8 || c.type == MeshCellType::Hex20)
+    for (const PostMeshCell &c : cells) {
+        if (c.type == PostMeshCellType::Hex8 || c.type == PostMeshCellType::Hex20)
             ++n;
     }
     return n;
 }
 
-PostStatus readGmshFile(const QString &path, MeshData &out)
+PostStatus readGmshFile(const QString &path, PostMeshData &out)
 {
-    out = MeshData();
+    out = PostMeshData();
     if (path.isEmpty())
         return meshFail(QStringLiteral("网格文件路径为空"));
     const QFileInfo info(path);
@@ -352,9 +352,9 @@ PostStatus readGmshFile(const QString &path, MeshData &out)
     return PostStatus::success();
 }
 
-PostStatus readInpFile(const QString &path, MeshData &out)
+PostStatus readInpFile(const QString &path, PostMeshData &out)
 {
-    out = MeshData();
+    out = PostMeshData();
     if (path.isEmpty())
         return meshFail(QStringLiteral("网格文件路径为空"));
     const QFileInfo info(path);
@@ -374,13 +374,13 @@ PostStatus readInpFile(const QString &path, MeshData &out)
     const QStringList lines = QString::fromUtf8(raw).split(QLatin1Char('\n'));
 
     struct RawCell {
-        MeshCellType type = MeshCellType::Tet4;
+        PostMeshCellType type = PostMeshCellType::Tet4;
         QVector<int> nodeIds;
     };
 
     enum State { None, Nodes, Elements };
     State state = None;
-    MeshCellType currentType = MeshCellType::Tet4;
+    PostMeshCellType currentType = PostMeshCellType::Tet4;
     int currentNeed = 0;
     bool currentTypeValid = false;
     QVector<int> pending;
@@ -419,7 +419,7 @@ PostStatus readInpFile(const QString &path, MeshData &out)
             if (f.size() < 4)
                 continue;
             bool okId = false, okX = false, okY = false, okZ = false;
-            MeshNode n;
+            PostMeshNode n;
             n.id = f.at(0).toInt(&okId);
             n.x = f.at(1).toDouble(&okX);
             n.y = f.at(2).toDouble(&okY);
@@ -458,7 +458,7 @@ PostStatus readInpFile(const QString &path, MeshData &out)
     out.cells.clear();
     out.cells.reserve(rawCells.size());
     for (const RawCell &rc : rawCells) {
-        MeshCell cell;
+        PostMeshCell cell;
         cell.type = rc.type;
         cell.nodes.reserve(rc.nodeIds.size());
         bool okCell = true;
@@ -478,9 +478,9 @@ PostStatus readInpFile(const QString &path, MeshData &out)
     return PostStatus::success();
 }
 
-PostStatus readMeshFile(const QString &path, MeshData &out)
+PostStatus readMeshFile(const QString &path, PostMeshData &out)
 {
-    out = MeshData();
+    out = PostMeshData();
     if (path.isEmpty())
         return meshFail(QStringLiteral("网格文件路径为空"));
     const QString suffix = QFileInfo(path).suffix().toLower();
@@ -491,9 +491,9 @@ PostStatus readMeshFile(const QString &path, MeshData &out)
     return meshFail(QStringLiteral("不支持的网格格式 .%1（支持 .msh / .inp）").arg(suffix));
 }
 
-bool buildAutoPipeMesh(const QVector<NodeResult> &nodes, MeshData &out)
+bool buildAutoPipeMesh(const QVector<NodeResult> &nodes, PostMeshData &out)
 {
-    out = MeshData();
+    out = PostMeshData();
     if (nodes.size() < 8)
         return false;
 
@@ -573,7 +573,7 @@ bool buildAutoPipeMesh(const QVector<NodeResult> &nodes, MeshData &out)
         if (grid.contains(key))
             return false; // 不是规则结构化直管节点云
         grid.insert(key, i);
-        MeshNode mn;
+        PostMeshNode mn;
         mn.id = n.nodeId;
         mn.x = n.x;
         mn.y = n.y;
@@ -611,8 +611,8 @@ bool buildAutoPipeMesh(const QVector<NodeResult> &nodes, MeshData &out)
                 if (!ok)
                     return false;
                 for (const auto &t : tetSplit) {
-                    MeshCell cell;
-                    cell.type = MeshCellType::Tet4;
+                    PostMeshCell cell;
+                    cell.type = PostMeshCellType::Tet4;
                     cell.nodes = {c[t[0]], c[t[1]], c[t[2]], c[t[3]]};
                     out.cells.append(cell);
                 }

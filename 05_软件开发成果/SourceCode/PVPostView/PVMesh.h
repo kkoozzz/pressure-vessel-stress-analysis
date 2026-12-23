@@ -13,27 +13,27 @@
 
 namespace PV {
 
-enum class MeshCellType {
+enum class PostMeshCellType {
     Tet4 = 0, // 4 节点一阶四面体（VTK_TETRA）
     Tet10,    // 10 节点二阶四面体（VTK_QUADRATIC_TETRA）
     Hex8,     // 8 节点一阶六面体（VTK_HEXAHEDRON）
     Hex20     // 20 节点二阶六面体（VTK_QUADRATIC_HEXAHEDRON）
 };
 
-struct MeshNode {
+struct PostMeshNode {
     int id = 0;
     double x = 0.0, y = 0.0, z = 0.0; // mm
 };
 
-struct MeshCell {
-    MeshCellType type = MeshCellType::Tet4;
-    QVector<int> nodes; // 0-based indices into MeshData::nodes
+struct PostMeshCell {
+    PostMeshCellType type = PostMeshCellType::Tet4;
+    QVector<int> nodes; // 0-based indices into PostMeshData::nodes
 };
 
-struct MeshData {
+struct PostMeshData {
     QString sourcePath;
-    QVector<MeshNode> nodes;
-    QVector<MeshCell> cells;
+    QVector<PostMeshNode> nodes;
+    QVector<PostMeshCell> cells;
 
     bool valid() const { return !nodes.isEmpty() && !cells.isEmpty(); }
     int tetraCount() const;
@@ -41,13 +41,13 @@ struct MeshData {
 };
 
 // 按后缀读取 .msh / .inp
-PostStatus readMeshFile(const QString &path, MeshData &out);
-PostStatus readGmshFile(const QString &path, MeshData &out);
-PostStatus readInpFile(const QString &path, MeshData &out);
+PostStatus readMeshFile(const QString &path, PostMeshData &out);
+PostStatus readGmshFile(const QString &path, PostMeshData &out);
+PostStatus readInpFile(const QString &path, PostMeshData &out);
 
 // 由结果节点自动识别“直管结构化节点云（径向层 × 周向 × 轴向）”，
 // 每个六面体单元按 6 个四面体剖分，生成可用于 VTK 三维表面云图的全四面体网格。
 // 识别失败返回 false（out 不保证有效）。
-bool buildAutoPipeMesh(const QVector<NodeResult> &nodes, MeshData &out);
+bool buildAutoPipeMesh(const QVector<NodeResult> &nodes, PostMeshData &out);
 
 } // namespace PV

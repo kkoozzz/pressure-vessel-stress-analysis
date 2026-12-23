@@ -42,6 +42,19 @@ find_package(VTK 9.4 REQUIRED COMPONENTS
     RenderingCore RenderingOpenGL2 RenderingFreeType RenderingAnnotation
     InteractionStyle GUISupportQt IOImage)
 
+# VTK 的导入目标默认只在当前目录可见；提升为 GLOBAL，供顶层 PVCase/PVUI 链接 PVPostView 时解析 PUBLIC 依赖。
+foreach(_vtk_tgt IN LISTS VTK_LIBRARIES)
+    if(TARGET ${_vtk_tgt})
+        get_target_property(_vtk_imported ${_vtk_tgt} IMPORTED)
+        if(_vtk_imported)
+            get_target_property(_vtk_global ${_vtk_tgt} IMPORTED_GLOBAL)
+            if(NOT _vtk_global)
+                set_target_properties(${_vtk_tgt} PROPERTIES IMPORTED_GLOBAL TRUE)
+            endif()
+        endif()
+    endif()
+endforeach()
+
 # 后处理模块静态库：供 PVUI 链接（PVPostWindow / PVVtkWidget / PVVtkScene / PVCurveWidget / 计算与读取）
 add_library(PVPostView STATIC
     PVPostTypes.cpp

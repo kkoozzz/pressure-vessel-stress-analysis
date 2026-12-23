@@ -15,7 +15,7 @@ class PVVtkWidget : public QVTKOpenGLNativeWidget
 public:
     explicit PVVtkWidget(QWidget *parent = nullptr);
 
-    bool setScene(const PostResultSet &result, const MeshData &mesh, StressComponent component,
+    bool setScene(const PostResultSet &result, const PostMeshData &mesh, StressComponent component,
                   ColorPalette palette, bool autoScale, double minValue, double maxValue,
                   bool showEdges, QString *error = nullptr);
     void clearScene();
