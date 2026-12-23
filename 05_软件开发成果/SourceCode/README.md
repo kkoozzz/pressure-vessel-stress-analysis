@@ -22,7 +22,7 @@ SourceCode/
 - `PVUI`（位于 `PVCase/`）是**唯一**的程序入口；其余 C++ 模块编成静态库供后续界面接入。
 - `OperatorsModel`、`PVFluid` 是 Python 模块，不参与 CMake 编译，按接口规范用「子进程 + JSON/CSV 文件」方式调用（统一用系统 Python 3.10+，不要用 FastCAE 自带的 Python 3.7）。
 - 模块未合入时，顶层脚本会自动跳过并打印 `[PV] 跳过（尚未合入）: xxx`，不影响其它模块构建。
-- **FastCAE/FITK 接入（可选）**：配置时加 `-DPV_FASTCAE_SOURCE_DIR=<FastCAE 根目录>`（含 `FITK_Kernel/FITK_Interface/FITK_Component`，如 `E:/APPRadioss`），3 号 `PVGeometry` 会额外编译 `PVGeometryFITK`（`FITKComponentInterface` 组件 `PVGeometry` + `FITKActionOperator` 动作 `actionPVGeometryBuild`，经 FastCAE `FGTImport` 几何命令写入 `FITKGeoCommandList`）；不加该参数时只构建独立模块与测试。详见 `PVGeometry/README.md §6`。
+- **FastCAE/FITK 接入（可选）**：配置时加 `-DPV_FASTCAE_SOURCE_DIR=<FastCAE 根目录>`（含 `FITK_Kernel/FITK_Interface/FITK_Component`，如 `E:/APPRadioss`），3 号 `PVGeometry` 会额外编译 `PVGeometryFITK`（`FITKComponentInterface` 组件 `PVGeometry` + `FITKActionOperator` 动作 `actionPVGeometryBuild`，经 FastCAE `FGTImport` 几何命令写入 `FITKGeoCommandList`，并把网格转为 `Interface::FITKUnstructuredMesh` 存入组件数据对象）与 `PVGeometryFITKMeshTests`；不加该参数时只构建独立模块与测试。详见 `PVGeometry/README.md §6`。
 
 ## 提交规则
 
@@ -79,7 +79,7 @@ C++ 合计 **337** 项 + Python **52** 项 = **389** 项断言/用例全部通�
 | 模块目录 | 负责人 | 状态 | 说明 |
 |---|---|---|---|
 | PVValidation | 1 号 | ✅ 已合入 | 错误码 / 校验 / 日志 / SolverGuard，32 项测试 |
-| PVGeometry | 3 号 | ✅ 已合入 | 直管/弯头/三通/弯头+支管组合 OCC 建模 + gmsh C3D10 + 导入；**FastCAE/FITK 组件与操作器（actionPVGeometryBuild）**、Q-10 h 口径与质量检查，150 项测试 |
+| PVGeometry | 3 号 | ✅ 已合入 | 直管/弯头/三通/弯头+支管组合 OCC 建模 + gmsh C3D10 + 导入；**FastCAE/FITK 组件与操作器（actionPVGeometryBuild，几何 FGTImport + 网格 FITKUnstructuredMesh）**、Q-10 h 口径与质量检查，150 项测试 + FITK 网格转换 14 项 |
 | PVCase（PVUI） | 2 号 | ✅ 已合入 | 5 页向导式界面骨架；**尚未链接其他模块**（内置预览算法） |
 | PVSolver / OperatorsModel | 4 号 | ✅ 已合入 | Python 求解链 + Qt 进程封装，真实 DN500 算例跑通，7 项 QtTest |
 | PVFluid | 5 号 | ✅ 已迁入并合入 | Python 纯标准库，逐段压力/汽蚀/外压，52 项 unittest |

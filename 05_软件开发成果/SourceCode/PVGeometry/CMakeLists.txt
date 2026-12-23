@@ -43,6 +43,8 @@ if(PV_FASTCAE_SOURCE_DIR)
         FITK/OperatorPVGeometryBuild.cpp
         FITK/PVGeometryFITKComponent.h
         FITK/PVGeometryFITKComponent.cpp
+        FITK/PVGeometryFITKMesh.h
+        FITK/PVGeometryFITKMesh.cpp
     )
     target_include_directories(PVGeometryFITK PRIVATE
         "${PV_FASTCAE_SOURCE_DIR}"
@@ -53,6 +55,25 @@ if(PV_FASTCAE_SOURCE_DIR)
         target_compile_options(PVGeometryFITK PRIVATE /utf-8)
     endif()
     message(STATUS "[PVGeometry] FastCAE/FITK 接入已启用: ${PV_FASTCAE_SOURCE_DIR}")
+
+    # 可选：FITK 网格转换运行测试（链接 FastCAE 预编译库；需 output/bin 下 FITK*.lib 与运行时 DLL）
+    set(PV_FASTCAE_LIB_DIR "${PV_FASTCAE_SOURCE_DIR}/output/bin" CACHE PATH "FastCAE/FITK 预编译库目录（含 FITK*.lib/.dll）")
+    if(EXISTS "${PV_FASTCAE_LIB_DIR}/FITKInterfaceModel.lib" AND EXISTS "${PV_FASTCAE_LIB_DIR}/FITKAppFramework.lib")
+        add_executable(PVGeometryFITKMeshTests tests/fitk_mesh_test.cpp FITK/PVGeometryFITKMesh.cpp)
+        target_include_directories(PVGeometryFITKMeshTests PRIVATE
+            "${PV_FASTCAE_SOURCE_DIR}"
+            "${OCC_DIR}/include"
+        )
+        target_link_directories(PVGeometryFITKMeshTests PRIVATE "${PV_FASTCAE_LIB_DIR}")
+        target_link_libraries(PVGeometryFITKMeshTests PRIVATE
+            PVModelBuilder Qt5::Core Qt5::Widgets
+            FITKInterfaceModel FITKAppFramework FITKCore
+        )
+        if(MSVC)
+            target_compile_options(PVGeometryFITKMeshTests PRIVATE /utf-8)
+        endif()
+        message(STATUS "[PVGeometry] FITK 网格转换测试已启用: PVGeometryFITKMeshTests")
+    endif()
 endif()
 
 # 运行环境提示：测试 exe 需要 OCC DLL 在 PATH 中（如 E:/APPRadioss/Tools/Win64/OCC/bin），
