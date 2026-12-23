@@ -13,7 +13,7 @@ SourceCode/
 ├─ PVSolver/            4 号：C++ 侧 CalculiX 进程封装（CalculiXProcess 等）
 ├─ OperatorsModel/      4 号：Python 求解器原型（calculix_solver.py 等）
 ├─ PVFluid/             5 号：液体库 / Re 判别 / 压降 / 压力载荷
-├─ PVPostView/          6 号：VTK 三维应力云图（FastCAE VTK 9.4 / 四面体网格）/ 路径曲线 / 路径线性化（分支 feature/post-view，PR #10 评审中）
+├─ PVPostView/          6 号：VTK 三维应力云图（FastCAE VTK 9.4 / 四面体网格）/ 路径曲线 / 路径线性化（分支 feature/post-view，PR #20 评审中）
 └─ PVValidation/        公共：错误码、输入校验、日志、求解守卫
 ```
 
@@ -56,4 +56,4 @@ cmake --build build
 | PVSolver / OperatorsModel | 4 号 | ⏳ 待 PR | 分支 `feature/solve-calculix` |
 | PVFluid | 5 号 | ⏳ 待 PR | 分支 `origin/feature/fluid-condition`（需挪入 `SourceCode/PVFluid`、修正分支名） |
 | PVProject | 7 号 | ⏳ 本地开发中 | 分支 `feature/project-io` |
-| PVPostView | 6 号 | ⏳ PR #10 评审中 | 分支 `feature/post-view`；FR-07/08/09，v0.2 已改用 FastCAE 随附 VTK 9.4（`QVTKOpenGLNativeWidget`）三维表面云图并支持通用 `.msh`/`.inp` 四面体网格，`PVPostViewTests` 100/100 通过，交付记录与测试记录见 `TestCases/PVPostView/` |
+| PVPostView | 6 号 | ⏳ PR #20 评审中 | 分支 `feature/post-view`；FR-07/08/09，v0.2 已改用 FastCAE 随附 VTK 9.4（`QVTKOpenGLNativeWidget`）三维表面云图并支持通用 `.msh`/`.inp` 四面体网格，`PVPostViewTests` 100/100 通过，交付记录与测试记录见 `TestCases/PVPostView/` |
