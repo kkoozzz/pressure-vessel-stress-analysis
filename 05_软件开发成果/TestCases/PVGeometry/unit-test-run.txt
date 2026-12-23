@@ -1,7 +1,7 @@
-# PVGeometryTests execution record - 2026-12-23
+# PVGeometryTests execution record - 2026-12-23 (v0.4 combined modeling)
 # env: MSVC 14.44 (v143) / CMake 4.3.1 / OpenCASCADE (Tools/Win64/OCC) / gmsh 4.5.4 / ccx 2.24
 # run: add E:/APPRadioss/Tools/Win64/OCC/bin to PATH, then run E:/PVGeometryBuild/Release/PVGeometryTests.exe
-# Q-10: straight C3D8 h = radial element height (0<h<=t/2); bent/tee/path gmsh h = feature size
+# Q-10: straight C3D8 h = radial element height (0<h<=t/2); bent/tee/path/combined gmsh h = feature size
 PASS  T-001 build(D=1000,t=10,L=3000) ok
 PASS  T-001 no warnings for t<=D/20
 PASS  T-001 mesh ok (48x3x10)
@@ -178,6 +178,38 @@ PASS  v0.2 path STEP solids=1 & valid
 PASS  v0.2 path OCC solid volume within 0.5% of analytic
 PASS  v0.2 export multi-bend model .inp (pipe_path_model_demo.inp)
 PASS  FR-02 importMeshInp multi-bend roundtrip matches
+PASS  v0.4 buildBentTee(D=100,t=5,L1=200,90deg,Rb=150,L2=150,teeS=80,Db=60,Lb=100) ok
+PASS  v0.4 combinedGeometry keeps merged path + teeS
+PASS  v0.4 buildPipeWithTee(tb=0 -> default t) ok
+PASS  v0.4 multi-bend path + tee on second straight segment ok (generic combination)
+PASS  v0.4 reject tee near bend on second straight (<Db/2 clearance)
+PASS  v0.4 reject teeS on elbow arc (must be on straight)
+PASS  v0.4 reject teeS too close to straight end (<Db/2)
+PASS  v0.4 reject Db > D
+PASS  v0.4 reject Lb <= 0
+PASS  v0.4 reject tb >= Db/2
+
+*******************************************************************
+******        Statistics on Transfer (Write)                 ******
+
+*******************************************************************
+******        Transfer Mode = 0  I.E.  As Is       ******
+******        Transferring Shape, ShapeType = 0                      ******
+** WorkSession : Sending all data
+ Step File Name : pipe_combined_work/pipe_bend.step(1668 ents)  Write  Done
+PASS  v0.4 combined meshByGmsh(C3D10, h=15) ok :: 弯头+支管组合 C3D10/C3D4 网格生成成功（OCC 实体 + gmsh）
+PASS  v0.4 combined mesh C3D10 non-empty
+PASS  v0.4 combined mesh sets non-empty (inner_faces/left_end/right_end/branch_end)
+PASS  v0.4 combined bbox x in [-50, 300]
+PASS  v0.4 combined bbox y in [-50, 50]
+PASS  v0.4 combined bbox z in [0, 400] (bend exit tube radius 50)
+PASS  v0.4 combined C3D10 mesh quality passed
+  [quality combined h=15] elements=6336 maxAspectRatio=3.519 maxSkew=0.8245 minJac=142.5
+PASS  v0.4 combined all tet corner volumes positive
+PASS  v0.4 combined STEP solids=1 & valid
+PASS  v0.4 combined mesh volume matches OCC solid within 5%
+PASS  v0.4 export combined model .inp (pipe_combined_model_demo.inp)
+PASS  v0.4 combined model inp has branch_end + inner_wall
 
 ---- summary ----
-PASS: 126   FAIL: 0   total: 126
+PASS: 148   FAIL: 0   total: 148

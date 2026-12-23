@@ -63,14 +63,14 @@ cmake --build build
 | 可执行文件 | 来源 | 测试结果 |
 |---|---|---|
 | `PVValidationTests.exe` | PVValidation | 32 / 32 通过 |
-| `PVGeometryTests.exe` | PVGeometry（需 OCC DLL + `PV_GMSH_EXE`） | 126 / 126 通过（Q-10 整改后） |
+| `PVGeometryTests.exe` | PVGeometry（需 OCC DLL + `PV_GMSH_EXE`） | 148 / 148 通过（v0.4 组合建模） |
 | `PVProjectTests.exe` | PVProject（需 HDF5 DLL） | 61 / 61 通过 |
 | `PVPostViewTests.exe` | PVPostView（需 Qt DLL） | 87 / 87 通过 |
 | `pv_solver_tests.exe` | PVSolver（QtTest；配好 `CCX_EXECUTABLE/PV_ADAPTER_SCRIPT/PV_BENCHMARK_CONFIG/PV_PYTHON_EXECUTABLE` 跑真实 CalculiX） | 7 / 7 通过（含真实 `ccx` 求解） |
 | `PVUI.exe` / `PVPostViewDemo.exe` | PVCase / PVPostView | 离屏启动正常（界面骨架独立运行） |
 | Python unittest（PVFluid） | PVFluid | 52 / 52 通过 |
 
-C++ 合计 **313** 项 + Python **52** 项 = **365** 项断言/用例全部通过。详细命令与日志摘要见
+C++ 合计 **335** 项 + Python **52** 项 = **387** 项断言/用例全部通过（PVGeometry v0.4 新增弯头+支管组合 22 项；V1.0 总装记录为 301+52）。详细命令与日志摘要见
 `05_软件开发成果/TestCases/V1.0_总装构建与测试记录_20261223.md`。
 
 ## 模块现状（V1.0）
@@ -78,7 +78,7 @@ C++ 合计 **313** 项 + Python **52** 项 = **365** 项断言/用例全部通�
 | 模块目录 | 负责人 | 状态 | 说明 |
 |---|---|---|---|
 | PVValidation | 1 号 | ✅ 已合入 | 错误码 / 校验 / 日志 / SolverGuard，32 项测试 |
-| PVGeometry | 3 号 | ✅ 已合入 | 直管/弯头/三通 OCC 建模 + gmsh C3D10 + 导入；Q-10 h 口径与网格质量检查，126 项测试 |
+| PVGeometry | 3 号 | ✅ 已合入 | 直管/弯头/三通/弯头+支管组合 OCC 建模 + gmsh C3D10 + 导入；Q-10 h 口径与网格质量检查，148 项测试 |
 | PVCase（PVUI） | 2 号 | ✅ 已合入 | 5 页向导式界面骨架；**尚未链接其他模块**（内置预览算法） |
 | PVSolver / OperatorsModel | 4 号 | ✅ 已合入 | Python 求解链 + Qt 进程封装，真实 DN500 算例跑通，7 项 QtTest |
 | PVFluid | 5 号 | ✅ 已迁入并合入 | Python 纯标准库，逐段压力/汽蚀/外压，52 项 unittest |

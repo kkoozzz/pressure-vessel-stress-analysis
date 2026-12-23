@@ -60,6 +60,8 @@ BuildResult PVModelBuilder::build(const std::vector<Segment>& segments, const st
     _tee = false;
     _pathItems.clear();
     _path = false;
+    _combinedGeom = CombinedGeometry{};
+    _combined = false;
     r.ok = true;
     r.message = "几何参数校验通过（直管；弯头/三通/多弯头实体建模请用 buildBentPipe/buildTee/buildPipePath）";
     return r;
