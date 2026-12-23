@@ -1,9 +1,11 @@
 #include "OperatorPVGeometryBuild.h"
 #include "PVModelBuilder.h"
+#include "PVGeometryFITKMesh.h"
 
 #include "FITK_Kernel/FITKCore/FITKOperatorRepo.h"
 #include "FITK_Kernel/FITKAppFramework/FITKAppFramework.h"
 #include "FITK_Kernel/FITKAppFramework/FITKGlobalData.h"
+#include "FITK_Interface/FITKInterfaceModel/FITKUnstructuredMesh.h"
 #include "FITK_Interface/FITKInterfaceGeometry/FITKAbsGeoImportBase.h"
 #include "FITK_Interface/FITKInterfaceGeometry/FITKGeoCommandList.h"
 #include "FITK_Interface/FITKInterfaceGeometry/FITKGeoInterfaceFactory.h"
@@ -288,6 +290,27 @@ namespace PVFITK
             return false;
         }
 
+        // ---------- 4.5 网格转 FastCAE/FITK 网格数据（Interface::FITKUnstructuredMesh） ----------
+        bool fitkMeshCreated = false;
+        bool fastcaeMeshRegistered = false;
+        QString fitkMeshMessage;
+        Interface::FITKUnstructuredMesh *fitkMesh = nullptr;
+        if (doMesh)
+        {
+            fitkMesh = PVGeometryFITKMesh::toFITKMesh(mesh, QStringLiteral("PVGeometryMesh_%1").arg(kind), fitkMeshMessage);
+            if (fitkMesh)
+            {
+                fitkMeshCreated = true;
+                if (PVGeometryFITKMesh::storeInComponent(fitkMesh, QStringLiteral("PVGeometryMesh"), fitkMeshMessage))
+                    fastcaeMeshRegistered = true;
+                else
+                {
+                    delete fitkMesh;
+                    fitkMesh = nullptr;
+                }
+            }
+        }
+
         // ---------- 5. 写入 FastCAE 几何命令管理器（FITK 建模接口） ----------
         bool fastcaeRegistered = false;
         QString fastcaeMessage;
@@ -304,6 +327,17 @@ namespace PVFITK
         result.insert(QStringLiteral("fastcaeGeometryRegistered"), fastcaeRegistered);
         if (!fastcaeMessage.isEmpty())
             result.insert(QStringLiteral("fastcaeMessage"), fastcaeMessage);
+        result.insert(QStringLiteral("fitkMeshCreated"), fitkMeshCreated);
+        result.insert(QStringLiteral("fastcaeMeshRegistered"), fastcaeMeshRegistered);
+        if (!fitkMeshMessage.isEmpty())
+            result.insert(QStringLiteral("fitkMeshMessage"), fitkMeshMessage);
+        if (fastcaeMeshRegistered && fitkMesh)
+        {
+            result.insert(QStringLiteral("fitkMeshName"), fitkMesh->getDataObjectName());
+            result.insert(QStringLiteral("fitkMeshNodeCount"), fitkMesh->getNodeCount());
+            result.insert(QStringLiteral("fitkMeshElementCount"), fitkMesh->getElementCount());
+            result.insert(QStringLiteral("fitkMeshElementType"), QStringLiteral("FITK ") + QString::fromStdString(mesh.elementType));
+        }
         if (doMesh)
         {
             result.insert(QStringLiteral("nodeCount"), mesh.nodeCount());
@@ -322,6 +356,10 @@ namespace PVFITK
             setArgs(QStringLiteral("hFeatureSize"), mesh.hFeatureSize);
             setArgs(QStringLiteral("qualityPassed"), qualityPassed);
         }
+        if (fastcaeMeshRegistered && fitkMesh)
+            setArgs(QStringLiteral("fitkMesh"), fitkMesh->FITKObj2QVarient());
+        setArgs(QStringLiteral("fitkMeshCreated"), fitkMeshCreated);
+        setArgs(QStringLiteral("fastcaeMeshRegistered"), fastcaeMeshRegistered);
         setArgs(QStringLiteral("ok"), true);
         setArgs(QStringLiteral("message"), QString::fromStdString(br.message));
         setArgs(QStringLiteral("geometryStepPath"), geometryStepPath);

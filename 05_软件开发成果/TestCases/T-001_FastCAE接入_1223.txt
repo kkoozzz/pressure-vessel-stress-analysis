@@ -27,9 +27,15 @@ T-001 / v0.5 FastCAE（FITK）二次开发接入验证记录
    auto *cmd = fac->createCommandT<Interface::FITKAbsGeoImportBase>(FITKGeoEnum::FGTImport);
    cmd->setFileName(stepPath); cmd->setDataObjectName(geoList->checkName("PVPipe_<kind>"));
    geoList->addAndUpdate(cmd, true);      // FITKGeoCommandList：由 FastCAE 管理并显示
-4) 结果回传：setArgs("result", QJsonObject) 并 emit operatorAbstractSig2(...)，
+4) 网格转 FITK 数据：PVGeometryFITKMesh::toFITKMesh(mesh, name) 将 PV::MeshData 转为
+   Interface::FITKUnstructuredMesh：节点按原 nodeIds 加入，单元用 FITKElementFactory 创建
+   Hex8/Tet4/Tet10（C3D8/C3D4/C3D10），保留单元 ID 与节点连接；storeInComponent() 存入
+   PVGeometry 组件数据对象 "PVGeometryMesh"（由组件析构释放）。
+5) 结果回传：setArgs("result", QJsonObject) 并 emit operatorAbstractSig2(...)，
    字段含 nodeCount/elementCount/elementType/hMm/qualityPassed/maxAspectRatio/maxSkewness/
-   modelInpPath/geometryStepPath/fastcaeGeometryRegistered。
+   modelInpPath/geometryStepPath/fastcaeGeometryRegistered/fitkMeshCreated/fastcaeMeshRegistered/
+   fitkMeshName/fitkMeshNodeCount/fitkMeshElementCount/fitkMeshElementType；fitkMesh 指针通过
+   setArgs("fitkMesh", FITKObj2QVarient()) 回传。
 
 三、本机验证（Windows / MSVC 14.44 v143 / CMake 4.3.1 / Qt 5.14.2 / FastCAE FITK @ E:/APPRadioss）
 --------------------------------------------------------------------
@@ -46,6 +52,12 @@ T-001 / v0.5 FastCAE（FITK）二次开发接入验证记录
   - T-001 exportGeometryStep(straight) ok
   - T-001 straight STEP solids=1 & volume matches analytic (<0.01%)
   - 原 148 项（直管/弯头/三通/多弯头/弯头+支管组合/FR-02 导入/质量检查）全部保持通过。
+FITK 网格转换运行测试（PVGeometryFITKMeshTests.exe）：
+  PASS: 14   FAIL: 0   total: 14
+  - 直管 C3D8 → FITK Hex8：节点 2112/单元 1440，节点 ID 1..2112 保留，单元[0] ID/连接与 PV 一致，3D 网格
+  - gmsh 弯头 C3D10 → FITK Tet10：节点/单元数与 gmsh 网格一致，单元[0] 为 Tet10（10 节点）
+  - 合成 C3D4 → FITK Tet4：单元类型/节点数正确
+  运行原文：TestCases/PVGeometry/fitk-mesh-test-run.txt
 记录原文：TestCases/PVGeometry/unit-test-run.txt
 
 四、宿主总装说明（2 号/7 号）

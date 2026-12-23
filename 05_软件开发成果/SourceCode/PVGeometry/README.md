@@ -22,7 +22,7 @@
 | v0.2 | 多弯头路径 `buildPipePath(D,t,items)` + `meshByGmsh()` | `PathItem`（直管 `length` / 弯头 `angleDeg` 45/90、`Rb`）；首尾须为直管、弯头不相邻、相邻直管自动合并；OCC 一条中心线扫掠外壁/内腔并 Cut → STEP → gmsh C3D10/C3D4 |
 | v0.2 | FR-02 模型导入 | `importGeometry()`（STEP/IGES）、`importMeshInp()`（C3D4/C3D8/C3D10，回读面组/端集）、`importMeshBdf()`（GRID+CTETRA/CHEXA 单行） |
 | **v0.3** | **Q-10 统一 `h` 口径 + 网格质量检查** | 直管 C3D8 的 `h` = **壁厚方向径向单元高度**（`0 < h ≤ t/2`，`suggestParams` 自动推导环/轴向密度，`≤5 万`单元）；弯头/三通/多弯头 gmsh 的 `h` 作**特征尺寸**（`hMm`/`hFeatureSize` 标志区分）；新增 `assessMeshQuality()`（Jacobian/体积、长宽比、Skewness 阈值见 §5） |
-| **v0.5** | **FastCAE / FITK 二次开发接入** | 新增 `FITK/PVGeometryFITKComponent`（`FITKComponentInterface`，组件名 `PVGeometry`）与 `FITK/OperatorPVGeometryBuild`（`FITKActionOperator`，注册动作 `actionPVGeometryBuild`）：在 FastCAE 插件框架内调用 3 号建模内核，仿真几何经 STEP 由 FastCAE 几何建模接口 `FITKInterfaceGeometryFactory`（`FGTImport` 几何命令）写入 `FITKGeoCommandList`，由 FastCAE 管理/显示；新增 `exportGeometryStep()` 统一 STEP 导出 |
+| **v0.5** | **FastCAE / FITK 二次开发接入（几何 + 网格）** | 新增 `FITK/PVGeometryFITKComponent`（`FITKComponentInterface`，组件名 `PVGeometry`）与 `FITK/OperatorPVGeometryBuild`（`FITKActionOperator`，注册动作 `actionPVGeometryBuild`）：在 FastCAE 插件框架内调用 3 号建模内核；**几何**经 STEP 由 `FITKInterfaceGeometryFactory`（`FGTImport` 几何命令）写入 `FITKGeoCommandList`；**网格**由 `PVGeometryFITKMesh::toFITKMesh()` 转为 `Interface::FITKUnstructuredMesh`（C3D8→Hex8、C3D4→Tet4、C3D10→Tet10，保留节点/单元 ID）并存入 `PVGeometry` 组件数据对象 `"PVGeometryMesh"`；新增 `exportGeometryStep()` 统一 STEP 导出 |
 | **v0.4** | **组合建模：同一根管同时含弯头（可多个）+ 支管（三通）** | `buildPipeWithTee(D,t,items,teeS,Db,tb,Lb)`：中心线路径（直管/弯头）的某个**直管段**上开孔引出支管（沿直管段右手法向，直管 +Z 时为 +X）；`buildBentTee(...)` 为单弯头+支管便捷入口；OCC 路径主管与支管布尔成中空实体 → STEP → gmsh C3D10/C3D4；自动识别 `inner_wall` / `left_end` / `right_end` / **`branch_end`**；铁律：支管只能开在直管段且距该段两端 ≥ Db/2（弯头处拒绝） |
 
 校验口径：D∈[60,2000] mm、t∈[1,50] mm、t<D/2、L1/L2>0；t>D/20 仅告警（薄壁假设）；弯头角度仅 90°/45°，Rb 默认 1.5D、<1.0D 拒绝（PV-E008）、1.0D~1.5D 告警。
@@ -36,7 +36,8 @@
 | `PVModelTypes.h` | `Segment`、`Fitting`、`MeshParams`（Q-10 `h` 口径）、`MeshData`（含 `hMm/hFeatureSize/elementType/innerFaces/endFaces`）、`MeshQualityReport`、`BuildResult` |
 | `PVModelBuilder.h/.cpp` | 直管：校验、`suggestParams`、结构化 C3D8 `mesh()`、`exportMeshInp/exportModelInp`、`exportGeometryStep()`、`assessMeshQuality()`（C3D8/C3D4/C3D10 质量指标） |
 | `FITK/OperatorPVGeometryBuild.h/.cpp` | FastCAE 动作操作器：参数读取 → 调用 PVModelBuilder → gmsh/质量检查 → 导出模型片段与 STEP → 以 FastCAE `FGTImport` 几何命令写入 `FITKGeoCommandList`；结果 setArgs + 信号回传 |
-| `FITK/PVGeometryFITKComponent.h/.cpp` | FastCAE 组件接口（组件名 `PVGeometry`），挂载到 ComponentFactory 后加载本模块操作器 |
+| `FITK/PVGeometryFITKComponent.h/.cpp` | FastCAE 组件接口（组件名 `PVGeometry`），挂载到 ComponentFactory 后加载本模块操作器；组件持有 `PVGeometryMesh`（FITK 网格数据对象） |
+| `FITK/PVGeometryFITKMesh.h/.cpp` | `PV::MeshData → Interface::FITKUnstructuredMesh` 转换（节点保留原 ID；C3D8→Hex8、C3D4→Tet4、C3D10→Tet10）；`storeInComponent()` 存入 FastCAE 组件数据对象 |
 | `PVModelIO.cpp` | FR-02 导入：OCC `STEPControl_Reader`/`IGESControl_Reader` 几何读取与体积/面积度量；INP 网格解析；BDF 解析 |
 | `PVModelPath.cpp` + `PVModelPathInternal.h` | 多弯头路径与组合建模：中心线 Wire 构建、`MakePipeShell` 扫掠、路径原语距离函数、`locateOnPath` 弧长定位、`writePathWithTeeStep`（路径+支管布尔）、`buildPipeWithTee/buildBentTee` |
 | `PVModelBent.cpp` | OCC 扫掠实体、三通/组合布尔、`_wspawnv` 调 `gmsh.exe`、msh2 解析、C3D10 中节点按 Abaqus 顺序重排、边界分类（组合模型含 `branch_end`） |
@@ -91,8 +92,9 @@ cd E:\PVGeometryBuild\run
 
 1. **组件注册**：`PVFITK::PVGeometryFITKComponent`（`AppFrame::FITKComponentInterface`，组件名 `PVGeometry`）加入 FastCAE `ComponentFactory` 组件列表（与 `OpersModelInterface` 同层）。
 2. **动作操作器**：`PVFITK::OperatorPVGeometryBuild`（`Core::FITKActionOperator`）通过 `Register2FITKOperatorRepo(actionPVGeometryBuild, ...)` 注入 `FITKOperatorRepo`；FastCAE Ribbon/菜单或 2 号工作台用 `FITKOPERREPO->getOperator("actionPVGeometryBuild")` 获取，`setArgs(...)` 后 `execProfession()`。
-3. **建模接口**：操作器调用 `PV::PVModelBuilder`（直管/弯头/三通/多弯头/弯头+支管组合）→ `exportGeometryStep()` 生成中空 STEP → 通过 `Interface::FITKInterfaceGeometryFactory` 创建 `FITKAbsGeoImportBase`（`FGTImport`）几何命令，`FITKGeoCommandList::addAndUpdate()` 写入 FastCAE 几何数据管理器，由 FastCAE 三维视图/树管理显示。
-4. **结果回传**：操作器 `setArgs("result", QJsonObject)` 并 `emit operatorAbstractSig2(...)`，包含 `nodeCount/elementCount/elementType/hMm/qualityPassed/maxAspectRatio/maxSkewness/modelInpPath/geometryStepPath/fastcaeGeometryRegistered`。
+3. **建模接口（几何）**：操作器调用 `PV::PVModelBuilder`（直管/弯头/三通/多弯头/弯头+支管组合）→ `exportGeometryStep()` 生成中空 STEP → 通过 `Interface::FITKInterfaceGeometryFactory` 创建 `FITKAbsGeoImportBase`（`FGTImport`）几何命令，`FITKGeoCommandList::addAndUpdate()` 写入 FastCAE 几何数据管理器，由 FastCAE 视图/树管理显示。
+4. **网格接口（FITK 网格数据）**：同一操作器把生成的 `PV::MeshData` 转为 `Interface::FITKUnstructuredMesh`（节点按原 ID 加入，单元用 `FITKElementFactory` 创建 Hex8/Tet4/Tet10，单元连接/编号保留），存入 `PVGeometry` 组件数据对象 `"PVGeometryMesh"`，并通过 `setArgs("fitkMesh", ...)` 回传指针；不再只是导出 INP。直管 C3D8 → `Hex8`（2112 节点/1440 单元），弯头 gmsh C3D10 → `Tet10`，三通/组合/路径同理。
+5. **结果回传**：操作器 `setArgs("result", QJsonObject)` 并 `emit operatorAbstractSig2(...)`，包含 `nodeCount/elementCount/elementType/hMm/qualityPassed/maxAspectRatio/maxSkewness/modelInpPath/geometryStepPath/fastcaeGeometryRegistered/fitkMeshCreated/fastcaeMeshRegistered/fitkMeshName/fitkMeshNodeCount/fitkMeshElementCount/fitkMeshElementType`。
 
 操作器参数（`setArgs`）：
 
@@ -118,7 +120,7 @@ cmake -S ... -DPV_FASTCAE_SOURCE_DIR=<FastCAE 应用根目录，如 E:/APPRadios
 componentList << new PVFITK::PVGeometryFITKComponent;
 ```
 
-验证：`-DPV_FASTCAE_SOURCE_DIR=E:/APPRadioss` 时 `PVGeometryFITK` 用真实 FastCAE/FITK 头文件编译通过（详见 `TestCases/T-001_FastCAE接入_1223.txt`）。未设置该变量时仅构建独立模块与 150 项测试，不影响原有构建。
+验证：`-DPV_FASTCAE_SOURCE_DIR=E:/APPRadioss` 时 `PVGeometryFITK` 用真实 FastCAE/FITK 头文件编译通过；`PVGeometryFITKMeshTests` 运行测试 **14/14 PASS**（真实直管 C3D8→FITK Hex8 2112/1440、gmsh 弯头 C3D10→FITK Tet10 数量/类型一致、节点/单元 ID 与连接保留；详见 `TestCases/T-001_FastCAE接入_1223.txt`）。未设置该变量时仅构建独立模块与 150 项测试，不影响原有构建。
 
 ## 7. gmsh 运行时分发约定（3 号，2026-12-23 议定）
 
