@@ -13,7 +13,7 @@
 
 输入片段必须自包含，节点、单元和集合引用完整。不能直接将 Gmsh MSH、STEP 或 IGES 作为 CalculiX 模型片段使用。直管基准自动识别 C3D8 环形端面，其他模型使用配置约束，尚无自动闭口载荷或数值验收。
 
-可运行配置与边界条件见 [DN500 配置](../../TestCases/CalculiX/dn500_closed_end.json)和[求解器说明](../../SourceCode/OperatorsModel/README.md)。
+可运行配置与边界条件见 [DN500 配置](../TestCases/CalculiX/dn500_closed_end.json)和[求解器说明](../SourceCode/OperatorsModel/README.md)。
 
 
 ## 3 号样例文件（按文件夹表命名）
