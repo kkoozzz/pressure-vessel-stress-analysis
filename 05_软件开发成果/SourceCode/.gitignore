@@ -1,0 +1,20 @@
+# 编译产物不入库
+build/
+out/
+output/
+CMakeFiles/
+CMakeCache.txt
+cmake_install.cmake
+*.exe
+*.dll
+*.obj
+*.pdb
+*.ilk
+*.exp
+*.lib
+*.user
+CMakeLists.txt.user
+
+# 成品_可运行版 随仓库分发：放行该目录下的 exe/dll（默认规则屏蔽编译产物）
+!成品_可运行版/
+!成品_可运行版/**

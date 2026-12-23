@@ -1,0 +1,18 @@
+********* Start testing of ProcessTests *********
+Config: Using QtTest library 5.14.2, Qt 5.14.2 (x86_64-little_endian-llp64 shared (dynamic) release build; by GCC 7.3.0)
+INFO   : ProcessTests::initTestCase() entering
+PASS   : ProcessTests::initTestCase()
+INFO   : ProcessTests::invalidOptions() entering
+PASS   : ProcessTests::invalidOptions()
+INFO   : ProcessTests::realSolver() entering
+PASS   : ProcessTests::realSolver()
+INFO   : ProcessTests::missingExecutable() entering
+PASS   : ProcessTests::missingExecutable()
+INFO   : ProcessTests::malformedJson() entering
+PASS   : ProcessTests::malformedJson()
+INFO   : ProcessTests::cancellation() entering
+PASS   : ProcessTests::cancellation()
+INFO   : ProcessTests::cleanupTestCase() entering
+PASS   : ProcessTests::cleanupTestCase()
+Totals: 7 passed, 0 failed, 0 skipped, 0 blacklisted, 848ms
+********* Finished testing of ProcessTests *********

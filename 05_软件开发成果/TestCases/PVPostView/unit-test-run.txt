@@ -1,0 +1,93 @@
+PVPostView tests — data dir: C:/Users/20626/Desktop/123/pressure-vessel-stress-analysis/05_软件开发成果/SourceCode/PVPostView/tests/data
+PASS  A01 frd: 打开真实 dn500.frd 成功
+PASS  A02 frd: 节点数 = 2112
+PASS  A03 frd: 节点号 1..2112 升序
+PASS  A04 frd: 节点1 环向应力 σθ = 99.9393 MPa
+PASS  A05 frd: 节点1 轴向应力 σz = 48.2724 MPa
+PASS  A06 frd: 节点1 等效应力 σeq = 88.8900 MPa
+PASS  A07 frd: 节点1 合位移 |u| = 0.100244 mm
+PASS  A08 frd: 节点2 环向应力（柱坐标公式） = 99.9393 MPa
+PASS  A09 frd: 节点2112 环向应力 σθ = 94.9506 MPa
+PASS  A10 统计: σeq 最大 = 88.892 MPa
+PASS  A11 统计: σeq 最小 = 83.132 MPa
+PASS  A12 汇总: max σθ = 99.941 MPa
+PASS  A13 汇总: max σz = 48.273 MPa
+PASS  A14 汇总: max |u| = 0.29071 mm
+PASS  A15 汇总: maxSigmaEq 与统计一致
+PASS  B01 csv: 读取 result_dn500.csv 成功（2112 节点）
+PASS  B02 csv: 任务名由 result_dn500 推断为 dn500
+PASS  B03 csv: 节点1 应力与 frd 一致
+PASS  B04 csv: 节点2112 σθ = 94.9506 MPa
+PASS  B05 csv: max |u| = 0.29071 mm
+PASS  B06 csv: UTF-8 BOM 文件读取成功
+PASS  B07 分派: readResultFile 按后缀自动选择 frd/csv
+PASS  C01 异常: 结果文件不存在 → PV-E007 + 固定提示文案
+PASS  C02 异常: 空 FRD 文件 → PV-E007
+PASS  C03 异常: 截断 60% 的 FRD → PV-E007
+PASS  C04 异常: 非法内容 FRD → PV-E007
+PASS  C05 异常: FRD 缺少 STRESS 数据集 → PV-E007
+PASS  C06 异常: CSV 缺少 sigma_eq_MPa 列 → PV-E007
+PASS  C07 异常: CSV 含非数值 → PV-E007
+PASS  C08 异常: CSV 只有表头无数据 → PV-E007
+PASS  C09 异常: 空路径 → PV-E007
+PASS  C10 异常: CSV 文件不存在 → PV-E007
+PASS  C11 异常: 非 FRD 文件 → PV-E007
+PASS  D01 线性化: 均匀应力 50 → σm=50, σb=0
+PASS  D02 线性化: σ=100+2s（t=10）→ σm=110, σb=10
+PASS  D03 线性化: 内壁=100, 外壁=120
+PASS  D04 线性化: 纯弯曲 σ=s → σm=5, σb=5
+PASS  D05 线性化: 零壁厚被拒绝
+PASS  D06 线性化: 只有 1 个点被拒绝
+PASS  D07 截面: 11 个 z 截面（0 ~ 3000 mm）
+PASS  D08 截面: 中截面壁厚曲线 4 个半径层
+PASS  D09 截面: 壁厚路径 s = 0 ~ 10 mm
+PASS  D10 截面: 内壁 σθ=99.94, 外壁 σθ=94.95
+PASS  D11 截面: 中截面线性化成功, t≈10 mm
+PASS  D12 截面: 环向薄膜应力 σm≈97.4 MPa（96~99）
+PASS  D13 截面: 环向弯曲应力 σb≈−2.5 MPa（−4~−1）
+PASS  D14 截面: σm±σb 与内外壁均值一致（≤0.2 MPa）
+PASS  D15 截面: 等效应力中截面线性化有效
+PASS  E01 挠度: 11 个 z 截面曲线点
+PASS  E02 挠度: 横轴 z = 0 ~ 3000 mm
+PASS  E03 挠度: 末端最大 |u| = 0.29071 mm
+PASS  E04 挠度: 沿管轴递增趋势
+PASS  E05 压力: 读取 pressure_<job>.csv 成功（3 段）
+PASS  E06 压力: 分段值 x=50 m, dp=3.994309 MPa
+PASS  E07 压力: 压降沿程曲线 3 点，数值一致
+PASS  E08 压力: dp 范围 3.994309 ~ 3.994475 MPa
+PASS  E09 压力: 压力结果文件不存在 → PV-E007
+PASS  E10 压力: 压力 CSV 缺列 → PV-E007
+PASS  F01 云图: 外壁展开网格 80(z)×96(θ) 有效
+PASS  F02 云图: 展开图范围 z=0~3000 mm, θ=0~360°
+PASS  F03 云图: 外壁 σθ 色标范围落在 [94,101] MPa
+PASS  F04 云图: 内壁展开 σθ 网格有效
+PASS  F05 云图: 轴向剖面网格 120×48 有效
+PASS  F06 云图: 剖面径向范围 r=244~254 mm
+PASS  F07 云图: 剖面 σθ 色标范围合理
+PASS  F08 云图: 位移分量云图有效（0~0.29 mm）
+PASS  F09 色标: 彩虹 t=0 为蓝
+PASS  F10 色标: 彩虹 t=1 为红
+PASS  F11 色标: 越界 t 被钳制到 [0,1]
+PASS  F12 色标: 灰度 t=0.5 为 128 灰
+PASS  F13 色标: 蓝白红两端颜色不同
+PASS  F14 色标: 蓝白红中点 t=0.5 为白
+PASS  F15 云图: 空节点集返回无效云图
+PASS  G01 导出: result_<job>.csv 写出成功
+PASS  G02 导出: result CSV 带 UTF-8 BOM 与规范表头
+PASS  G03 导出: 导出后回读 2112 节点一致
+PASS  G04 导出: 回读数值与原始结果一致（%.6g 精度）
+PASS  G05 导出: 挠度曲线 CSV 带 BOM 与规范表头
+PASS  G06 导出: 挠度曲线 CSV 共 1 表头 + 11 行
+PASS  G07 导出: 线性化 CSV 带 BOM 与表头
+PASS  G08 导出: 线性化 CSV 共 1 表头 + 4 个壁厚节点
+PASS  G09 导出: 无效线性化结果拒绝导出
+PASS  G10 导出: 空导出路径返回失败
+PASS  H01 回归: dn500 结果四项极值与 v1 基线一致
+PASS  H02 回归: 中截面 σm/σb 与手工积分一致（97.39 / −2.49 MPa）
+PASS  H03 回归: 起点挠度 |u|(z=0) ≈ 0.100 mm
+PASS  H04 回归: CSV 与 FRD 两条通路极值一致
+PASS: 87 FAIL: 0 total: 87
+
+--- 运行环境 ---
+OS: Windows 11 (x64) | 编译器: MSVC 14.44 (Visual Studio 17 2022, v143) | CMake 4.5.2 | Qt 5.15.2 msvc2019_64
+测试样本: 4 号分支 feature/solve-calculix 真实 CalculiX 证据 p39945/dn500.frd + result_dn500.csv（复制到 SourceCode/PVPostView/tests/data/）

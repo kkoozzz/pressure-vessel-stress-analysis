@@ -75,7 +75,7 @@ docs/                        # 协作规范、计划、接口规范、用例、�
 | 4 号 | 求解器集成及计算功能开发（CalculiX 封装） | 工程计算正确性验证（理论解对比） |
 | 5 号 | 流体工况模块（液体库、Re 判别、压降计算）·新增 | 接口集成测试（流体→结构压力传递） |
 | 6 号 | 后处理、可视化及应力云图展示 | 异常测试、回归测试 |
-| 7 号 | 软件功能集成、数据管理（结果导出） | 缺陷管理、质量评价及改进 |
+| 7 号 (刘焱续)  | 软件功能集成、数据管理（结果导出） | 缺陷管理、质量评价及改进 |
 
 贡献度可用 `git shortlog -sn --all` 与 `git log --author=<姓名> --oneline` 佐证。
 
@@ -107,7 +107,8 @@ cmake --build .\build --config Release --parallel 16
 - [评审记录模板](docs/评审记录-R.md)
 - [测试用例表（19 例）](docs/测试用例-T.md)
 - [缺陷清单](docs/缺陷清单-B.md)
-- [PVValidation 异常处理模块（模块负责人：1 号）](05_软件开发成果/SourceCode/PVValidation/README.md)
+- [PVValidation 异常处理模块（已移交模块负责人）](05_软件开发成果/SourceCode/PVValidation/README.md)
+- [PVModelBuilder 几何/网格模块（3 号，v0.1）](05_软件开发成果/SourceCode/PVModelBuilder/README.md)
 - [T-010~T-012 异常测试执行记录](05_软件开发成果/TestCases/T-010-T-012_异常测试执行记录.txt)
 
 ## 8. 课程设计提交清单（任务书第 7 章）
