@@ -16,3 +16,8 @@
 * text=auto eol=lf
 *.bat text eol=crlf
 *.ps1 text eol=crlf
+
+# CalculiX text files use trailing blanks as fixed-width FRD records.
+*.frd text eol=lf whitespace=-blank-at-eol
+*.dat text eol=lf whitespace=-blank-at-eol
+*.sta text eol=lf whitespace=-blank-at-eol

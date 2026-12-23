@@ -1,0 +1,64 @@
+# CalculiX 求解与结果接口
+
+成员 4 的交付包含输入卡生成、CalculiX 调用、结果解析、异常处理、节点数据导出和直管理论验证。DN500 真实网格算例已运行通过，详细数据见[数值验证报告](../../../03_软件测试报告/成员4-求解器验证报告.md)。
+
+## 文件分工
+
+| 文件 | 用途 |
+|---|---|
+| `calculix_solver.py` | 配置检查、输入卡、进程调用、日志、结果与校核汇总 |
+| `calculix_mesh.py` | 检查成员 3 的 INP 网格片段、集合、连接关系与基准边界 |
+| `calculix_results.py` | ASCII FRD 数据块、节点张量、圆柱坐标转换、完整 von Mises、DAT 积分点诊断 |
+| `pipe_solver.py` | 独立 Lamé 理论参考 |
+| `parameter_settings.py` | JSON 配置读取与辅助检查，保留早期参数编辑示例 |
+| `analysis_config.json` | D100、p2 的旧参数测试夹具，模型路径为占位路径 |
+| `../PVSolver` | Qt 异步进程组件与 FastCAE 操作器源码 |
+
+Python 需要 3.10 或更高版本，仅使用标准库，实测版本为 3.14.6。FastCAE 内置 Python 3.7 与本模块隔离，由 Qt 启动外部 Python。正式参数界面由 2 号负责，正式压力由 5 号输出，本模块没有增加产品内压输入界面。
+
+## 直接运行已提交算例
+
+从仓库根目录执行，先将外部 CalculiX 安装目录加入 PATH，或在本机设置 `CCX_EXECUTABLE` 指向 `ccx.exe`。Python 可执行文件也可通过脚本参数指定。
+
+```powershell
+& "05_软件开发成果/TestCases/CalculiX/run_dn500.ps1" -PythonExecutable python
+```
+
+输入采用[DN500 配置](../../TestCases/CalculiX/dn500_closed_end.json)，运行产物位于被 Git 忽略的 `TestCases/CalculiX/runs`。每次求解创建新子目录，保留 `.inp/.frd/.dat`、`ccx.log`、节点 CSV 与汇总 JSON。原始日志和结果默认保留。`keep_files=False` 仅清理适配器自行创建的临时结果根目录，不删除调用方提供的目录。
+
+```powershell
+python "05_软件开发成果/SourceCode/OperatorsModel/calculix_solver.py" `
+  "05_软件开发成果/TestCases/CalculiX/dn500_closed_end.json" `
+  --executable ccx --work-directory "05_软件开发成果/TestCases/CalculiX/runs" `
+  --output "05_软件开发成果/TestCases/CalculiX/runs/summary.json"
+```
+
+共享配置不保存个人路径。`model_file` 相对于配置文件所在目录解析。网格会转存为相对引用的 ASCII 片段，求解在独立 ASCII 临时目录进行，再回存结果，已验证配置、模型和结果目录均包含中文与空格的情况。Windows 的 TEMP 仍须指向可写的 ASCII 路径。
+
+## 输入与边界条件
+
+配置使用 N-mm-MPa，`internal_pressure_MPa` 表示作用于结构的净压 `p_abs - p_ext`。当前每个任务只接受一个启用工况和均匀、非负净压。逐段非均匀压力映射与外压稳定性分析尚未实现，调用方不能把绝压直接传入。
+
+`boundary_mode` 有两种取值。
+
+- `configured` 逐条读取 `boundary_conditions` 中的 `target_set`、类型与 `ux_mm/uy_mm/uz_mm`。数值表示指定位移，`null` 表示该方向自由。支持 `displacement` 和 `axial_support`，不会根据名称自行猜测方向。未知集合、冲突约束、未指定任何位移分量或不支持的类型会被拒绝。约束能否消除全部刚体运动仍由有限元求解检查。
+- `closed_end_reference` 用于 Z 轴直管 C3D8 验证算例，要求 `boundary_conditions` 为空。左端面仅约束 Uz，三个轴线交点约束横向刚体运动并保持径向自由。两端环形端面施加向外等效拉力 `p_end = p*ri²/(ro²-ri²)`，通过负的 DLOAD 压力实现。代码检查端面、半径、长度和内壁压力面是否符合基准模型。
+
+仅支持小变形线弹性静力分析，其他分析模式会明确报错。模型片段只接受 NODE、ELEMENT、NSET、ELSET、SURFACE，自包含且不允许嵌套 INCLUDE。支持读取 C3D8/C3D8R/C3D4/C3D10，真实数值验收目前覆盖 C3D8 直管，弯头与三通尚未验收。
+
+## 结果约定
+
+- 识别 FRD 的坐标块、DISP 与 STRESS 数据块，按组件标签提取，要求最后时刻数据完整且静力步达到 1。
+- FRD 应力为节点外推值，DAT 应力为积分点值，两者不混用。von Mises 包含三项剪应力。
+- 直管轴为 Z，环向应力由 SXX、SYY、SXY 和节点坐标变换得到。汇总值为最接近中截面的内壁节点环向均值，以及该截面节点的 SZZ 均值，实际取样 z 写入结果。
+- 全局最大位移为三分量模长，包含轴向伸长。校核径向位移时使用中截面外壁径向均值，不能互相代替。
+- `result_<job>.csv` 包含全部节点坐标、位移、环向应力、全局 SZZ、von Mises 和六个全局张量分量。前十列对齐接口草案，后六列为扩展列，消费方应按列名读取。
+- 非 `solid_pipe` 模型不生成绕全局 Z 的环向应力和径向位移。弯管局部中心线坐标转换未实现，CSV 的 `sigma_z_MPa` 仍表示全局 SZZ。
+
+Lamé 厚壁解作为闭口三维直管的主要数值基准，默认阈值 5%。外径薄壁公式继续单独报告，默认也为 5%。自动薄壁校核只含环向和轴向应力。按外径公式，轴向误差 5.86%，报告另行复算的径向位移误差 5.97%，均超限。Lamé 五项误差均小于 1%。其他边界模式的闭口圆筒比较标记为不适用。
+
+## 依赖和交付边界
+
+CalculiX 下载入口为 [CalculiX 官网](https://www.calculix.de/)，Windows 包见 [Windows 构建站点](https://www.dhondt.de/)。保持程序与发行包运行库在同一目录，依赖版本和实测结果见验证报告。仓库不提交 `ccx.exe`、DLL、个人路径或构建产物，接收者须配置求解器。
+
+当前已完成 Python 求解链、Qt 进程链实测和 FastCAE 操作器对象编译。操作器注册、状态与结果回传用法见 [PVSolver 接入说明](../PVSolver/README.md)。整套 FastCAE 主界面链接运行、流体逐段压力接口、后处理界面以及团队正式评审和交叉测试尚未完成，PR 继续保持草稿。
