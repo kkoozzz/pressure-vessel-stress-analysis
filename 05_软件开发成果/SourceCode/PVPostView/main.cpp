@@ -1,15 +1,22 @@
-#include "PVContourWidget.h"
 #include "PVCurveWidget.h"
 #include "PVFrdReader.h"
+#include "PVMesh.h"
 #include "PVPostCalc.h"
 #include "PVPostWindow.h"
+#include "PVVtkScene.h"
 
 #include <QApplication>
 #include <QDir>
 #include <QFileInfo>
 #include <QPixmap>
+#include <QSurfaceFormat>
 #include <QTextStream>
 #include <QThread>
+
+#include <QVTKOpenGLNativeWidget.h>
+
+#include <vtkRenderWindow.h>
+#include <vtkSmartPointer.h>
 
 using namespace PV;
 
@@ -37,31 +44,62 @@ static int componentIndexFromKey(const QString &key)
     return static_cast<int>(componentFromKey(key));
 }
 
+static ColorPalette paletteFromKey(const QString &key)
+{
+    if (key == QLatin1String("bwr"))
+        return ColorPalette::BlueWhiteRed;
+    if (key == QLatin1String("gray"))
+        return ColorPalette::Gray;
+    return ColorPalette::Rainbow;
+}
+
+static QString findNearbyMesh(const QString &resultPath)
+{
+    if (resultPath.isEmpty())
+        return QString();
+    const QFileInfo info(resultPath);
+    QString job = info.completeBaseName();
+    if (job.startsWith(QLatin1String("result_")))
+        job = job.mid(7);
+    const QString dir = info.absolutePath();
+    const QStringList candidates{
+        QStringLiteral("%1_tet.msh").arg(job), QStringLiteral("%1.msh").arg(job),
+        QStringLiteral("mesh_%1.msh").arg(job), QStringLiteral("%1_tet.inp").arg(job),
+        QStringLiteral("%1.inp").arg(job), QStringLiteral("mesh_%1.inp").arg(job)};
+    for (const QString &name : candidates) {
+        const QString p = QDir(dir).filePath(name);
+        if (QFileInfo::exists(p))
+            return p;
+    }
+    return QString();
+}
+
 static void printUsage()
 {
     printLine(QStringLiteral(
-        "PVPostViewDemo — 压力管道应力后处理（6 号）\n"
+        "PVPostViewDemo — 压力管道应力后处理（6 号，FastCAE/VTK 9.4 三维表面云图）\n"
         "用法：\n"
-        "  PVPostViewDemo.exe [<result.frd|result_<job>.csv>] [--pressure <pressure_<job>.csv>]\n"
+        "  PVPostViewDemo.exe [<result.frd|result_<job>.csv>] [--mesh <mesh.msh|mesh.inp>]\n"
+        "                     [--pressure <pressure_<job>.csv>]\n"
         "                     [--component sigma_eq|sigma_theta|sigma_z|displacement]\n"
-        "                     [--surface outer|inner|section] [--palette rainbow|bwr|gray]\n"
-        "  无 --export-dir：打开图形界面；有 --export-dir：离屏导出 PNG/CSV 后退出。\n"
-        "  --export-dir <dir>  导出云图 PNG、挠度曲线 CSV、线性化 CSV（有压力文件时含压降曲线）\n"
+        "                     [--view iso|axial|radial] [--palette rainbow|bwr|gray]\n"
+        "  无 --export-dir：打开图形界面（VTK 渲染窗口）；有 --export-dir：离屏导出 PNG/CSV 后退出。\n"
+        "  --export-dir <dir>  导出 VTK 三维表面云图 PNG、挠度曲线 CSV、线性化 CSV（有压力文件时含压降曲线）\n"
         "  --shot <png>        打开界面加载结果后抓取窗口截图并退出（文档留证用）"));
 }
 
 int main(int argc, char *argv[])
 {
-    // 说明：导出模式只创建 QWidget 并渲染到 QImage，不 show() 窗口；
-    // 使用默认平台插件（Windows）以获取系统字体；若在无桌面环境可自行设置
-    // QT_QPA_PLATFORM=offscreen（但需保证平台字体可用）。
+    // VTK 9.4 + Qt5：必须在 QApplication 之前设置默认 OpenGL 表面格式
+    QSurfaceFormat::setDefaultFormat(QVTKOpenGLNativeWidget::defaultFormat());
     QApplication app(argc, argv);
 
     QString resultPath;
+    QString meshPath;
     QString pressurePath;
     QString exportDir;
     QString componentKey = QStringLiteral("sigma_eq");
-    QString surfaceKey = QStringLiteral("outer");
+    QString viewKey = QStringLiteral("iso");
     QString paletteKey = QStringLiteral("rainbow");
     QString shotPath;
     int shotTab = 0;
@@ -74,6 +112,8 @@ int main(int argc, char *argv[])
             resultPath = next();
         else if (a == QLatin1String("--csv"))
             resultPath = next();
+        else if (a == QLatin1String("--mesh"))
+            meshPath = next();
         else if (a == QLatin1String("--pressure"))
             pressurePath = next();
         else if (a == QLatin1String("--export-dir"))
@@ -84,8 +124,8 @@ int main(int argc, char *argv[])
             shotTab = next().toInt();
         else if (a == QLatin1String("--component"))
             componentKey = next();
-        else if (a == QLatin1String("--surface"))
-            surfaceKey = next();
+        else if (a == QLatin1String("--view") || a == QLatin1String("--surface"))
+            viewKey = next();
         else if (a == QLatin1String("--palette"))
             paletteKey = next();
         else if (a == QLatin1String("--help") || a == QLatin1String("-h")) {
@@ -96,8 +136,15 @@ int main(int argc, char *argv[])
         }
     }
 
+    // 视角参数：兼容旧 --surface outer/inner/section 写法，统一映射到 0 等轴测 / 1 轴向 / 2 径向
+    int viewIndex = 0;
+    if (viewKey == QLatin1String("axial") || viewKey == QLatin1String("inner") || viewKey == QLatin1String("top"))
+        viewIndex = 1;
+    else if (viewKey == QLatin1String("radial") || viewKey == QLatin1String("section") || viewKey == QLatin1String("side"))
+        viewIndex = 2;
+
     if (!exportDir.isEmpty()) {
-        // ---------- 离屏导出模式（用于生成报告素材/回归证据） ----------
+        // ---------- 离屏导出模式（VTK 离屏 RenderWindow -> PNG，用于报告素材/回归证据） ----------
         if (resultPath.isEmpty()) {
             printLine(QStringLiteral("错误：导出模式需要指定结果文件（.frd 或 result_<job>.csv）"));
             printUsage();
@@ -115,53 +162,49 @@ int main(int argc, char *argv[])
             return 2;
         }
 
-        const StressComponent comp = componentFromKey(componentKey);
-        ContourMap map;
-        QString surfaceFileKey;
-        QString title;
-        QString xLabel;
-        QString yLabel;
-        if (surfaceKey == QLatin1String("section")) {
-            map = buildSectionMap(rs.nodes, comp);
-            surfaceFileKey = QStringLiteral("section");
-            const QString kind = (comp == StressComponent::Displacement) ? QStringLiteral("位移云图")
-                                                        : QStringLiteral("应力云图");
-            title = QStringLiteral("轴向剖面%1 — %2").arg(kind, componentLabel(comp));
-            xLabel = QStringLiteral("轴向 z (mm)");
-            yLabel = QStringLiteral("径向 r (mm)");
-        } else {
-            const bool inner = (surfaceKey == QLatin1String("inner"));
-            map = buildUnwrappedMap(rs.nodes, comp, inner);
-            surfaceFileKey = inner ? QStringLiteral("inner") : QStringLiteral("outer");
-            title = QStringLiteral("%1%2 — %3")
-                        .arg(inner ? QStringLiteral("内壁") : QStringLiteral("外壁"),
-                             (comp == StressComponent::Displacement) ? QStringLiteral("位移云图") : QStringLiteral("应力云图"),
-                             componentLabel(comp));
-            xLabel = QStringLiteral("轴向 z (mm)");
-            yLabel = QStringLiteral("周向 θ (°)");
+        // 网格：显式 --mesh 优先；否则在结果文件同目录自动查找 <job>_tet.msh / <job>.msh / <job>.inp
+        MeshData mesh;
+        QString usedMesh = QStringLiteral("(自动直管四面体网格)");
+        if (meshPath.isEmpty())
+            meshPath = findNearbyMesh(resultPath);
+        if (!meshPath.isEmpty()) {
+            const PostStatus mst = readMeshFile(meshPath, mesh);
+            if (!mst.ok()) {
+                printLine(mst.message);
+                return 2;
+            }
+            usedMesh = QFileInfo(meshPath).fileName();
         }
-        if (!map.valid()) {
-            printLine(QStringLiteral("错误：云图数据无效（节点数不足）"));
+
+        const StressComponent comp = componentFromKey(componentKey);
+        const ColorPalette palette = paletteFromKey(paletteKey);
+
+        PVVtkScene scene;
+        QString err;
+        const bool built = scene.build(rs, mesh, comp, palette, true, 0.0, 1.0, false, true, &err);
+        if (!built) {
+            printLine(QStringLiteral("错误：VTK 三维云图构建失败：%1").arg(err));
             return 3;
         }
+        printLine(QStringLiteral("vtk-scene: mesh=%1, surface_points=%2, surface_cells=%3, "
+                                 "scalar_range=[%4, %5] %6")
+                      .arg(usedMesh)
+                      .arg(scene.surfacePoints())
+                      .arg(scene.surfaceCells())
+                      .arg(scene.scalarMin(), 0, 'g', 6)
+                      .arg(scene.scalarMax(), 0, 'g', 6)
+                      .arg(componentUnit(comp)));
 
-        ColorPalette palette = ColorPalette::Rainbow;
-        if (paletteKey == QLatin1String("bwr"))
-            palette = ColorPalette::BlueWhiteRed;
-        else if (paletteKey == QLatin1String("gray"))
-            palette = ColorPalette::Gray;
-
-        PVContourWidget contour;
-        contour.resize(1280, 720);
-        contour.setPalette(palette);
-        contour.setAutoScale(true);
-        contour.setMap(map, title, xLabel, yLabel, componentUnit(comp));
+        vtkSmartPointer<vtkRenderWindow> renderWindow = vtkSmartPointer<vtkRenderWindow>::New();
+        renderWindow->SetOffScreenRendering(1);
+        renderWindow->SetSize(1280, 720);
+        renderWindow->AddRenderer(scene.renderer());
 
         const QString job = rs.jobName.isEmpty() ? QStringLiteral("job") : rs.jobName;
         const QString pngPath = QDir(exportDir).filePath(
-            QStringLiteral("%1_contour_%2_%3.png").arg(job, componentKey, surfaceFileKey));
-        if (!contour.savePng(pngPath, 1280, 720)) {
-            printLine(QStringLiteral("错误：PNG 导出失败：%1").arg(pngPath));
+            QStringLiteral("%1_contour3d_%2.png").arg(job, componentKey));
+        if (!PVVtkScene::saveRenderWindowPng(renderWindow, pngPath)) {
+            printLine(QStringLiteral("错误：VTK 离屏 PNG 导出失败：%1").arg(pngPath));
             return 3;
         }
         printLine(QStringLiteral("exported: %1").arg(pngPath));
@@ -222,27 +265,27 @@ int main(int argc, char *argv[])
         return 0;
     }
 
-    // ---------- 图形界面模式 ----------
+    // ---------- 图形界面模式（VTK 渲染窗口） ----------
     PVPostWindow window;
-    window.resize(1320, 860);
+    window.resize(1400, 900);
     if (!resultPath.isEmpty())
         window.loadResultFile(resultPath);
+    if (!meshPath.isEmpty())
+        window.loadMeshFile(meshPath);
     if (!pressurePath.isEmpty())
         window.loadPressureFile(pressurePath);
-    window.setDisplay(componentIndexFromKey(componentKey),
-                      surfaceKey == QLatin1String("inner") ? 1 : (surfaceKey == QLatin1String("section") ? 2 : 0),
+    window.setDisplay(componentIndexFromKey(componentKey), viewIndex,
                       paletteKey == QLatin1String("bwr") ? 1 : (paletteKey == QLatin1String("gray") ? 2 : 0));
     window.setCurrentTab(shotTab);
     window.show();
     if (!shotPath.isEmpty()) {
-        // 截图模式：显示窗口、刷新事件循环后抓取窗口画面并退出（用于生成文档截图）
-        for (int i = 0; i < 12; ++i) {
+        for (int i = 0; i < 20; ++i) {
             app.processEvents();
             QThread::msleep(60);
         }
         const bool ok = window.grab().save(shotPath);
         printLine(ok ? QStringLiteral("shot: %1").arg(shotPath)
-                      : QStringLiteral("错误：截图保存失败 %1").arg(shotPath));
+                     : QStringLiteral("错误：截图保存失败 %1").arg(shotPath));
         return ok ? 0 : 5;
     }
     return app.exec();

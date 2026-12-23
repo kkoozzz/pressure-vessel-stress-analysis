@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.16)
-project(PVPostView LANGUAGES CXX)
+project(PVPostView LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -12,18 +12,45 @@ endif()
 
 find_package(Qt5 5.12 REQUIRED COMPONENTS Core Widgets)
 
-# 后处理模块静态库：供 PVUI 链接（PVPostWindow / PVContourWidget / PVCurveWidget / 计算与读取）
+# FastCAE 随附 VTK 9.4（Tools/Win64/VTK942）；通过 -DPVPOST_VTK_DIR=<.../VTK942> 指定
+set(PVPOST_VTK_DIR "" CACHE PATH "FastCAE bundled VTK 9.4 directory (contains include/vtk-9.4 and lib/cmake/vtk-9.4)")
+if(PVPOST_VTK_DIR)
+    list(APPEND CMAKE_PREFIX_PATH "${PVPOST_VTK_DIR}")
+endif()
+# FastCAE 随附 VTK 9.4 为 MPI 构建，其导入目标接口引用 MPI::MPI_C；
+# 本模块不调用 MPI，若本机仅装 MS-MPI 运行库（无 SDK）则补空的导入目标以通过 VTK 配置检查。
+if(NOT TARGET MPI::MPI_C)
+    find_package(MPI QUIET COMPONENTS C)
+endif()
+if(NOT TARGET MPI::MPI_C)
+    add_library(MPI::MPI_C INTERFACE IMPORTED)
+endif()
+find_package(VTK 9.4 REQUIRED COMPONENTS
+    CommonCore CommonDataModel CommonColor
+    FiltersCore FiltersGeometry FiltersModeling
+    RenderingCore RenderingOpenGL2 RenderingFreeType RenderingAnnotation
+    InteractionStyle GUISupportQt IOImage)
+
+# 后处理模块静态库：供 PVUI 链接（PVPostWindow / PVVtkWidget / PVVtkScene / PVCurveWidget / 计算与读取）
 add_library(PVPostView STATIC
     PVPostTypes.cpp
     PVFrdReader.cpp
+    PVMesh.cpp
     PVPostCalc.cpp
-    PVContourWidget.cpp
+    PVVtkScene.cpp
+    PVVtkWidget.cpp
     PVCurveWidget.cpp
     PVPostWindow.cpp
 )
 
 target_include_directories(PVPostView PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
-target_link_libraries(PVPostView PUBLIC Qt5::Core Qt5::Widgets)
+target_link_libraries(PVPostView PUBLIC
+    Qt5::Core Qt5::Widgets
+    VTK::CommonCore VTK::CommonDataModel VTK::CommonColor
+    VTK::FiltersCore VTK::FiltersGeometry VTK::FiltersModeling
+    VTK::RenderingCore VTK::RenderingOpenGL2 VTK::RenderingFreeType VTK::RenderingAnnotation
+    VTK::InteractionStyle VTK::GUISupportQt VTK::IOImage
+)
 
 # 独立演示/离屏导出程序（整机唯一入口仍为 PVUI；本程序供 6 号验证与导出截图）
 add_executable(PVPostViewDemo main.cpp)

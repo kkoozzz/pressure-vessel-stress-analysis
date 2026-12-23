@@ -86,8 +86,17 @@ PASS  H01 回归: dn500 结果四项极值与 v1 基线一致
 PASS  H02 回归: 中截面 σm/σb 与手工积分一致（97.39 / −2.49 MPa）
 PASS  H03 回归: 起点挠度 |u|(z=0) ≈ 0.100 mm
 PASS  H04 回归: CSV 与 FRD 两条通路极值一致
-PASS: 87 FAIL: 0 total: 87
-
---- 运行环境 ---
-OS: Windows 11 (x64) | 编译器: MSVC 14.44 (Visual Studio 17 2022, v143) | CMake 4.5.2 | Qt 5.15.2 msvc2019_64
-测试样本: 4 号分支 feature/solve-calculix 真实 CalculiX 证据 p39945/dn500.frd + result_dn500.csv（复制到 SourceCode/PVPostView/tests/data/）
+PASS  I01 网格: 读取 dn500_tet.msh（2112 节点 / 8640 四面体）
+PASS  I02 网格: Gmsh 节点坐标与 FRD 结果节点一致
+PASS  I03 网格: 结构化直管节点云自动生成 8640 个四面体
+PASS  I04 网格异常: 网格缺失返回 PV-E007 固定文案
+PASS  I05 网格异常: 损坏的 .msh 返回 PV-E007
+PASS  I06 网格: 读取 CalculiX INP（C3D4 四面体）
+PASS  I07 网格: 读取 Gmsh v4.1 四面体网格
+PASS  I08 网格异常: 不支持的网格后缀返回 PV-E007
+PASS  I09 VTK 场景: 四面体网格表面云图（1248 表面节点 / 2496 三角形，σ_eq 83.132~88.892）
+PASS  I10 VTK 场景: 无网格文件时自动四面体回退（σ_θ 极值正确）
+PASS  I11 VTK 场景: 手动色标范围 80~90 MPa 生效
+PASS  I12 VTK 场景异常: 空结果构建失败并返回原因
+PASS  I13 VTK 场景: 色标标题与单位正确
+PASS: 100 FAIL: 0 total: 100
