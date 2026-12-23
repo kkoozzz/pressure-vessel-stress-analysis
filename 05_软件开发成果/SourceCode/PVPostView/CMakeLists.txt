@@ -12,8 +12,19 @@ endif()
 
 find_package(Qt5 5.12 REQUIRED COMPONENTS Core Widgets)
 
-# FastCAE 随附 VTK 9.4（Tools/Win64/VTK942）；通过 -DPVPOST_VTK_DIR=<.../VTK942> 指定
+# FastCAE 随附 VTK 9.4（Tools/Win64/VTK942）；优先用 -DPVPOST_VTK_DIR=<.../VTK942> 指定，
+# 未指定时尝试环境变量 FASTCAE_VTK_DIR 与仓库同级 FastCAECodeBase 的默认部署路径。
 set(PVPOST_VTK_DIR "" CACHE PATH "FastCAE bundled VTK 9.4 directory (contains include/vtk-9.4 and lib/cmake/vtk-9.4)")
+if(NOT PVPOST_VTK_DIR)
+    get_filename_component(_pv_repo_root "${CMAKE_CURRENT_SOURCE_DIR}/../../.." ABSOLUTE)
+    foreach(_pv_cand "$ENV{FASTCAE_VTK_DIR}"
+                     "${_pv_repo_root}/../FastCAECodeBase/FITK_Apps/APPGeomOCC/Tools/Win64/VTK942")
+        if(_pv_cand AND EXISTS "${_pv_cand}/lib/cmake/vtk-9.4/vtk-config.cmake")
+            set(PVPOST_VTK_DIR "${_pv_cand}" CACHE PATH "FastCAE bundled VTK 9.4 directory" FORCE)
+            break()
+        endif()
+    endforeach()
+endif()
 if(PVPOST_VTK_DIR)
     list(APPEND CMAKE_PREFIX_PATH "${PVPOST_VTK_DIR}")
 endif()

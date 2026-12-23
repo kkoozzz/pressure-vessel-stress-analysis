@@ -1,0 +1,8 @@
+{
+  "schema": "PressureResult",
+  "version": "1.0",
+  "job_name": "contract_fixture",
+  "p_ext_MPa": 0.101325,
+  "cavitation": false,
+  "external_pressure": false
+}

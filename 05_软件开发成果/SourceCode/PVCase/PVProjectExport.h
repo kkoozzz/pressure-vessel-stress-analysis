@@ -1,0 +1,91 @@
+#pragma once
+
+#include <QString>
+#include <QStringList>
+#include <QVector>
+
+// 7 号：界面 → PVProject 导出桥。
+// 单独成文件的原因：PVGeometry 与 PVProject 都在 namespace PV 下定义了 MeshData / PressureRow，
+// 同一编译单元同时包含两套头文件会重名冲突，因此这里用中性结构体传值。
+namespace PVApp {
+
+struct ExportMesh {
+    QVector<double> nodes;
+    QVector<int> nodeIds;
+    QVector<int> elements;
+    QVector<int> elementIds;
+    QVector<int> innerFaces;
+    QVector<int> endFaces;
+    double h_mm = 0.0;
+    int radialLayers = 0;
+    int nodesPerElement = 8;
+    QString elementType = QStringLiteral("C3D8");
+};
+
+struct ExportPressureRow {
+    int seg = 0;
+    double x_m = 0.0;
+    double p_abs_MPa = 0.0;
+    double p_g_MPa = 0.0;
+    double dp_MPa = 0.0;
+};
+
+struct ExportResultNode {
+    int nodeId = 0;
+    double ux = 0.0, uy = 0.0, uz = 0.0;
+    double sigmaEq = 0.0;
+    double sigmaTheta = 0.0;
+    double sigmaZ = 0.0;
+};
+
+struct ExportRequest {
+    QString jobName = QStringLiteral("pipe_ui");
+    QString outputDir;
+
+    // 几何（mm；V1.0 仅等直管）
+    double D_mm = 0.0, t_mm = 0.0, L_mm = 0.0;
+
+    // 材料
+    QString materialName;
+    double E_MPa = 0.0, nu = 0.3, allowable_MPa = 0.0;
+    QString allowableSource;
+
+    // 流体工况（p_ext 已换算为 MPa）
+    QString medium;
+    double T = 20.0;
+    double rho_kg_m3 = 0.0, mu_Pa_s = 0.0, pv_kPa = 0.0;
+    double p_ext_MPa = 0.101325;
+    double Q_m3_h = 0.0, v_m_s = 0.0;
+    QString sourceType;
+    double sourceValue = 0.0;
+    double Re = 0.0;
+    QString regime;
+    double lambda = 0.0;
+    double delta_pf_Pa = 0.0, delta_pm_Pa = 0.0, delta_p_total_Pa = 0.0;
+    bool cavitation = false, externalPressure = false;
+    double cavitation_margin_MPa = 0.0, p_abs_min_MPa = 0.0, p_min_location_m = 0.0;
+    QVector<ExportPressureRow> pressureRows;
+
+    // 网格
+    ExportMesh mesh;
+
+    // 结果
+    QString solverVersion;
+    QString analysisType = QStringLiteral("static_linear");
+    QString finishedUtc;
+    double maxSigmaEq_MPa = 0.0;
+    double maxDeflection_mm = 0.0;
+    QString conclusion;
+    QStringList warnings;
+    QVector<ExportResultNode> resultNodes;
+};
+
+struct ExportOutcome {
+    bool ok = false;
+    QString error;
+    QStringList writtenFiles;
+};
+
+ExportOutcome exportProject(const ExportRequest &request);
+
+} // namespace PVApp

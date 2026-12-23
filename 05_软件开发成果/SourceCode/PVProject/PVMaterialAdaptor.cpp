@@ -1,6 +1,6 @@
 #include "PVMaterialAdaptor.h"
 
-namespace PV {
+namespace PVProj {
 
 PVMaterialAdaptor::PVMaterialAdaptor(MaterialData *data)
     : PVHDF5AdaptorBase(QStringLiteral("material"), QStringLiteral("MPa")), m_data(data)
@@ -66,4 +66,4 @@ bool PVMaterialAdaptor::readData(const H5::Group &group, ProjectIoResult &res)
     return true;
 }
 
-} // namespace PV
+} // namespace PVProj

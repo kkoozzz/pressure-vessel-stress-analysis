@@ -1,0 +1,72 @@
+#pragma once
+
+#include <QString>
+
+// 2 号（总体设计/界面交互）界面层数据结构。
+// 字段口径与《需求规格 v1.4》《docs/接口规范.md v1.0》保持一致：
+//   - 长度 mm、应力/压力 MPa（外部环境压力界面用 kPa，结构侧只用净压 Δp）
+//   - 界面不保存、不提供“管内设计压力”输入项，压力一律由流体工况派生
+namespace PV {
+
+// 压力来源（FR-13，四选一）
+enum class PressureSourceType {
+    PumpHead = 0,       // 泵扬程 H，单位 m
+    TankLevel = 1,      // 高位槽液位差 h，单位 m
+    InletPressure = 2,  // 系统入口表压 p_in，单位 MPa（表压）
+    OutletToAmbient = 3 // 出口接外部环境，表压 0
+};
+
+// 管道几何（FR-01；单位 mm；V1.0 仅等直管，不含弯头/支管）
+struct PipeGeometry {
+    double D = 508.0;      // 外径
+    double t = 10.0;       // 壁厚
+    double L = 50000.0;    // 计算管长（V-004/V-005 基准：50 m）
+};
+
+// 材料与许用应力（FR-04；Q-04 口径）
+struct MaterialInput {
+    QString grade = QStringLiteral("20#");
+    double E = 210000.0;            // 弹性模量 MPa
+    double nu = 0.3;                // 泊松比
+    double allowable = 137.0;       // 许用应力 [σ] MPa
+    QString allowableSource = QStringLiteral("ASME B31.3: min(2/3 ReL, 1/3 Rm)");
+};
+
+// 流体工况（FR-13/FR-14；FR-05 的压力边界由本工况派生）
+struct FluidCaseInput {
+    double pExtKPa = 101.325;             // 外部环境压力，默认标准大气压
+    PressureSourceType sourceType = PressureSourceType::PumpHead;
+    double sourceValue = 408.0;           // H(m) / h(m) / p_in(MPa 表压)
+    int mediumIndex = 0;                  // 介质库索引（水）
+    QString medium = QStringLiteral("水");
+    double rho = 998.0;                   // kg/m^3
+    double mu = 1.0e-3;                   // Pa·s
+    double pvKPa = 2.34;                  // 饱和蒸气压（绝压）kPa
+    double Q = 200.0;                     // 体积流量 m^3/h
+    double otherZeta = 1.5;               // 其他局部阻力合计 Σζ（进出口、阀门等）
+    double deltaZ = 0.0;                  // 出口相对入口的标高差 m（抬高为正）
+};
+
+// 介质库条目（示例物性：供界面骨架联调，V1.0 后由 5 号介质库替换/扩充）
+struct MediumItem {
+    const char *name;
+    double rho;      // kg/m^3（20 ℃）
+    double mu;       // Pa·s
+    double pvKPa;    // kPa（绝压）
+};
+
+inline const MediumItem *mediumTable(int *count)
+{
+    static const MediumItem table[] = {
+        {"水", 998.0, 1.00e-3, 2.34},
+        {"海水", 1025.0, 1.08e-3, 2.34},
+        {"柴油", 840.0, 2.50e-3, 1.00},
+        {"原油", 860.0, 10.0e-3, 50.0},
+        {"乙二醇", 1110.0, 16.0e-3, 0.50}
+    };
+    if (count)
+        *count = int(sizeof(table) / sizeof(table[0]));
+    return table;
+}
+
+} // namespace PV

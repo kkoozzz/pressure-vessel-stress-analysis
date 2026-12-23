@@ -5,7 +5,7 @@
 #include <QStringList>
 #include <QtGlobal>
 
-namespace PV {
+namespace PVProj {
 
 namespace {
 
@@ -270,4 +270,4 @@ bool PVReportWriter::writeReport(const ProjectData &project, const QString &jobN
     return writeTextFile(mdPath, md.join(QStringLiteral("\n")).toUtf8(), error);
 }
 
-} // namespace PV
+} // namespace PVProj

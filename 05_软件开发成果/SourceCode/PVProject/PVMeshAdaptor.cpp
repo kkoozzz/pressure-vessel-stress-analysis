@@ -1,6 +1,6 @@
 #include "PVMeshAdaptor.h"
 
-namespace PV {
+namespace PVProj {
 
 PVMeshAdaptor::PVMeshAdaptor(MeshData *data)
     : PVHDF5AdaptorBase(QStringLiteral("mesh"), QStringLiteral("mm")), m_data(data)
@@ -118,4 +118,4 @@ bool PVMeshAdaptor::readData(const H5::Group &group, ProjectIoResult &res)
     return true;
 }
 
-} // namespace PV
+} // namespace PVProj

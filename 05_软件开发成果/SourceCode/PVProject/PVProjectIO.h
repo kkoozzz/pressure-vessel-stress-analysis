@@ -2,7 +2,7 @@
 
 #include "PVProjectTypes.h"
 
-namespace PV {
+namespace PVProj {
 
 // PVProjectIO —— 工程文件存取入口（IF-05）
 // 写入：<job>_project.h5（六组，临时文件 + 原子替换，失败返回 PV-E011）
@@ -16,4 +16,4 @@ public:
     static ProjectIoResult load(const QString &h5Path, ProjectData *data);
 };
 
-} // namespace PV
+} // namespace PVProj

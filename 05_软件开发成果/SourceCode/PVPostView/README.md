@@ -155,12 +155,14 @@ D:\build_pvpostview_vtk\Release\PVPostViewDemo.exe "…\dn500.frd" --component d
 1. **PVUI 链接本模块**：`target_link_libraries(PVUI PRIVATE PVPostView)`，并把 `PVPostView` 目录加入 include 路径（静态库 target 已 `PUBLIC` 导出头文件、`Qt5::Core Qt5::Widgets` 与 `VTK::*` 链接依赖）。
 2. **求解完成后展示**：PVUI 拿到 4 号输出的 `.frd`（或 `result_<job>.csv`）、3 号输出的四面体网格（`.msh`/`.inp`）与 5 号输出的 `pressure_<job>.csv` 后：
    `window->loadResultFile(resultPath); window->loadMeshFile(meshPath); window->loadPressureFile(pressurePath);`
-   `PVPostWindow` 是普通 `QWidget`，可作为 PVUI 的主工作区页面或独立弹窗（`setParent` / `QDialog` 亦可）。可选 API：`setCurrentTab(0..3)`、`setDisplay(componentIndex, viewIndex, paletteIndex)`、`exportContourPng(path)`、`exportDeflectionCsv(path)`、`exportPressureCsv(path)`、`exportLinearizationCsv(path)`。
+   `PVPostWindow` 是普通 `QWidget`，可作为 PVUI 的主工作区页面或独立弹窗（`setParent` / `QDialog` 亦可）。为兼容 PVCase/PVUI 工作台内嵌，保留 `setEmbeddedMode(true)`（隐藏顶部文件选择栏，仅保留结果显示）。可选 API：`setCurrentTab(0..3)`、`setDisplay(componentIndex, viewIndex, paletteIndex)`、`exportContourPng(path)`、`exportDeflectionCsv(path)`、`exportPressureCsv(path)`、`exportLinearizationCsv(path)`。
 3. **7 号报告导出**：`PVReportWriter` 目前的“云图 PNG 由后处理模块（6 号 PVPostView）导出”占位说明，可直接改为调用 `PVPostWindow::exportContourPng()`（内部走 `PVVtkWidget::savePng()`，加载结果后可离屏导出，不依赖窗口显示）。
 4. **顶层总装**：`SourceCode/CMakeLists.txt` 的 `PV_MODULES` 已包含 `PVPostView`；总装时需传入 `PVPOST_VTK_DIR`（或 `CMAKE_PREFIX_PATH` 含 VTK 9.4 的 `lib/cmake/vtk-9.4`），并启用 C 语言（VTK MPI 配置需要）。
 
 ## 7. 已知限制
 
+- **V1.0 范围仅等直管**：按 `develop` 最新范围调整（`ebc3dee` V1.0 取消弯头/三通），当前验证与界面按等直管；VTK 通用网格表面渲染能力已具备，后续恢复弯头/支管时只需提供对应 `.msh`/`.inp` 与结果即可，不再依赖直管展开逻辑。
+- **已移除 `PVStress3DView`（QPainter 自绘三维视图）**：原 `develop` 上的 `PVStress3DView.*` 已被本 VTK 场景（`PVVtkWidget/PVVtkScene`）替代并删除；同时保留 `PVContourWidget`（旧二维展开图控件）源码作兼容，主窗口不再使用。
 - **三维云图渲染使用 FastCAE 随附 VTK 9.4，但未编译为 FastCAE 插件框架内的模块**：FastCAE 源码中 `FITK_Component/FITKRenderWindowVTK`、`FITK_Interface/FITKInterfaceStructuralPost` 子模块目录当前为空，`APPGeomOCC` 仅几何应用；因此本模块以独立 Qt 组件链接同一套 VTK 9.4 与 `QVTKOpenGLNativeWidget` 实现，接口上可被 PVUI 嵌入。若后续要求必须从 FastCAE 主界面启动/作为 FastCAE 后处理插件，需要补拉 `FITKRenderWindowVTK` 子模块并按 FastCAE 插件机制再封装一层。
 - **自动直管网格回退仅适用于规则结构化直管节点云**：`buildAutoPipeMesh` 需要结果节点可按半径层 × z 层 × 周向数聚类为规则网格；弯头/支管/非结构化 gmsh 网格请显式提供 `.msh` / `.inp`（`PVMesh` 的通用读取与表面云图已不依赖直管假设）。
 - **网格格式**：主目标是 4 节点/10 节点四面体；六面体/20 节点六面体按 Abaqus/CalculiX 节点顺序映射，若第三方软件写出顺序不同可能出现单元畸变。

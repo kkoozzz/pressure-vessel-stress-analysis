@@ -9,7 +9,7 @@
 // 单位约定：长度/坐标/位移 = mm（压力表/曲线的位置用 m，字段名带 _m 后缀）；
 // 应力/压力 = MPa（流体损失列名带 _Pa 后缀）；密度 = t/mm^3（钢 7.85e-9）。
 
-namespace PV {
+namespace PVProj {
 
 enum class ProjectError {
     Ok = 0,
@@ -39,7 +39,7 @@ struct SegmentRow {
 };
 
 struct FittingRow {
-    QString type = QStringLiteral("elbow"); // elbow / tee
+    QString type = QStringLiteral("valve"); // 局部件类型（V1.0 仅保留数据结构兼容，不写入弯头/三通）
     double angleDeg = 0.0;
     double Rb_mm = 0.0;
     double zeta = 0.0;
@@ -176,4 +176,4 @@ struct ProjectData {
     ResultData result;
 };
 
-} // namespace PV
+} // namespace PVProj

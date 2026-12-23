@@ -37,7 +37,9 @@ void PVPostWindow::buildUi()
     root->setSpacing(6);
 
     // 顶部：结果 / 网格 / 压力 文件选择
-    auto *topBar = new QVBoxLayout();
+    m_topBar = new QWidget();
+    auto *topBar = new QVBoxLayout(m_topBar);
+    topBar->setContentsMargins(0, 0, 0, 0);
     topBar->setSpacing(4);
     auto *row1 = new QHBoxLayout();
     auto *openResultBtn = new QPushButton(QStringLiteral("打开结果文件 (.frd / result_<job>.csv)"));
@@ -62,7 +64,7 @@ void PVPostWindow::buildUi()
     row2->addWidget(openPressureBtn);
     row2->addWidget(m_pressureLabel, 1);
     topBar->addLayout(row2);
-    root->addLayout(topBar);
+    root->addWidget(m_topBar);
 
     // 结果摘要
     m_summaryLabel = new QLabel(QStringLiteral("请打开结果文件"));
@@ -232,6 +234,14 @@ void PVPostWindow::setCurrentTab(int index)
 {
     if (m_tabs && index >= 0 && index < m_tabs->count())
         m_tabs->setCurrentIndex(index);
+}
+
+void PVPostWindow::setEmbeddedMode(bool embedded)
+{
+    if (m_topBar)
+        m_topBar->setVisible(!embedded);
+    if (embedded)
+        setWindowTitle(QStringLiteral("PVPostView — 应力云图"));
 }
 
 void PVPostWindow::setDisplay(int componentIndex, int viewIndex, int paletteIndex)

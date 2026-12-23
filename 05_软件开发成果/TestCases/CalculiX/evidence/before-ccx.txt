@@ -1,0 +1,1 @@
+Old adapter did not persist solver stdout. See before.json and source at baseline_git_commit.

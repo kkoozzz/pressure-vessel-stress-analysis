@@ -1,0 +1,60 @@
+# PVGeometryTests execution record - 2026-12-23
+# env: MSVC 14.29 (vcvars_ver=14.29) / Ninja / CMake / OpenCASCADE D:/FastCAETools/Win64/OCC
+# run: add OCC/manifest bin to PATH, then run PVGeometryTests.exe (V1.0 straight-pipe scope; gmsh no longer required)
+# Q-10: straight C3D8 h = radial element height (0<h<=t/2)
+PASS  T-001 build(D=1000,t=10,L=3000) ok
+PASS  T-001 no warnings for t<=D/20
+PASS  T-001 mesh ok (48x3x10)
+PASS  T-001 node count = 48*4*11 = 2112
+PASS  T-001 element count = 48*3*10 = 1440
+PASS  T-001 inner face count = Nt*Nz = 480
+PASS  T-001 end face count = 2*Nt*Nr = 288
+PASS  T-001 outer diameter error <= 0.1%
+PASS  T-001 wall thickness == 10 mm
+PASS  T-001 length == 3000 mm
+PASS  T-001 mesh volume within 0.5% of analytic
+PASS  T-001 all hex volumes positive (orientation ok)
+PASS  T-001 all elements Jacobian(det) > 0 at center
+PASS  T-001 hMm = radial height t/Nr = 10/3 mm (Q-10)
+PASS  T-001 structured C3D8 mesh quality passed (no inverted elems)
+  [quality T-001] elements=1440 maxAspectRatio=90.00 minJac=8022 maxSkew=0.0000
+PASS  T-002 build(DN500, L=50m) ok
+PASS  T-002 reject straight-pipe h=20mm > t/2=5mm (Q-10/IH-06)
+PASS  T-002 suggestParams(DN500,h=5mm) valid (h<=t/2)
+PASS  T-002 h=5mm -> radialLayers=ceil(t/h)=2
+PASS  T-002 h=5mm respects 50000 element cap (NF-01)
+PASS  T-002 straight C3D8 mesh uses h=5mm radial height
+PASS  T-002 mesh radial layers >= 2
+PASS  T-002 h=2.5mm -> radialLayers=4, still <=50000 elements
+PASS  T-002 mesh() rejects straight C3D8 h=20mm > t/2 (PV-E001)
+PASS  T-002 mesh() rejects radialLayers=2 with actual height 5mm > h=2mm
+PASS  DN500 benchmark mesh 2112 nodes / 1440 elems (CalculiX verified)
+PASS  DN500 inner face[0] = (elem 1, face 6)
+PASS  DN500 all inner/end face ids valid
+PASS  DN500 export mesh-only .inp (pipe_mesh_demo.inp)
+PASS  DN500 export adapter model .inp (pipe_model_demo.inp)
+PASS  model inp has ELSET=ALL_ELEMENTS
+PASS  model inp has NSET left_end / right_end
+PASS  model inp has SURFACE inner_wall
+PASS  model inp inner_wall uses C3D8 S6 faces
+PASS  model inp has no branch_end (straight pipe only)
+PASS  reject D=50 (<60)
+PASS  reject t=0.5 (<1)
+PASS  reject t=60 (>50)
+PASS  reject t>=D/2
+PASS  reject L=0
+PASS  warn (not block) when t > D/20 (thin-wall assumption)
+PASS  reject multi-segment build (V1.0 straight single segment only)
+PASS  reject mesh radialLayers=1 (<2)
+PASS  reject mesh circumDiv=8 (<12)
+PASS  FR-02 importMeshInp(C3D8 straight) ok
+PASS  FR-02 importMeshInp straight 2112 nodes / 1440 elems
+PASS  FR-02 importMeshInp straight recovers sets (480 faces / 192+192 nodes)
+PASS  FR-02 importMeshInp missing file rejected
+PASS  FR-02 importGeometry missing file rejected
+PASS  FR-02 importMeshBdf(CTETRA single tet) ok
+Total number of loaded entities 49.
+PASS  FR-02 importGeometry(IGES box 10x20x30) faces>=6 & area=2200
+
+---- summary ----
+PASS: 51   FAIL: 0   total: 51

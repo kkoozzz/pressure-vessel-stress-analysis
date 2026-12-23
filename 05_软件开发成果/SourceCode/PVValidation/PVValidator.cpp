@@ -135,30 +135,6 @@ CheckResult Validator::validateMesh(double h, double t, int radialLayers) const
     return result;
 }
 
-CheckResult Validator::validateElbow(double Rb, double D) const
-{
-    CheckResult result;
-    if (D <= 0.0)
-        return result;
-
-    const double minR = Rules::elbowMinRadius(D);
-    const double longR = Rules::elbowLongRadius(D);
-
-    if (Rb < minR) {
-        result.add(ErrorCode::E008_ElbowRadius, Severity::Error, QStringLiteral("弯头曲率半径"),
-                   QStringLiteral("弯头曲率半径 %1D 小于 1.0D，请改为 ≥ 1.5D 长半径弯头")
-                       .arg(QString::number(Rb / D, 'f', 1)),
-                   true);
-    } else if (Rb < longR) {
-        result.add(ErrorCode::E008_ElbowRadius, Severity::Warning,
-                   QStringLiteral("弯头曲率半径"),
-                   QStringLiteral("当前为短半径弯头（%1D），弯头处应力集中较大，结果仅供参考")
-                       .arg(QString::number(Rb / D, 'f', 1)),
-                   false);
-    }
-    return result;
-}
-
 CheckResult Validator::precheck(bool hasMaterial, bool hasMesh, bool hasLoad,
                                 bool hasSolverPath)
 {

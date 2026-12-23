@@ -1,6 +1,6 @@
 #include "PVPressureAdaptor.h"
 
-namespace PV {
+namespace PVProj {
 
 const char *const PVPressureAdaptor::kColumns[11] = {
     "seg", "x_m", "z_m", "v_mps", "Re", "lambda",
@@ -109,4 +109,4 @@ bool PVPressureAdaptor::readData(const H5::Group &group, ProjectIoResult &res)
     return true;
 }
 
-} // namespace PV
+} // namespace PVProj

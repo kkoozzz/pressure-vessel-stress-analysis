@@ -2,17 +2,17 @@
 
 对应需求：`需求规格` §6（IH-01～IH-15）、FR-12；对应测试：T-010～T-012、T-017（汽蚀告警走 E009）。
 负责人：模块负责人（见仓库根 `README.md` 分工表）。
-编译验证：MSVC 14.44 + Qt 5.14.2，**单元测试 32 项全通过**。
+编译验证：MSVC 14.29 + Qt 5.14.2，**单元测试 29 项全通过**（V1.0 仅等直管，原 IH-05 弯头用例与 PV-E008 已删除）。
 
 ## 1. 模块构成
 
 | 文件 | 职责 |
 |---|---|
-| `PVValidationTypes.h/.cpp` | 错误码 `PV-E001~E008`、严重级别、`CheckResult` 聚合、参数规则常量 `Rules` |
-| `PVValidator.h/.cpp` | 字段级校验（数字/范围）、几何/材料/内压/网格/弯头校验、求解前置条件 `precheck` |
+| `PVValidationTypes.h/.cpp` | 错误码 `PV-E001~E007`、严重级别、`CheckResult` 聚合、参数规则常量 `Rules` |
+| `PVValidator.h/.cpp` | 字段级校验（数字/范围）、几何/材料/内压/网格校验、求解前置条件 `precheck` |
 | `PVLog.h/.cpp` | 统一日志 `logs/pv_YYYYMMDD_HHMMSS.log`，记录错误码 + 输入快照，满足 §6.5 可追溯 |
 | `PVSolverGuard.h/.cpp` | 求解器存在性探测、`.inp` 生成/语法失败判定、超时与失败回滚、结果文件校验 |
-| `tests/main.cpp` | 32 项断言，覆盖 T-010（非法输入）、T-011（参数缺失）、T-012（求解失败） |
+| `tests/main.cpp` | 29 项断言，覆盖 T-010（非法输入）、T-011（参数缺失）、T-012（求解失败） |
 
 ## 2. 校验规则（与需求一一对应）
 
@@ -24,8 +24,6 @@
 | 内压 (0, 40] MPa | `validatePressure` | PV-E001 | 是 |
 | E ∈ (0, 1e6]；0 < ν < 0.5 | `validateMaterial` | PV-E001 | 是 |
 | 网格 h ≤ t/2 且径向 ≥ 2 层 | `validateMesh` | PV-E001 | 是 |
-| 弯头 R_b < 1.0D | `validateElbow` | PV-E008 | 是 |
-| 弯头 1.0D ≤ R_b < 1.5D | `validateElbow` | PV-E008 | 否（告警） |
 | 非法字符 / 空值 / `1e` | `validateNumber` | PV-E002 | 是 |
 | 材料/网格/工况/求解器缺失 | `precheck` | PV-E003 / E004 | 是 |
 | `.inp` 生成或语法检查失败 | `SolverGuard::afterStarter` | PV-E005 | 是 |

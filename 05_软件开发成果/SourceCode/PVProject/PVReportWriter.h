@@ -4,7 +4,7 @@
 
 #include <QString>
 
-namespace PV {
+namespace PVProj {
 
 // PVReportWriter —— CSV 与校核报告导出（§4.3 / §5.3 / §6）
 // 所有导出均为 UTF-8、临时文件 + 原子替换（QSaveFile）；失败保持原文件并给出原因。
@@ -24,4 +24,4 @@ public:
                             const QString &mdPath, QString *error = nullptr);
 };
 
-} // namespace PV
+} // namespace PVProj

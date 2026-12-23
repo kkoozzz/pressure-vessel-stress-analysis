@@ -14,7 +14,7 @@
 #  include <windows.h>
 #endif
 
-using namespace PV;
+using namespace PVProj;
 
 static int g_pass = 0;
 static int g_fail = 0;
@@ -63,9 +63,9 @@ static ProjectData makeSampleProject()
     seg.z_mm = 0.0;
     d.geometry.segments.append(seg);
     FittingRow fit;
-    fit.type = QStringLiteral("elbow");
-    fit.angleDeg = 45.0;
-    fit.Rb_mm = 750.0;
+    fit.type = QStringLiteral("valve");
+    fit.angleDeg = 0.0;
+    fit.Rb_mm = 0.0;
     fit.zeta = 0.15;
     d.geometry.fittings.append(fit);
 
@@ -219,9 +219,9 @@ int main()
           QStringLiteral("round-trip /geometry segments 行内容一致"));
     check(loaded.geometry.fittings.size() == 1, QStringLiteral("round-trip /geometry fittings 行数 = 1"));
     check(loaded.geometry.fittings.size() == 1
-              && loaded.geometry.fittings[0].type == QStringLiteral("elbow")
-              && almostEqual(loaded.geometry.fittings[0].angleDeg, 45.0)
-              && almostEqual(loaded.geometry.fittings[0].Rb_mm, 750.0)
+              && loaded.geometry.fittings[0].type == QStringLiteral("valve")
+              && almostEqual(loaded.geometry.fittings[0].angleDeg, 0.0)
+              && almostEqual(loaded.geometry.fittings[0].Rb_mm, 0.0)
               && almostEqual(loaded.geometry.fittings[0].zeta, 0.15),
           QStringLiteral("round-trip /geometry fittings 内容一致（type/角度/Rb/zeta）"));
 

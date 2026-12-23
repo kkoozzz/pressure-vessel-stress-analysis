@@ -34,6 +34,7 @@ public:
     void showResult(const PostResultSet &result);
     void setCurrentTab(int index);                 // 0 云图 1 挠度 2 压降 3 线性化
     void setDisplay(int componentIndex, int viewIndex, int paletteIndex); // 预置云图显示设置
+    void setEmbeddedMode(bool embedded);           // 嵌入 PVUI 工作台时隐藏文件栏，只保留结果查看
 
     const PostResultSet &resultSet() const { return m_result; }
     const MeshData &meshData() const { return m_mesh; }
@@ -62,6 +63,7 @@ private:
     StressComponent currentComponent() const;
     QString defaultJobName() const;
 
+    QWidget *m_topBar = nullptr;
     QLabel *m_fileLabel = nullptr;
     QLabel *m_meshLabel = nullptr;
     QLabel *m_pressureLabel = nullptr;

@@ -4,7 +4,7 @@
 
 #include <cstring>
 
-namespace PV {
+namespace PVProj {
 
 const QString PVHDF5AdaptorBase::kVersion = QStringLiteral("1.0");
 const QString PVHDF5AdaptorBase::kSupportedMajor = QStringLiteral("1");
@@ -299,4 +299,4 @@ bool PVHDF5AdaptorBase::readIntDataset2D(const H5::Group &group, const char *nam
     return true;
 }
 
-} // namespace PV
+} // namespace PVProj

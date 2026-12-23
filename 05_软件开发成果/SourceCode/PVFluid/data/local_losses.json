@@ -1,0 +1,34 @@
+{
+  "version": "1.0",
+  "source": "工程手册典型值（开发用近似，可按项目约定修改）",
+  "range": [
+    0.0,
+    10.0
+  ],
+  "items": {
+    "valve_gate": {
+      "name": "闸阀（全开）",
+      "zeta": 0.2
+    },
+    "valve_ball": {
+      "name": "球阀（全开）",
+      "zeta": 0.1
+    },
+    "valve_check": {
+      "name": "止回阀",
+      "zeta": 2.0
+    },
+    "entrance": {
+      "name": "管道入口",
+      "zeta": 0.5
+    },
+    "exit": {
+      "name": "管道出口",
+      "zeta": 1.0
+    },
+    "reducer": {
+      "name": "渐缩管",
+      "zeta": 0.5
+    }
+  }
+}
