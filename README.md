@@ -1,84 +1,136 @@
 # PVStress · 压力管道应力分析软件
 
-> **版本：V1.0**（2026-12-23）　|　适用平台：Windows 11 x64　|　求解后端：CalculiX 2.24
->
-> 本仓库根目录按成品软件结构组织（`docs/` `src/` `tests/` `models/` `dist/`）；`release/v1.0` 为 V1.0 发布基线，含 `dist/PV_UI_V1.2/` 可运行版（双击 `run.bat` 启动，`selftest.bat` 自测）。
+> 从流体压降到三维应力云图与报告的管道应力分析工作台。
 
-PVStress 面向工业压力管道在内压、端部盲板力与支架约束下的**应力、变形与流体压降**分析。软件由流体工况计算（`PVFluid`）自动推算管道沿程压力，经参数化建模与网格划分（`PVGeometry`）、CalculiX 求解（`PVSolver` / `OperatorsModel`）、后处理云图（`PVPostView`）到数据管理与报告导出（`PVProject`）形成完整链路；界面为 FastCAE 风格单页工作台（`PVCase` / `PVUI`），校验与错误码由 `PVValidation` 统一管理。
+PVStress 是一个面向压力管道的 Windows 桌面分析工具：在同一个工作台里完成参数设置、三维建模、网格划分、CalculiX 求解、三维应力云图和报告导出，不用在多个软件之间来回复制文件。
 
-**V1.0 范围**：界面默认 **90° 单弯管全流程**（参数化弯管 → PVGeometry 网格 → CalculiX → VTK 三维应力云图 → HDF5/CSV/报告导出，含单弯管默认算例）；`PVGeometry` 另提供等直管、45°/90° 弯头、三通、多弯头路径、弯头 + 支管组合建模与 FITK 组件接入接口（详见 [V1.2 弯管与流量耦合测试记录](tests/V1.2_弯管与流量耦合测试记录_20261223.md) 与 [版本说明](docs/release/V1.0_版本说明.md)）。
+## ✨ 功能特性
 
-## 目录结构
+- **建模与设参同屏**：左侧参数区编辑管道几何、材料、流体工况，中央实时显示三维模型和网格。
+- **几何覆盖**：等直管、90° 单弯管、45°/90° 多弯头路径（1~3 个弯头）、直管三通、弯头 + 支管组合。
+- **流体—结构耦合**：`PVFluid` 计算沿程与局部压降、温度、粗糙度和高差影响，逐段压力传入 4 号 `CalculiX` 求解器。
+- **三维应力云图**：6 号 `PVPostView` 用 VTK 9.4 在工作台内嵌页签中渲染，不弹出独立窗口；可切换结果类型、缩放、平移、复位并返回建模。
+- **工程与报告**：支持打开工程往返，导出 HDF5 工程文件、CSV 和 Markdown 校核报告，导出文件夹由用户自选。
+- **可核查的结果**：默认算例和外部流体软件基准均有实测记录，测试脚本可复现。
 
-```
-PVStress/
-├─ README.md                 本文件
-├─ VERSION                   版本标识
-├─ CHANGELOG.md              版本变更摘要
-├─ docs/                     文档中心（索引见 docs/README.md）
-│  ├─ requirements/          需求规格、精简版、需求追踪
-│  ├─ design/                总体设计、设计说明、分析模型与图表、接口规范
-│  ├─ review/                评审记录（RV-01/RV-02、复评、评审模板）
-│  ├─ test/                  测试报告、验证报告、测试用例表、缺陷清单
-│  ├─ quality/               质量改进报告与改进记录
-│  ├─ management/            项目计划、质量计划、协作规范、环境与构建、交叉测试方案等
-│  ├─ release/               V1.0 版本说明
-│  ├─ records/               各成员开发/提交记录
-│  └─ presentation/          答辩 PPT 大纲、演示视频拍摄要点、界面截图
-├─ src/                      源码（一个模块一个目录，见 src/README.md）
-│  ├─ CMakeLists.txt         顶层总装构建
-│  ├─ PVCase/                界面工作台（2 号）
-│  ├─ PVGeometry/            参数化建模与网格（3 号）
-│  ├─ PVSolver/              求解器 C++ 封装（4 号）
-│  ├─ OperatorsModel/        Python 求解适配与 CalculiX 接口（4 号）
-│  ├─ PVFluid/               流体工况与压力计算（5 号）
-│  ├─ PVPostView/            后处理与应力云图（6 号）
-│  ├─ PVProject/             HDF5 存取、CSV/报告导出（7 号）
-│  └─ PVValidation/          输入校验与错误码（1 号）
-├─ tests/                    测试用例、验证证据与执行记录
-│  ├─ CalculiX/              CalculiX 求解/压力契约测试与证据
-│  ├─ PVFluid/               PVFluid 基准与单元测试记录
-│  ├─ PVGeometry/            几何/网格模块测试记录
-│  ├─ PVPostView/            后处理测试记录
-│  └─ *.md / *.txt / *.png   集成联调记录、T-001/T-002/T-010 等记录与截图
-├─ models/                   管道样例模型与样例计算文件
-└─ dist/                     可运行版发行包（PV_UI_V1.2：PVUI.exe + 内置 Qt/VTK/OCC/HDF5/Python/CalculiX/gmsh 运行时）
-```
+## 📸 界面截图
 
-## 构建与运行
+![PVStress 单页工作台：左侧参数区、中央单弯管模型、底部压力结果](docs/presentation/figs/ui_工作台_20261224.png)
 
-环境要求：Windows 11 x64、Visual Studio 2022 工具集 **MSVC 14.29**（`vcvars64.bat -vcvars_ver=14.29`）、Ninja + CMake、Qt 5.14.2 msvc2017_64、OpenCASCADE 7.4、HDF5、gmsh、CalculiX `ccx.exe` 2.24、Python 3.10+。详细说明见 [环境与构建](docs/management/环境与构建.md) 与 [源码说明](src/README.md)。
+当前默认算例（90° 单弯管、DN500、水、Q=3000 m³/h、出口接外部环境）：总压降 **17.806 kPa**，最大等效应力 **1.91 MPa**，最大位移 **0.1821 mm**。
+
+## 🚀 快速开始
+
+运行包已内置 Qt、VTK、OpenCASCADE、Python、gmsh 和 CalculiX，无需安装依赖。在仓库根目录双击，或在 PowerShell 中执行：
 
 ```powershell
-# 复制到纯 ASCII 路径后构建（Qt 5.14 moc 不支持中文路径）
-xcopy /E /I "src" D:\pv_src
-cmake -S D:/pv_src -B D:/pv_build -G Ninja -DCMAKE_BUILD_TYPE=Release `
-  -DCMAKE_PREFIX_PATH="D:/Qt5142/5.14.2/msvc2017_64" `
-  -DOCC_DIR="D:/FastCAETools/Win64/OCC" -DHDF5_ROOT_DIR="D:/FastCAETools/Win64/hdf5"
-cmake --build D:/pv_build
+.\dist\PV_UI_V1.2\run.bat
 ```
 
-测试入口（详见 `src/README.md`）：
-- C++：`PVValidationTests`、`PVGeometryTests`、`PVProjectTests`、`PVPostViewTests`、`pv_solver_tests`
-- Python：`python -m unittest discover -s src/PVFluid/tests`
-- CalculiX：`tests/CalculiX/run_tests.py`
+启动后会自动完成默认算例的压力计算和单弯管网格，然后按顺序操作：
 
-V1.0 实测汇总：C++ 337 项 + PVFluid 69 项 + CalculiX 107 项 = **513 项全部通过**；`PVUI.exe --selftest` 全链路 exit=0（详见 [版本说明](docs/release/V1.0_版本说明.md) §4 与 [集成联调测试记录](tests/V1.0_集成联调测试记录_20261223.md)）。
-单弯管基线（`release/v1.0`）：`dist/PV_UI_V1.2/selftest.bat` 离屏自测 exit=0，默认弯管算例 max|u|=0.0061 mm、max σ_vm=0.60 MPa（详见 [V1.2 弯管与流量耦合测试记录](tests/V1.2_弯管与流量耦合测试记录_20261223.md)）。
+1. 左侧按需修改参数，点击 **计算压力**；
+2. 点击 **运行求解**（默认算例约 15 秒）；
+3. 点击 **应力云图**，在工作台内查看三维云图；
+4. 点击 **← 返回建模** 回到参数与模型界面；
+5. 点击 **导出报告**，自行选择保存文件夹。
 
-## 文档导航
+离屏全链路自测：
 
+```powershell
+.\dist\PV_UI_V1.2\selftest.bat
+```
+
+自测退出码为 `0` 表示默认算例完成“压力 → 网格 → 求解 → 云图 → 导出”全链路。默认算例实测结果：
+
+| 项目 | 结果 |
+|---|---|
+| 流体计算 | Q=3000 m³/h，v=4.4554 m/s，Re=2166002（湍流），λ=0.01261 |
+| 总压降 | 17.806 kPa（沿程 1.280 kPa + 局部 16.526 kPa） |
+| 网格 | C3D4，2047 节点 / 6066 单元，h=100 mm，质量检查通过 |
+| 求解结果 | max σ_vm = 1.91 MPa，max \|u\| = 0.1821 mm |
+| 导出文件 | `_project.h5`、`pressure.csv`、`result.csv`、`report.md`、`_ui_state.json` |
+
+> 若要观察流量变化对应力云图的影响，请保持压力来源为 **出口接外部环境**（入口压力 = Δp(Q)）。泵扬程 / 高位槽 / 入口表压模式下入口压力由压力源决定，Q 变化不会显著改变应力，这是物理口径而不是接口故障。
+
+## 📦 安装与构建
+
+### 直接使用（推荐）
+
+无需安装。解压或克隆仓库后运行 `dist\PV_UI_V1.2\run.bat` 即可；要求 Windows 10/11 64 位。
+
+### 从源码构建
+
+需要 Windows 11 x64、MSVC（当前开发机为 VS2026 / MSVC 14.52）、CMake + Ninja、Qt 5.14.2 msvc2017_64、FastCAE 随附 OpenCASCADE / HDF5 / VTK 9.4、gmsh、CalculiX 和 Python。
+
+> Qt 5.14 的 `moc` 不支持中文路径，源码构建请用 `subst X: <仓库路径>` 映射出 ASCII 路径，并把临时构建目录放在仓库内的 `X:\_build_tmp`，不要写到 D 盘根目录。
+
+完整的环境变量、CMake 参数和编译步骤见 [环境与构建](docs/management/环境与构建.md) 和 [源码说明](src/README.md)。
+
+## 📖 使用说明
+
+- **单弯管**：几何页保持勾选“含弯头”，弯头数量选 1 个，角度支持 45°/90°。
+- **多弯头**：弯头数量选 2 或 3 个，并填写相邻弯头间直管长度。
+- **直管三通**：勾选“含支管（三通）”，填写支管外径、壁厚、长度和位置。
+- **弯头 + 支管**：同时勾选“含弯头”和“含支管”；支管位置按中心线弧长填写，界面会自动吸附到合法直管段。
+- **等直管**：取消“含弯头”和“含支管”勾选，按 C3D8 建模求解。
+- **三维视图**：左键旋转、滚轮缩放与平移、双击复位；工具栏“复位视图”也可复位。
+- **云图页签**：点击“应力云图”后内嵌展开，可切换等效应力/环向/轴向/位移，点击“← 返回建模”回到主界面。
+
+### 主要参数与默认值
+
+| 参数 | 默认值 | 说明 |
+|---|---|---|
+| 外径 D | 508 mm | DN500 管道外径 |
+| 壁厚 t | 10 mm | 内径自动按 D−2t 计算 |
+| 计算管长 L | 5000 mm | 弯管为中心线总长 |
+| 含弯头 / 弯头数量 / 角度 | 是 / 1 个 / 90° | 支持 1~3 个弯头、45°/90° |
+| 弯曲半径 Rb | 762 mm | 默认 1.5D 长半径弯头 |
+| 网格特征尺寸 h | 100 mm | 勾选支管时自动改为 30 mm |
+| 材料 | 20# 钢 | E=210000 MPa，ν=0.3，ReL=245 MPa |
+| 许用应力 [σ] | 137 MPa | 依据 ASME B31.3 自动计算，可切换 GB/T 150 或用户输入 |
+| 介质 / 温度 | 水 / 20 ℃ | 内置水、海水、柴油、原油、乙二醇物性库 |
+| 体积流量 Q | 3000 m³/h | 修改后可重新“计算压力” |
+| 绝对粗糙度 ε | 0.045 mm | 新钢管典型值 |
+| 压力来源 | 出口接外部环境 | 另有泵扬程、高位槽、入口表压可选 |
+| 外部环境压力 | 101.325 kPa | 标准大气压 |
+| 弯头局部阻力 ζ | 0.168 / 个 | AFT xStream / Crane：r/D=1.5、DN500 取 14f_T |
+| 其他局部阻力 ζ | 1.5 | 入口 0.5 + 出口 1.0 |
+| 高差 Δz | 0 m | 出口相对入口抬升为正 |
+
+## 🧪 测试与外部基准
+
+| 检查 | 入口 | 当前结果 |
+|---|---|---|
+| 外部流体软件基准 | `.\dist\PV_UI_V1.2\runtime\Python\python.exe tests\benchmarks\test_external_fluid_benchmarks.py` | PASS：直管压降相对 Pipe Flow Expert 误差 0.035%；单弯管 17.806 kPa 与 AFT/Crane 一致 |
+| 界面全链路自测 | `.\dist\PV_UI_V1.2\selftest.bat` | 默认算例 exit=0；另测三通、多弯头、弯头+支管等模式 |
+| 模块回归 | 见 [正确性回归测试记录](tests/V2.0_正确性回归测试记录_20261224.md) | C++ 362 项、PVFluid 69 项、CalculiX 107 项通过 |
+
+详细证据与未通过项见 [外部流体软件基准与默认阻力修正记录](tests/V2.0_外部流体软件基准与默认阻力修正记录_20261224.md) 和 [V2.0 正确性回归测试记录](tests/V2.0_正确性回归测试记录_20261224.md)。
+
+## 📚 文档
+
+- [运行包使用说明](dist/PV_UI_V1.2/README.md)
 - [文档总索引](docs/README.md)
-- [需求规格说明书](docs/requirements/需求规格-v1.0.md) · [需求说明（精简版）](docs/requirements/需求说明-精简版.md) · [分析模型与图表](docs/design/分析模型与图表.md)
-- [总体设计说明书](docs/design/总体设计说明书.md) · [设计说明](docs/design/设计说明.md) · [接口规范](docs/design/接口规范.md)
-- [V1.0 版本说明](docs/release/V1.0_版本说明.md) · [测试用例表](docs/test/测试用例-T.md) · [缺陷清单](docs/test/缺陷清单-B.md)
-- [软件测试报告 V1.0](docs/test/软件测试报告-V1.0.md) · [质量改进报告](docs/quality/软件质量改进报告-V1.0至V2.0.md)
-- [源码说明](src/README.md)
-- [项目概览（原根 README 归档：分工表与课程提交清单）](docs/management/项目概览-原README.md)
+- [V2.0 优化范围与任务分解](docs/design/V2.0_优化范围与任务分解.md)
+- [环境与构建](docs/management/环境与构建.md) · [源码说明](src/README.md)
+- [V1.0 版本说明（旧基线）](docs/release/V1.0_版本说明.md)
 
-## 版本与已知限制（摘要）
+## ⚠️ 已知限制
 
-- V1.0 为全模块集成基线（`release/v1.0` 发布分支；`develop` 为集成分支；`main` 为早期主线）；后续版本在 V2.0 规划中。
-- 界面默认走**单弯管**全流程（`PVCase` 90° 弯管默认算例）；`PVGeometry` 的直管/弯头/三通/组合建模与 FITK 接口保留供后续界面扩展；`docs/release/V1.0_版本说明.md` 仍按早期直管基线撰写，单弯管变更以 [V1.2 弯管与流量耦合测试记录](tests/V1.2_弯管与流量耦合测试记录_20261223.md) 与 `src/` 各模块 README 为准。
-- 求解压力边界目前取入口净压单一值（P-06）；界面无屈服强度输入，按 `1.5×[σ]` 估算（P-04）；液体库暂缺海水/原油（B-009）。
-- 完整限制与处理说明见 [版本说明 §5](docs/release/V1.0_版本说明.md) 与 [成员7 工作记录](docs/records/成员7-集成与数据管理工作记录.md)。
+- 默认单弯管网格无关性对照（h=100 → 50）最大等效应力 1.91 → 2.20 MPa，全局差 12.98%、有效区差 15.10%，超过 ≤5% 的判据；当前如实提示“未通过”，尚未解决。
+- C3D10 二阶网格在 CalculiX 中会报 `nonpositive jacobian`，当前正式流程使用 C3D4 网格；需要 3 号修正二阶单元节点顺序或做壁厚局部加密。
+- 泵扬程模式固定入口压力，不能用来验证流量—应力灵敏度；需要泵曲线 + 系统阻力求工作点时要等后续版本。
+- 水温有效范围由物性库约束（水/海水/原油 10~60 ℃），超出范围会被校验拦截。
+
+## 🤝 贡献
+
+课程小组协作开发，提交直接进入 `develop` 分支，不新开长期分支。提交前请在本地运行 `dist\PV_UI_V1.2\selftest.bat`，并在对应测试记录中写清改动和实测结果；过程文件和构建临时目录只放在项目目录内。
+
+## 📄 许可证
+
+课程设计项目，未声明开源许可证；使用和分发请遵循课程要求。
+
+## 📖 接下来？
+
+先运行 `.\dist\PV_UI_V1.2\run.bat` 看默认算例，再按 [运行包使用说明](dist/PV_UI_V1.2/README.md) 试一遍打开工程、应力云图和报告导出；如果要继续开发，直接看 [V2.0 正确性回归测试记录](tests/V2.0_正确性回归测试记录_20261224.md) 里的未通过项和复现命令。
