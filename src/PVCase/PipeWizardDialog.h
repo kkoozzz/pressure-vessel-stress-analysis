@@ -80,6 +80,8 @@ private:
     void updateSourceUnit();
     void updateMediumInfo();
     void applyGrade(int index);
+    void updateGeometryControls();
+    void ensureBranchPositionValid();
     void refreshPreviewView();
     void refreshHandoffView();
 
@@ -115,8 +117,10 @@ private:
     QLineEdit *m_t = nullptr;
     QLineEdit *m_L = nullptr;
     QCheckBox *m_bendEnabled = nullptr;
+    QComboBox *m_bendCount = nullptr;
     QLineEdit *m_bendAngle = nullptr;
     QLineEdit *m_bendRb = nullptr;
+    QLineEdit *m_bendSpacing = nullptr;
     QLineEdit *m_bendH = nullptr;
     QLabel *m_geoNote = nullptr;
     QCheckBox *m_hasBranch = nullptr;

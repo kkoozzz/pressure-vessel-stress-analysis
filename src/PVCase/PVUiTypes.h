@@ -21,15 +21,17 @@ struct PipeGeometry {
     double D = 508.0;      // 外径
     double t = 10.0;       // 壁厚
     double L = 50000.0;    // 计算管长（V-004/V-005 基准：50 m）
-    bool hasBend = false;       // 是否启用单弯头（弯管）三维建模与求解
-    double bendAngleDeg = 90.0; // 弯头角度（45°/90°）
+    bool hasBend = false;       // 是否启用弯头（单弯头/多弯头路径）
+    int bendCount = 1;          // 弯头数量（1~3，V2.0 P1-01）
+    double bendSpacing = 400.0; // 相邻弯头之间的直管长度（mm，仅 bendCount>1）
+    double bendAngleDeg = 90.0; // 弯头角度（45°/90°，多弯头时各弯头相同）
     double bendRb = 762.0;      // 弯头曲率半径 R_b（默认 1.5D）
-    double bendMeshH = 100.0;   // 弯管 gmsh 网格特征尺寸 h（mm）
-    bool hasBranch = false;     // 是否含支管（三通）
+    double bendMeshH = 100.0;   // 弯管/路径 gmsh 网格特征尺寸 h（mm）
+    bool hasBranch = false;     // 是否含支管（可单独三通，也可与弯头组合为弯头+支管）
     double branchDb = 0.0;      // 支管外径
     double branchTb = 0.0;      // 支管壁厚
     double branchLb = 0.0;      // 支管长度
-    double branchZ = 0.0;       // 支管位置（距入口）
+    double branchZ = 0.0;       // 支管位置（无弯头时为距入口 z；有弯头时为沿中心线弧长 s）
 };
 
 // 材料与许用应力（FR-04；Q-04 口径）

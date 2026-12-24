@@ -1,8 +1,17 @@
 #pragma once
 
 #include <QString>
+#include <QVector>
 
 namespace PV {
+
+struct FastCaePathItem
+{
+    bool isBend = false;
+    double length = 0.0;   // 直管段长度（mm）
+    double angleDeg = 0.0; // 弯头角度（45/90）
+    double Rb = 0.0;       // 弯头曲率半径（mm）
+};
 
 struct FastCaeBuildInfo
 {
@@ -49,5 +58,25 @@ bool fastCaeBuildTee(double D, double t, double L1, double L2, double branchZ,
                      const QString &workDir, const QString &stepPath,
                      const QString &modelInpPath, const QString &gmshExe,
                      FastCaeBuildInfo &info);
+
+// kind=3：单弯头 + 支管组合（OCC 组合实体 + gmsh C3D4，输出含 branch_end 面组）。
+bool fastCaeBuildBentTee(double D, double t, double L1, double angleDeg, double Rb, double L2,
+                         double teeS, double Db, double tb, double Lb, double h,
+                         const QString &workDir, const QString &stepPath,
+                         const QString &modelInpPath, const QString &gmshExe,
+                         FastCaeBuildInfo &info);
+
+// kind=4：多弯头路径（直管/弯头交替，首尾为直管，OCC 扫掠 + gmsh C3D4）。
+bool fastCaeBuildPath(double D, double t, const QVector<FastCaePathItem> &items, double h,
+                      const QString &workDir, const QString &stepPath,
+                      const QString &modelInpPath, const QString &gmshExe,
+                      FastCaeBuildInfo &info);
+
+// kind=5：多弯头路径 + 支管组合（teeS 为沿中心线弧长，须落在直管段）。
+bool fastCaeBuildPathTee(double D, double t, const QVector<FastCaePathItem> &items,
+                         double teeS, double Db, double tb, double Lb, double h,
+                         const QString &workDir, const QString &stepPath,
+                         const QString &modelInpPath, const QString &gmshExe,
+                         FastCaeBuildInfo &info);
 
 } // namespace PV
