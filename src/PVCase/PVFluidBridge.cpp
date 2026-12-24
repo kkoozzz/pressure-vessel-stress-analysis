@@ -5,8 +5,11 @@
 #include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
+#include <QList>
+#include <QPair>
 #include <QProcess>
 #include <QProcessEnvironment>
+#include <QStringList>
 
 #include <algorithm>
 #include <cmath>
@@ -54,16 +57,32 @@ QString resolveBridgeScript()
 
 QString fluidLiquidIdForMedium(const QString &mediumName)
 {
-    if (mediumName == QStringLiteral("水"))
-        return QStringLiteral("water");
-    if (mediumName == QStringLiteral("海水"))
-        return QStringLiteral("seawater");
-    if (mediumName == QStringLiteral("柴油"))
-        return QStringLiteral("diesel_0");
-    if (mediumName == QStringLiteral("原油"))
-        return QStringLiteral("crude_oil");
-    if (mediumName == QStringLiteral("乙二醇"))
-        return QStringLiteral("glycol_50");
+    // 介质名 → 5 号液体库 liquid_id。表驱动：界面下拉 5 种（水/海水/柴油/原油/乙二醇）
+    // 之外，液体库里已有的液压油/汽油/导热油也一并收录；新增介质只改这张表。
+    static const QList<QPair<QString, QString>> kMediaNames = {
+        {QStringLiteral("水"), QStringLiteral("water")},
+        {QStringLiteral("淡水"), QStringLiteral("water")},
+        {QStringLiteral("海水"), QStringLiteral("seawater")},
+        {QStringLiteral("柴油"), QStringLiteral("diesel_0")},
+        {QStringLiteral("原油"), QStringLiteral("crude_oil")},
+        {QStringLiteral("乙二醇"), QStringLiteral("glycol_50")},
+        {QStringLiteral("液压油"), QStringLiteral("hydraulic_oil_hl46")},
+        {QStringLiteral("汽油"), QStringLiteral("gasoline_92")},
+        {QStringLiteral("导热油"), QStringLiteral("heat_transfer_oil")},
+    };
+    for (const auto &item : kMediaNames) {
+        if (mediumName == item.first)
+            return item.second;
+    }
+    // 兼容直接传 liquid_id 的调用（脚本/测试）；仅接受液体库中存在的 8 个 id
+    static const QStringList kLiquidIds = {
+        QStringLiteral("water"), QStringLiteral("seawater"), QStringLiteral("diesel_0"),
+        QStringLiteral("crude_oil"), QStringLiteral("glycol_50"),
+        QStringLiteral("hydraulic_oil_hl46"), QStringLiteral("gasoline_92"),
+        QStringLiteral("heat_transfer_oil"),
+    };
+    if (kLiquidIds.contains(mediumName))
+        return mediumName;
     return QString();
 }
 
