@@ -4,13 +4,13 @@
 
 - 系统：Windows 10/11 64 位。
 - **双击本目录下的 `PVUI.exe` 即可启动**，无需安装 Qt、Python、CalculiX，也无需配置环境变量。
-- 启动后默认算例（DN500、水、Q=200 m³/h、泵扬程 H=408 m）会自动完成压力计算并显示直管三维网格。
+- 启动后默认算例（DN500、水、**单弯管 90°**、L=5000 mm、Rb=762 mm、h=100 mm、Q=3000 m³/h、出口接外部环境）会自动完成压力计算并显示单弯管三维网格；该压力来源下入口压力 = 总压降 Δp(Q)，修改 Q 会同步改变应力云图数值。若改用泵扬程 / 高位槽 / 入口表压，入口压力由压力源决定、不随 Q 变化（物理口径），需要流量影响云图时请保持“出口接外部环境”。
 
 ## 2. 本目录已内置的运行时
 
 | 目录 / 文件 | 用途 |
 |---|---|
-| `PVUI.exe` | V1.2 主程序（FastCAE 风格单页工作台，由 2 号 PVCase 编译） |
+| `PVUI.exe` | 主程序（V1.0 基线集成版，FastCAE 风格单页工作台，由 2 号 PVCase 编译） |
 | `Qt5Core/Gui/Svg/Widgets.dll`、`platforms/`、`imageformats/`、`iconengines/`、`styles/` | Qt 5.14.2 界面运行库 |
 | `vtk*.dll`、`msmpi.dll`、`freetype.dll` 等 | FastCAE 随附 VTK 9.4 运行库（6 号三维云图 VTK 渲染窗口） |
 | `FITK*.dll`、`TK*.dll`、`dime0.dll` | FastCAE/FITK 与 OpenCASCADE 运行库（3 号 FastCAE/FITK 建模网格接口） |
@@ -19,13 +19,14 @@
 | `runtime/PVFluid/` | 5 号 PVFluid 流体压力计算模块 |
 | `runtime/OperatorsModel/` | 4 号 CalculiX 求解适配器与网格/结果解析脚本 |
 | `runtime/CalculiX/ccx.exe` | CalculiX 2.22 求解器（静力分析） |
+| `runtime/gmsh/gmsh.exe` | gmsh 4.5.4（单弯管 OCC STEP → C3D4 四面体网格） |
 
 ## 3. 界面与操作流程
 
 单页工作台采用 FastCAE 风格布局：
 
-- **左侧参数区**：管道几何（外径、壁厚、计算长度）、材料与许用应力、流体工况同屏编辑；当前三维建模与结构求解按等直管 C3D8 进行，因此不展示未参与建模的弯头/支管几何字段（弯头数量仅用于压降计算）；
-- **中央三维视图**：显示 3 号 `PVGeometry` 生成的直管 C3D8 网格，可左键旋转、滚轮缩放、双击复位；建模时同时通过 FastCAE/FITK 操作器把 `FITKUnstructuredMesh` 写入 `PVGeometry` 组件；
+- **左侧参数区**：管道几何（外径、壁厚、计算长度）、材料与许用应力、流体工况同屏编辑；几何页可勾选 **“含弯头（单弯管）”**，设置弯头角度（45°/90°）、曲率半径 Rb、gmsh 特征尺寸 h，系统按中心线总长 L 自动等分两端直管 L1=L2=(L−Rb×θ)/2，走 3 号 OCC 建弯管 + gmsh C3D4 + 4 号 elbow/configured 求解；未勾选时按等直管 C3D8 建模求解；
+- **中央三维视图**：显示 3 号 `PVGeometry` 生成的直管或单弯管网格，可左键旋转、滚轮缩放、双击复位；建模时同时通过 FastCAE/FITK 操作器把 `FITKUnstructuredMesh` 写入 `PVGeometry` 组件；
 - **底部结果区**：压力结果 4 张指标卡（入口/出口净压、总压降、流速流态）+ 通俗中文结构化结果表（仅保留文字表格，不再放置压降折线图）；另有“计算日志”页签；
 - **顶部工具栏**：`计算压力` → `生成网格` → `运行求解` → `应力云图`（打开后变为 `← 返回建模`）→ `导出报告`。
 
@@ -42,21 +43,27 @@
 
 | 项目 | 结果 |
 |---|---|
-| 流体计算 | 5 号 PVFluid 正式结果（Python solve）：v=0.2970 m/s，Re=144400（湍流），λ=0.01728 |
-| 压力 | 入口净压 3.9939 MPa（绝压 4.0952），出口净压 3.9937 MPa（绝压 4.0951），总压降 0.170 kPa（沿程 0.078 + 局部 0.092） |
-| 网格 | 直管 C3D8：57888 节点 / 38400 单元，h=5.000 mm，网格质量通过 |
-| 求解 | max σ_vm = 88.67 MPa，max σ_θ = 100.23 MPa，max \|u\| = 4.5485 mm，参考校核通过 |
-| 后处理 | 6 号 PVPostView 读取 57888 节点，max σ_eq=88.67 MPa，max \|u\|=4.5485 mm |
+| 流体计算 | 5 号 PVFluid 正式结果：Q=3000 m³/h，v=4.4554 m/s，Re=2166002（湍流），λ=0.01261 |
+| 压力 | 入口净压 0.022086 MPa（出口接外部环境，入口压力 = 总压降），出口净压 0；沿程 1.280 kPa + 局部 20.806 kPa = 22.086 kPa |
+| 弯管网格 | 90° 单弯管（D=508、t=10、L=5000、Rb=762、h=100）：C3D4 2047 节点 / 6066 单元，网格质量通过 |
+| 弯管求解 | max σ_vm = 0.60 MPa，max \|u\| = 0.0061 mm（弯管 configured 工况，直管 σ_θ/参考校核不适用） |
+| 弯管后处理 | 6 号 PVPostView 读取 2047 节点，max σ_eq=0.60 MPa，max \|u\|=0.0061 mm |
 | 导出 | HDF5 工程文件、压力 CSV、结果 CSV、Markdown 报告全部导出成功 |
+
+> 需要直管工况时取消几何页“含弯头（单弯管）”勾选即可，3/4 号会按等直管 C3D8 重新建模求解；`计算压力` 后也可手动把压力来源切回泵扬程 / 入口表压做高内压算例。
 
 ## 5. 说明与已知边界
 
-- 默认直管算例不需要 gmsh；弯头/三通的 gmsh 网格路线尚未随包附带 gmsh，如需该路线请将 `gmsh.exe` 加入 PATH 或设置环境变量 `PV_GMSH_EXE`。
+- 弯管功能已随包附带 `runtime/gmsh/gmsh.exe`，中文安装路径已适配（程序内部按 UTF-8 转宽字符启动 gmsh）；默认直管不需要 gmsh。
+- 应力云图随流量变化：默认压力来源为“出口接外部环境”（p_in=Δp(Q)∝Q²），Q 从 2000 改到 3000 m³/h，弯管 max σ_vm 从 0.40 增至 0.90 MPa；泵扬程/高位槽/入口表压模式下入口压力恒定，改 Q 只会改变沿程压降的很小部分（当前结构接口按入口净压均匀施加，因此最大应力基本不变）。若需更完整的沿程压力梯度分布云图，可继续在 4 号实现逐段压力映射。
 - 若运行环境缺少内置 Python 或 CalculiX，压力计算会自动回退为 2 号界面预览算法（结果表中会标明“界面预览算法”），并提示求解器缺失。
 - 计算过程临时文件写入 `%TEMP%\PVSuite_UI`，不影响程序目录；导出位置完全由用户在对话框中选择。
-- 本可运行版对应 `feature/fastcae-integration` 分支：3 号最新 FastCAE/FITK 网格（`PVGeometryFITKMesh`）、6 号最新 FastCAE/VTK 9.4 后处理（`PVVtkScene/PVVtkWidget`）与 5 号 PVFluid 最新整改版；源码在 `05_软件开发成果/SourceCode/`。
+- 本可运行版已并入 `release/v1.0` 基线（集成自原 `feature/fastcae-integration` 分支）：3 号最新 FastCAE/FITK 网格（`PVGeometryFITKMesh`）、6 号最新 FastCAE/VTK 9.4 后处理（`PVVtkScene/PVVtkWidget`）与 5 号 PVFluid 最新整改版；源码在 `src/`。
 
 ## 6. 本次更新内容
+
+- 自有 PVUI 前端支持**单弯管（45°/90°）全流程**：几何页勾选“含弯头”，OCC 建弯管 → gmsh C3D4 → 4 号 `elbow/configured` 求解 → 6 号 VTK 云图 → 报告导出；修复弯管内外壁面误分类、端面 `*SURFACE` 导出、弯管 σ_θ 空值导致后处理失败、C3D4 网格 HDF5 列宽错误，以及中文路径启动 gmsh 崩溃；
+- 默认压力来源改为“出口接外部环境”、默认 Q=2000 m³/h，使流量变化可直接体现在压力与应力云图数值上；
 
 - 6 号后处理从旧 QPainter 自绘云图迁移为 FastCAE 随附 VTK 9.4 渲染窗口（`QVTKOpenGLNativeWidget`），内嵌在工作台“应力云图”页签中，支持直管 C3D8 网格表面云图、色标、视角切换与 PNG 导出；
 - 3 号建模通过 FastCAE/FITK 操作器 `actionPVGeometryBuild` 执行，并把 `FITKUnstructuredMesh` 写入 `PVGeometry` 组件（日志显示“FITKUnstructuredMesh 已创建=是，已写入 PVGeometry 组件=是”）；

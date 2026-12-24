@@ -6,6 +6,7 @@
 #include <cstdio>
 #include <fstream>
 #include <iomanip>
+#include <utility>
 
 namespace PV {
 namespace {
@@ -380,6 +381,35 @@ bool PVModelBuilder::exportModelInp(const MeshData& m, const std::string& path) 
     f << "*SURFACE, TYPE=ELEMENT, NAME=inner_wall\n";
     for (size_t i = 0; i + 1 < m.innerFaces.size(); i += 2)
         f << m.innerFaces[i] << ", S" << m.innerFaces[i + 1] << "\n";
+
+    // 端面按所属端节点集分类，供弯头/三通 configured 工况施加端盖压力（CalculiX *SURFACE）。
+    std::vector<std::pair<int, int>> leftFaces, rightFaces, branchFaces;
+    for (size_t i = 0; i + 1 < m.endFaces.size(); i += 2) {
+        const int eid = m.endFaces[i];
+        const int face = m.endFaces[i + 1];
+        if (eid < 1 || size_t(eid - 1) >= m.elementIds.size() || m.elementIds[size_t(eid - 1)] != eid)
+            continue;
+        const size_t base = size_t(eid - 1) * size_t(stride);
+        const int corners = (stride == 10) ? 4 : stride;
+        bool onLeft = false, onRight = false, onBranch = false;
+        for (int k = 0; k < corners && k < stride; ++k) {
+            const int nid = m.elements[base + size_t(k)];
+            if (std::binary_search(left.begin(), left.end(), nid)) onLeft = true;
+            if (std::binary_search(right.begin(), right.end(), nid)) onRight = true;
+            if (std::binary_search(m.branchEndNodes.begin(), m.branchEndNodes.end(), nid)) onBranch = true;
+        }
+        if (onLeft) leftFaces.emplace_back(eid, face);
+        else if (onRight) rightFaces.emplace_back(eid, face);
+        else if (onBranch) branchFaces.emplace_back(eid, face);
+    }
+    auto writeFaces = [&f](const char* name, const std::vector<std::pair<int, int>>& faces) {
+        if (faces.empty()) return;
+        f << "*SURFACE, TYPE=ELEMENT, NAME=" << name << "\n";
+        for (const auto& p : faces) f << p.first << ", S" << p.second << "\n";
+    };
+    writeFaces("left_end", leftFaces);
+    writeFaces("right_end", rightFaces);
+    writeFaces("branch_end", branchFaces);
     return bool(f);
 }
 
@@ -398,6 +428,45 @@ bool PVModelBuilder::exportMeshInp(const MeshData& m, const std::string& path) c
         for (int k = 0; k < stride; ++k) f << ", " << m.elements[i * stride + k];
         f << "\n";
     }
+    return bool(f);
+}
+
+bool PVModelBuilder::exportMeshBdf(const MeshData& m, const std::string& path) const {
+    if (m.nodeCount() <= 0 || m.elementCount() <= 0 || path.empty()) return false;
+    std::ofstream f(path);
+    if (!f) return false;
+    const std::string ele = m.elementType;
+    const int stride = m.nodesPerElement > 0 ? m.nodesPerElement : 8;
+    int cornerCount = 4;
+    const char* card = "CTETRA";
+    if (ele == "C3D8" || stride == 8) { cornerCount = 8; card = "CHEXA"; }
+    else if (ele == "C3D4" || stride == 4) { cornerCount = 4; card = "CTETRA"; }
+    else if (ele == "C3D10" || stride == 10) { cornerCount = 4; card = "CTETRA"; }
+    else return false;
+
+    f << "$ PVGeometry " << ele << " mesh -> Nastran BDF (fixed 8-column fields, FastCAE Import Mesh)\n";
+    f << "BEGIN BULK\n";
+    f << std::fixed << std::setprecision(3);
+    for (int i = 0; i < m.nodeCount(); ++i) {
+        const int nid = m.nodeIds[i];
+        const double x = m.nodes[size_t(i) * 3];
+        const double y = m.nodes[size_t(i) * 3 + 1];
+        const double z = m.nodes[size_t(i) * 3 + 2];
+        char line[160];
+        std::snprintf(line, sizeof(line), "%-8s%8d%8d%8.3f%8.3f%8.3f%8d%8d\n",
+                      "GRID", nid, 0, x, y, z, 0, 0);
+        f << line;
+    }
+    for (int e = 0; e < m.elementCount(); ++e) {
+        char line[200];
+        int used = std::snprintf(line, sizeof(line), "%-8s%8d%8d", card, m.elementIds[e], 1);
+        for (int k = 0; k < cornerCount; ++k) {
+            used += std::snprintf(line + used, sizeof(line) - size_t(used), "%8d", m.elements[size_t(e) * stride + k]);
+        }
+        std::snprintf(line + used, sizeof(line) - size_t(used), "\n");
+        f << line;
+    }
+    f << "ENDDATA\n";
     return bool(f);
 }
 

@@ -1,18 +1,36 @@
 #include "PVModelView.h"
 
-#include <QFont>
-#include <QLinearGradient>
-#include <QMouseEvent>
-#include <QPainter>
-#include <QPixmap>
-#include <QPolygonF>
-#include <QWheelEvent>
+#include <QDir>
+#include <QFileInfo>
+#include <QLabel>
+#include <QStackedWidget>
+#include <QVBoxLayout>
+
+#include <QVTKOpenGLNativeWidget.h>
+
+#include <vtkActor.h>
+#include <vtkCamera.h>
+#include <vtkCellArray.h>
+#include <vtkInteractorStyleTrackballCamera.h>
+#include <vtkNew.h>
+#include <vtkPNGWriter.h>
+#include <vtkPoints.h>
+#include <vtkPolyData.h>
+#include <vtkPolyDataMapper.h>
+#include <vtkPolyDataNormals.h>
+#include <vtkProperty.h>
+#include <vtkRenderWindow.h>
+#include <vtkRenderWindowInteractor.h>
+#include <vtkRenderer.h>
+#include <vtkSmartPointer.h>
+#include <vtkWindowToImageFilter.h>
 
 #include <algorithm>
 #include <array>
 #include <cmath>
 #include <map>
 #include <unordered_map>
+#include <vector>
 
 namespace PV {
 
@@ -55,26 +73,110 @@ inline void cross3(const double *a, const double *b, double *o)
 
 } // namespace
 
-PVModelView::PVModelView(QWidget *parent) : QWidget(parent)
+struct PVModelView::Impl {
+    vtkSmartPointer<vtkRenderer> renderer;
+    vtkSmartPointer<vtkActor> actor;
+    vtkSmartPointer<vtkPolyDataMapper> mapper;
+    vtkSmartPointer<vtkPolyData> emptyData;
+    vtkSmartPointer<vtkInteractorStyleTrackballCamera> style;
+};
+
+PVModelView::PVModelView(QWidget *parent) : QWidget(parent), m_vtk(new Impl)
 {
     setMinimumSize(320, 280);
-    setMouseTracking(false);
-    setToolTip(QStringLiteral("左键拖动旋转 · 滚轮缩放 · 双击复位视图"));
+    setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
+    setToolTip(QStringLiteral("左键拖动旋转 · 滚轮缩放 · 右键平移 · 双击复位视图"));
+
+    m_vtk->renderer = vtkSmartPointer<vtkRenderer>::New();
+    m_vtk->renderer->SetBackground(0.075, 0.105, 0.150);
+    m_vtk->renderer->SetBackground2(0.150, 0.205, 0.280);
+    m_vtk->renderer->GradientBackgroundOn();
+    m_vtk->renderer->SetUseDepthPeeling(0);
+
+    m_vtk->mapper = vtkSmartPointer<vtkPolyDataMapper>::New();
+    m_vtk->mapper->SetScalarVisibility(0);
+    m_vtk->emptyData = vtkSmartPointer<vtkPolyData>::New();
+    m_vtk->mapper->SetInputData(m_vtk->emptyData);
+
+    m_vtk->actor = vtkSmartPointer<vtkActor>::New();
+    m_vtk->actor->SetMapper(m_vtk->mapper);
+    m_vtk->actor->VisibilityOff();
+    vtkProperty *prop = m_vtk->actor->GetProperty();
+    prop->SetColor(0.58, 0.72, 0.86);
+    prop->SetAmbient(0.26);
+    prop->SetDiffuse(0.74);
+    prop->SetSpecular(0.18);
+    prop->SetSpecularPower(24.0);
+    prop->SetInterpolationToPhong();
+    prop->EdgeVisibilityOn();
+    prop->SetEdgeColor(0.18, 0.27, 0.38);
+    prop->SetLineWidth(1.0);
+    prop->SetBackfaceCulling(0);
+    prop->SetFrontfaceCulling(0);
+    m_vtk->renderer->AddActor(m_vtk->actor);
+
+    m_headerLabel = new QLabel(QStringLiteral("三维建模视图 · PVGeometry / FastCAE-FITK 网格 · VTK 9.4"), this);
+    m_headerLabel->setStyleSheet(QStringLiteral(
+        "QLabel{color:#a9cdf2; background:#152030; font-weight:bold; padding:6px 10px; border-bottom:1px solid #2b3e55;}"));
+    m_footerLabel = new QLabel(this);
+    m_footerLabel->setWordWrap(true);
+    m_footerLabel->setStyleSheet(QStringLiteral(
+        "QLabel{color:#a8bdd4; background:#101923; padding:5px 10px; border-top:1px solid #24364b;}"));
+    m_footerLabel->setMinimumHeight(28);
+
+    m_emptyLabel = new QLabel(QStringLiteral(
+        "尚未生成模型与网格\n\n在左侧设置管径 / 壁厚 / 长度后，点击工具栏「生成网格」\n左键拖动旋转 · 滚轮缩放 · 右键平移 · 双击复位"), this);
+    m_emptyLabel->setAlignment(Qt::AlignCenter);
+    m_emptyLabel->setStyleSheet(QStringLiteral("QLabel{color:#8ea0b6; background:#0f1722; font-size:11pt;}"));
+
+    m_vtkWidget = new QVTKOpenGLNativeWidget(this);
+    m_vtkWidget->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
+    if (vtkRenderWindow *win = m_vtkWidget->renderWindow()) {
+        win->AddRenderer(m_vtk->renderer);
+        if (auto *iren = m_vtkWidget->interactor()) {
+            m_vtk->style = vtkSmartPointer<vtkInteractorStyleTrackballCamera>::New();
+            iren->SetInteractorStyle(m_vtk->style);
+        }
+    }
+
+    m_stack = new QStackedWidget(this);
+    m_stack->addWidget(m_emptyLabel);
+    m_stack->addWidget(m_vtkWidget);
+    m_stack->setCurrentWidget(m_emptyLabel);
+
+    auto *lay = new QVBoxLayout(this);
+    lay->setContentsMargins(0, 0, 0, 0);
+    lay->setSpacing(0);
+    lay->addWidget(m_headerLabel);
+    lay->addWidget(m_stack, 1);
+    lay->addWidget(m_footerLabel);
+
+    updateFooter();
+}
+
+PVModelView::~PVModelView()
+{
+    delete m_vtk;
+    m_vtk = nullptr;
 }
 
 void PVModelView::clear()
 {
     m_mesh = MeshData();
     m_faces.clear();
-    m_info.clear();
     m_radialK = 1.0;
-    update();
+    if (m_vtk && m_vtk->actor)
+        m_vtk->actor->VisibilityOff();
+    if (m_stack)
+        m_stack->setCurrentWidget(m_emptyLabel);
+    updateFooter();
+    renderNow();
 }
 
 void PVModelView::setInfoText(const QString &text)
 {
     m_info = text;
-    update();
+    updateFooter();
 }
 
 void PVModelView::setExaggerateRadial(bool on)
@@ -82,15 +184,34 @@ void PVModelView::setExaggerateRadial(bool on)
     if (m_exaggerate == on)
         return;
     m_exaggerate = on;
-    update();
+    if (hasMesh())
+        rebuildActor(true);
+    updateFooter();
+    renderNow();
 }
 
 void PVModelView::resetView()
 {
-    m_roll = -0.52;
-    m_pitch = 0.40;
-    m_zoom = 1.0;
-    update();
+    if (!m_vtk || !m_vtk->renderer || !hasMesh())
+        return;
+    vtkRenderer *ren = m_vtk->renderer;
+    vtkCamera *cam = ren->GetActiveCamera();
+    double b[6];
+    m_vtk->actor->GetBounds(b);
+    const double cx = 0.5 * (b[0] + b[1]);
+    const double cy = 0.5 * (b[2] + b[3]);
+    const double cz = 0.5 * (b[4] + b[5]);
+    const double dx = b[1] - b[0];
+    const double dy = b[3] - b[2];
+    const double dz = b[5] - b[4];
+    const double dist = std::sqrt(dx * dx + dy * dy + dz * dz);
+    const double d = dist > 1e-9 ? dist : 1.0;
+    cam->SetFocalPoint(cx, cy, cz);
+    cam->SetPosition(cx + 0.82 * d, cy - 1.05 * d, cz + 0.48 * d);
+    cam->SetViewUp(0.0, 0.0, 1.0);
+    ren->ResetCamera();
+    cam->Zoom(1.08);
+    ren->ResetCameraClippingRange();
 }
 
 void PVModelView::setMesh(const MeshData &mesh)
@@ -99,10 +220,15 @@ void PVModelView::setMesh(const MeshData &mesh)
     m_faces.clear();
     m_radialK = 1.0;
     buildFaces(m_mesh);
-    m_zoom = 1.0;
-    m_roll = -0.52;
-    m_pitch = 0.40;
-    update();
+    if (!hasMesh()) {
+        clear();
+        return;
+    }
+    if (m_stack)
+        m_stack->setCurrentWidget(m_vtkWidget);
+    rebuildActor(true);
+    updateFooter();
+    renderNow();
 }
 
 void PVModelView::buildFaces(const MeshData &mesh)
@@ -113,20 +239,18 @@ void PVModelView::buildFaces(const MeshData &mesh)
     if (nNodes <= 0 || nElems <= 0 || int(mesh.nodes.size()) < nNodes * 3 || int(mesh.elements.size()) < nElems * npe)
         return;
 
-    // 节点号 -> 行索引
     std::unordered_map<int, int> rowById;
     rowById.reserve(size_t(nNodes) * 2);
     for (int i = 0; i < nNodes; ++i)
-        rowById[m_mesh.nodeIds[size_t(i)]] = i;
+        rowById[mesh.nodeIds[size_t(i)]] = i;
 
-    // 包围盒
-    double minX = m_mesh.nodes[0], maxX = m_mesh.nodes[0];
-    double minY = m_mesh.nodes[1], maxY = m_mesh.nodes[1];
-    double minZ = m_mesh.nodes[2], maxZ = m_mesh.nodes[2];
+    double minX = mesh.nodes[0], maxX = mesh.nodes[0];
+    double minY = mesh.nodes[1], maxY = mesh.nodes[1];
+    double minZ = mesh.nodes[2], maxZ = mesh.nodes[2];
     for (int i = 1; i < nNodes; ++i) {
-        const double x = m_mesh.nodes[size_t(i) * 3 + 0];
-        const double y = m_mesh.nodes[size_t(i) * 3 + 1];
-        const double z = m_mesh.nodes[size_t(i) * 3 + 2];
+        const double x = mesh.nodes[size_t(i) * 3 + 0];
+        const double y = mesh.nodes[size_t(i) * 3 + 1];
+        const double z = mesh.nodes[size_t(i) * 3 + 2];
         minX = std::min(minX, x); maxX = std::max(maxX, x);
         minY = std::min(minY, y); maxY = std::max(maxY, y);
         minZ = std::min(minZ, z); maxZ = std::max(maxZ, z);
@@ -138,7 +262,7 @@ void PVModelView::buildFaces(const MeshData &mesh)
     m_halfY = std::max(0.5 * (maxY - minY), 1e-6);
     m_halfZ = std::max(0.5 * (maxZ - minZ), 1e-6);
 
-    // 长径比过大时径向示意放大（仅显示用）
+    // 长径比过大时径向示意放大（仅显示用，与云图保持一致的自适应取景口径）
     const double radialSize = 2.0 * std::max(m_halfX, m_halfY);
     const double axialSize = 2.0 * m_halfZ;
     if (axialSize > 4.0 * radialSize && radialSize > 1e-9)
@@ -146,7 +270,6 @@ void PVModelView::buildFaces(const MeshData &mesh)
     else
         m_radialK = 1.0;
 
-    // 六面体 8 节点 / 四面体 4 节点（10 节点取前 4 角点）面定义（0-based 局部编号）
     static const int kHexFaces[6][4] = {
         {0, 1, 2, 3}, {4, 5, 6, 7}, {0, 1, 5, 4},
         {1, 2, 6, 5}, {2, 3, 7, 6}, {3, 0, 4, 7}
@@ -160,7 +283,7 @@ void PVModelView::buildFaces(const MeshData &mesh)
 
     std::vector<Face> all;
     all.reserve(size_t(nElems) * (isHex ? 6 : 4));
-    std::map<FaceKey, std::pair<int, int>> seen; // key -> (index in all, count)
+    std::map<FaceKey, std::pair<int, int>> seen;
 
     auto nodeRow = [&](int localNode) -> int {
         const int id = mesh.elements[size_t(localNode)];
@@ -170,16 +293,15 @@ void PVModelView::buildFaces(const MeshData &mesh)
 
     for (int e = 0; e < nElems; ++e) {
         const int base = e * npe;
-        // 单元中心（角点平均）
         double ec[3] = {0.0, 0.0, 0.0};
         int ecCnt = 0;
         const int cornerCnt = isHex ? 8 : 4;
         for (int j = 0; j < cornerCnt; ++j) {
             const int r = nodeRow(base + j);
             if (r < 0) continue;
-            ec[0] += m_mesh.nodes[size_t(r) * 3 + 0];
-            ec[1] += m_mesh.nodes[size_t(r) * 3 + 1];
-            ec[2] += m_mesh.nodes[size_t(r) * 3 + 2];
+            ec[0] += mesh.nodes[size_t(r) * 3 + 0];
+            ec[1] += mesh.nodes[size_t(r) * 3 + 1];
+            ec[2] += mesh.nodes[size_t(r) * 3 + 2];
             ++ecCnt;
         }
         if (ecCnt == 0)
@@ -204,9 +326,9 @@ void PVModelView::buildFaces(const MeshData &mesh)
             for (int j = 0; j < fn; ++j)
                 f.v[j] = rows[size_t(j)];
 
-            const double *p0 = &m_mesh.nodes[size_t(f.v[0]) * 3];
-            const double *p1 = &m_mesh.nodes[size_t(f.v[1]) * 3];
-            const double *p2 = &m_mesh.nodes[size_t(f.v[2]) * 3];
+            const double *p0 = &mesh.nodes[size_t(f.v[0]) * 3];
+            const double *p1 = &mesh.nodes[size_t(f.v[1]) * 3];
+            const double *p2 = &mesh.nodes[size_t(f.v[2]) * 3];
             double e1[3], e2[3], nrm[3];
             sub3(p1, p0, e1);
             sub3(p2, p0, e2);
@@ -216,12 +338,11 @@ void PVModelView::buildFaces(const MeshData &mesh)
                 continue;
             nrm[0] /= len; nrm[1] /= len; nrm[2] /= len;
 
-            // 用单元中心定向外法向
             double fc[3] = {0.0, 0.0, 0.0};
             for (int j = 0; j < fn; ++j) {
-                fc[0] += m_mesh.nodes[size_t(f.v[j]) * 3 + 0];
-                fc[1] += m_mesh.nodes[size_t(f.v[j]) * 3 + 1];
-                fc[2] += m_mesh.nodes[size_t(f.v[j]) * 3 + 2];
+                fc[0] += mesh.nodes[size_t(f.v[j]) * 3 + 0];
+                fc[1] += mesh.nodes[size_t(f.v[j]) * 3 + 1];
+                fc[2] += mesh.nodes[size_t(f.v[j]) * 3 + 2];
             }
             fc[0] /= fn; fc[1] /= fn; fc[2] /= fn;
             if ((fc[0] - ec[0]) * nrm[0] + (fc[1] - ec[1]) * nrm[1] + (fc[2] - ec[2]) * nrm[2] < 0.0) {
@@ -241,7 +362,6 @@ void PVModelView::buildFaces(const MeshData &mesh)
         }
     }
 
-    // 仅保留只出现一次的边界表面面片（去掉单元间共享的内部面）
     m_faces.reserve(all.size() / 2 + 1);
     for (const auto &kv : seen) {
         if (kv.second.second == 1)
@@ -249,223 +369,135 @@ void PVModelView::buildFaces(const MeshData &mesh)
     }
 }
 
-void PVModelView::paintEvent(QPaintEvent *event)
+void PVModelView::rebuildActor(bool doResetCamera)
 {
-    Q_UNUSED(event);
-    QPainter p(this);
-    QLinearGradient bg(0, 0, 0, height());
-    bg.setColorAt(0.0, QColor(39, 48, 63));
-    bg.setColorAt(1.0, QColor(19, 25, 35));
-    p.fillRect(rect(), bg);
-
-    // 工程网格底纹（仅装饰）
-    p.setPen(QPen(QColor(255, 255, 255, 14), 1));
-    for (int x = 24; x < width(); x += 44)
-        p.drawLine(x, 46, x, height() - 30);
-    for (int y = 52; y < height() - 30; y += 44)
-        p.drawLine(1, y, width() - 2, y);
-    p.setPen(QColor(68, 83, 104));
-    p.drawRect(rect().adjusted(0, 0, -1, -1));
-
-    // 标题
-    QFont f = p.font();
-    f.setBold(true);
-    f.setPointSize(8);
-    p.setFont(f);
-    p.setPen(QColor(150, 195, 240));
-    p.drawText(QRect(12, 8, width() - 24, 20), Qt::AlignLeft | Qt::AlignVCenter,
-               QStringLiteral("MODEL VIEW  ·  PVGeometry 网格"));
-    f.setBold(false);
-    f.setPointSize(9);
-    p.setFont(f);
-
-    if (m_faces.empty()) {
-        p.setPen(QColor(142, 160, 182));
-        p.drawText(rect().adjusted(20, 44, -20, -28), Qt::AlignCenter,
-                   QStringLiteral("尚未生成模型与网格\n\n在左侧设置管径 / 壁厚 / 长度后，点击工具栏「生成网格」\n左键拖动旋转 · 滚轮缩放 · 双击复位"));
+    if (!m_vtk || m_faces.empty() || int(m_mesh.nodeIds.size()) <= 0) {
+        if (m_vtk && m_vtk->actor)
+            m_vtk->actor->VisibilityOff();
         return;
     }
-
-    if (!m_info.isEmpty()) {
-        p.setPen(QColor(170, 191, 215));
-        p.drawText(QRect(12, 28, width() - 24, 18), Qt::AlignLeft | Qt::AlignVCenter, m_info);
-    }
-
-    const double k = m_exaggerate ? m_radialK : 1.0;
-    const double cr = std::cos(m_roll), sr = std::sin(m_roll);
-    const double cp = std::cos(m_pitch), sp = std::sin(m_pitch);
-
-    // 坐标变换：原始 mm → 去中心 → 径向缩放(仅示意) → 映射 (z, kx, ky) → 绕观察轴旋转
-    auto projectRaw = [&](double x, double y, double z, double &sx, double &sy, double &dep) {
-        const double px = (x - m_cx) * k;
-        const double py = (y - m_cy) * k;
-        const double pz = (z - m_cz);
-        const double qx = pz;
-        const double qy = px;
-        const double qz = py;
-        const double y1 = qy * cr - qz * sr;
-        const double z1 = qy * sr + qz * cr;
-        const double x2 = qx * cp + z1 * sp;
-        const double z2 = -qx * sp + z1 * cp;
-        sx = x2;
-        sy = y1;
-        dep = z2;
-    };
-
-    // 按包围盒 8 角点求投影范围，自适应缩放
-    double maxX = 1e-9, maxY = 1e-9;
-    for (int ix = -1; ix <= 1; ix += 2) {
-        for (int iy = -1; iy <= 1; iy += 2) {
-            for (int iz = -1; iz <= 1; iz += 2) {
-                double sx, sy, dep;
-                projectRaw(m_cx + ix * m_halfX, m_cy + iy * m_halfY, m_cz + iz * m_halfZ, sx, sy, dep);
-                maxX = std::max(maxX, std::abs(sx));
-                maxY = std::max(maxY, std::abs(sy));
-            }
-        }
-    }
-    const double availW = std::max(40.0, width() - 28.0);
-    const double availH = std::max(40.0, height() - 78.0);
-    const double scale = 0.92 * std::min(availW / (2.0 * maxX), availH / (2.0 * maxY)) * m_zoom;
-    const double cx0 = width() * 0.5;
-    const double cy0 = 44.0 + availH * 0.5;
 
     const int nNodes = int(m_mesh.nodeIds.size());
-    std::vector<float> px(nNodes), py(nNodes), pd(nNodes);
+    const double k = m_exaggerate ? m_radialK : 1.0;
+
+    vtkNew<vtkPoints> points;
+    points->SetDataTypeToDouble();
+    points->SetNumberOfPoints(nNodes);
     for (int i = 0; i < nNodes; ++i) {
-        double sx, sy, dep;
-        projectRaw(m_mesh.nodes[size_t(i) * 3 + 0], m_mesh.nodes[size_t(i) * 3 + 1],
-                   m_mesh.nodes[size_t(i) * 3 + 2], sx, sy, dep);
-        px[size_t(i)] = float(cx0 + scale * sx);
-        py[size_t(i)] = float(cy0 - scale * sy);
-        pd[size_t(i)] = float(dep);
+        const double x = (m_mesh.nodes[size_t(i) * 3 + 0] - m_cx) * k;
+        const double y = (m_mesh.nodes[size_t(i) * 3 + 1] - m_cy) * k;
+        const double z = (m_mesh.nodes[size_t(i) * 3 + 2] - m_cz);
+        points->SetPoint(i, x, y, z);
     }
 
-    // 法向变换（径向非等比缩放按逆转置 n_q=(nz, nx/k, ny/k)）+ 背面剔除 + 光照
-    const double lx = -0.38, ly = 0.56, lz = 0.737; // 归一化光照方向（观察坐标）
-    struct VisFace {
-        float depth;
-        int idx;
-        float shade;
-    };
-    std::vector<VisFace> vis;
-    vis.reserve(m_faces.size());
-    for (int i = 0; i < int(m_faces.size()); ++i) {
-        const Face &fc = m_faces[size_t(i)];
-        const double qnx = fc.nz;
-        const double qny = fc.nx / k;
-        const double qnz = fc.ny / k;
-        const double ny1 = qny * cr - qnz * sr;
-        const double nz1 = qny * sr + qnz * cr;
-        const double nx2 = qnx * cp + nz1 * sp;
-        const double nz2 = -qnx * sp + nz1 * cp;
-        const double nlen = std::sqrt(nx2 * nx2 + ny1 * ny1 + nz2 * nz2);
-        if (nlen < 1e-12)
-            continue;
-        const double ux = nx2 / nlen, uy = ny1 / nlen, uz = nz2 / nlen;
-        if (uz <= 0.0)
-            continue;
-        const double ndl = std::max(0.0, ux * lx + uy * ly + uz * lz);
-        const float shade = float(0.32 + 0.68 * ndl);
-        float depth = 0.0f;
-        for (int j = 0; j < fc.n; ++j)
-            depth += pd[size_t(fc.v[j])];
-        depth /= fc.n;
-        vis.push_back(VisFace{depth, i, shade});
-    }
-    std::sort(vis.begin(), vis.end(), [](const VisFace &a, const VisFace &b) { return a.depth < b.depth; });
-
-    p.setRenderHint(QPainter::Antialiasing, false);
-    for (const VisFace &vf : vis) {
-        const Face &fc = m_faces[size_t(vf.idx)];
-        QPolygonF poly;
-        poly.reserve(fc.n);
-        for (int j = 0; j < fc.n; ++j)
-            poly << QPointF(px[size_t(fc.v[j])], py[size_t(fc.v[j])]);
-        const int r = std::min(255, int(58 + 138 * vf.shade));
-        const int g = std::min(255, int(96 + 126 * vf.shade));
-        const int b = std::min(255, int(132 + 106 * vf.shade));
-        const QColor c(r, g, b);
-        QPen pen(QColor(18, 30, 44));
-        pen.setWidthF(0.55);
-        p.setPen(pen);
-        p.setBrush(c);
-        p.drawPolygon(poly);
+    vtkNew<vtkCellArray> polys;
+    for (const Face &fc : m_faces) {
+        // 按外法向统一面片绕向，保证 OpenGL 光照与正面朝向一致
+        const double *p0 = &m_mesh.nodes[size_t(fc.v[0]) * 3];
+        const double *p1 = &m_mesh.nodes[size_t(fc.v[1]) * 3];
+        const double *p2 = &m_mesh.nodes[size_t(fc.v[2]) * 3];
+        double e1[3], e2[3], nrm[3];
+        sub3(p1, p0, e1);
+        sub3(p2, p0, e2);
+        cross3(e1, e2, nrm);
+        const double dot = nrm[0] * fc.nx + nrm[1] * fc.ny + nrm[2] * fc.nz;
+        vtkIdType ids[4];
+        if (dot < 0.0) {
+            for (int j = 0; j < fc.n; ++j)
+                ids[j] = fc.v[fc.n - 1 - j];
+        } else {
+            for (int j = 0; j < fc.n; ++j)
+                ids[j] = fc.v[j];
+        }
+        polys->InsertNextCell(fc.n, ids);
     }
 
-    // 底部说明
-    p.setPen(QColor(166, 186, 210));
-    if (m_exaggerate && m_radialK > 1.0001)
-        p.drawText(QRect(12, height() - 24, width() - 24, 18), Qt::AlignLeft | Qt::AlignVCenter,
-                   QStringLiteral("径向示意放大 ×%1（非真实比例，仅便于观察模型）").arg(m_radialK <= 9.95 ? QString::number(m_radialK, 'f', 1) : QString::number(int(std::lround(m_radialK)))));
-    else
-        p.drawText(QRect(12, height() - 24, width() - 24, 18), Qt::AlignLeft | Qt::AlignVCenter,
-                   QStringLiteral("真实比例（1:1）"));
-    p.setPen(QColor(126, 145, 168));
-    p.drawText(QRect(12, height() - 24, width() - 24, 18), Qt::AlignRight | Qt::AlignVCenter,
-               QStringLiteral("左键拖动旋转 · 滚轮缩放 · 双击复位"));
-}
+    vtkNew<vtkPolyData> poly;
+    poly->SetPoints(points);
+    poly->SetPolys(polys);
 
-void PVModelView::mousePressEvent(QMouseEvent *event)
-{
-    if (event->button() == Qt::LeftButton) {
-        m_dragging = true;
-        m_lastPos = event->pos();
-        setCursor(Qt::ClosedHandCursor);
-    }
-    QWidget::mousePressEvent(event);
-}
+    vtkNew<vtkPolyDataNormals> normals;
+    normals->SetInputData(poly);
+    normals->SplittingOff();
+    normals->ConsistencyOn();
+    normals->AutoOrientNormalsOff();
+    normals->ComputePointNormalsOn();
+    normals->Update();
 
-void PVModelView::mouseMoveEvent(QMouseEvent *event)
-{
-    if (m_dragging) {
-        const QPoint d = event->pos() - m_lastPos;
-        m_lastPos = event->pos();
-        m_pitch += d.x() * 0.006;
-        m_pitch = std::max(-1.45, std::min(1.45, m_pitch));
-        m_roll += d.y() * 0.006;
-        update();
-    }
-    QWidget::mouseMoveEvent(event);
-}
-
-void PVModelView::mouseReleaseEvent(QMouseEvent *event)
-{
-    if (event->button() == Qt::LeftButton && m_dragging) {
-        m_dragging = false;
-        unsetCursor();
-    }
-    QWidget::mouseReleaseEvent(event);
-}
-
-void PVModelView::mouseDoubleClickEvent(QMouseEvent *event)
-{
-    if (event->button() == Qt::LeftButton)
+    m_vtk->mapper->SetInputData(normals->GetOutput());
+    m_vtk->mapper->Modified();
+    m_vtk->actor->VisibilityOn();
+    if (doResetCamera)
         resetView();
-    QWidget::mouseDoubleClickEvent(event);
+    m_vtk->renderer->ResetCameraClippingRange();
 }
 
-void PVModelView::wheelEvent(QWheelEvent *event)
+void PVModelView::updateFooter()
 {
-    const int delta = event->angleDelta().y();
-    if (delta != 0) {
-        m_zoom *= (delta > 0 ? 1.15 : 1.0 / 1.15);
-        m_zoom = std::max(0.3, std::min(8.0, m_zoom));
-        update();
-        event->accept();
+    if (!m_footerLabel)
         return;
+    QStringList parts;
+    if (!m_info.isEmpty())
+        parts << m_info;
+    if (hasMesh()) {
+        if (m_exaggerate && m_radialK > 1.0001) {
+            parts << QStringLiteral("径向示意放大 ×%1（仅显示，不改变网格数据）")
+                         .arg(m_radialK <= 9.95 ? QString::number(m_radialK, 'f', 1)
+                                                : QString::number(int(std::lround(m_radialK))));
+        } else {
+            parts << QStringLiteral("真实比例 1:1");
+        }
     }
-    QWidget::wheelEvent(event);
+    parts << QStringLiteral("左键旋转 · 滚轮缩放 · 右键平移 · 双击复位");
+    m_footerLabel->setText(parts.join(QStringLiteral("  ·  ")));
+}
+
+void PVModelView::renderNow()
+{
+    if (!m_vtkWidget)
+        return;
+    if (vtkRenderWindow *win = m_vtkWidget->renderWindow()) {
+        m_vtk->renderer->ResetCameraClippingRange();
+        win->Render();
+    }
 }
 
 bool PVModelView::savePng(const QString &path)
 {
-    if (width() <= 0 || height() <= 0)
+    if (!hasMesh() || !m_vtkWidget || path.isEmpty())
         return false;
-    QPixmap pm(size());
-    pm.fill(Qt::white);
-    render(&pm);
-    return pm.save(path);
+    vtkRenderWindow *win = m_vtkWidget->renderWindow();
+    if (!win)
+        return false;
+    int w = m_vtkWidget->width();
+    int h = m_vtkWidget->height();
+    if (w < 100 || h < 100) {
+        w = 760;
+        h = 520;
+    }
+    const int oldW = win->GetSize()[0];
+    const int oldH = win->GetSize()[1];
+    if (oldW != w || oldH != h)
+        win->SetSize(w, h);
+    m_vtk->renderer->ResetCameraClippingRange();
+    win->Render();
+
+    vtkNew<vtkWindowToImageFilter> grabber;
+    grabber->SetInput(win);
+    grabber->SetInputBufferTypeToRGB();
+    grabber->ReadFrontBufferOff();
+    grabber->ShouldRerenderOn();
+    grabber->Update();
+
+    vtkNew<vtkPNGWriter> writer;
+    const QByteArray utf8 = QDir::toNativeSeparators(path).toUtf8();
+    writer->SetFileName(utf8.constData());
+    writer->SetInputConnection(grabber->GetOutputPort());
+    writer->Write();
+
+    if (oldW > 0 && oldH > 0 && (oldW != w || oldH != h))
+        win->SetSize(oldW, oldH);
+    return QFileInfo::exists(path) && QFileInfo(path).size() > 0;
 }
 
 } // namespace PV

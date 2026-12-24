@@ -1,0 +1,11 @@
+.qmake.stash
+Makefile
+Makefile.Debug
+Makefile.Release
+debug/
+release/
+*.obj
+*.pdb
+*.exp
+*.lib
+*.ilk

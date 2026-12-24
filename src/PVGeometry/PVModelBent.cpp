@@ -38,6 +38,8 @@
 #include <process.h>
 #include <set>
 #include <sstream>
+#include <codecvt>
+#include <locale>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -277,10 +279,22 @@ BuildResult PVModelBuilder::meshByGmsh(const MeshParams& params, MeshData& out, 
     // 调 gmsh.exe（批处理）：直接 spawn 进程（不经 cmd.exe，避免引号/正斜杠解析问题）
     {
 #if defined(_WIN32)
-        auto widen = [](const std::string& a) { return std::wstring(a.begin(), a.end()); };
-        const std::wstring wexe = widen(std::filesystem::path(gmshExe).make_preferred().string());
-        const std::wstring wstep = widen(std::filesystem::path(step).make_preferred().string());
-        const std::wstring wmsh = widen(std::filesystem::path(msh).make_preferred().string());
+        // Qt QString::toStdString() 在 Windows 下是 UTF-8；直接按字节转 wchar_t 会把中文路径（如“工程软件过程与质量课程设计”）弄坏。
+        // 用 MultiByteToWideChar 按 UTF-8 正确解码，并把路径分隔符统一成反斜杠。
+        auto widen = [](const std::string& a) {
+            std::wstring w;
+            try {
+                std::wstring_convert<std::codecvt_utf8_utf16<wchar_t>> cv;
+                w = cv.from_bytes(a);
+            } catch (...) {
+                w.assign(a.begin(), a.end());
+            }
+            for (wchar_t& c : w) if (c == L'/') c = L'\\';
+            return w;
+        };
+        const std::wstring wexe = widen(gmshExe);
+        const std::wstring wstep = widen(step);
+        const std::wstring wmsh = widen(msh);
         char hbuf[64], cbuf[64]; std::snprintf(hbuf, sizeof(hbuf), "%.8g", params.h); std::snprintf(cbuf, sizeof(cbuf), "%.8g", 0.5 * params.h);
         std::vector<std::wstring> ws = {wexe, wstep, L"-3", L"-clmax", widen(hbuf), L"-clmin", widen(cbuf),
                                         L"-order", params.secondOrder ? L"2" : L"1", L"-format", L"msh2",
@@ -388,6 +402,17 @@ BuildResult PVModelBuilder::meshByGmsh(const MeshParams& params, MeshData& out, 
     md.secondOrder = params.secondOrder;
     auto P = [&](int nid) { const int idx = idIndex[nid] * 3; return std::array<double, 3>{nodes[idx], nodes[idx + 1], nodes[idx + 2]}; };
     std::set<int> leftNodes, rightNodes, branchNodes;
+    // 用三角形三个顶点的半径均值判定内外壁；不能用三角形形心到轴线距离——
+    // 粗网格时外壁三角形的形心会因弦高向轴内偏移，被误判成内壁面。
+    auto vertexAvg = [&](const int* nd, int face, auto&& distFn) {
+        const int* idx = kFace[face - 1];
+        double s = 0.0;
+        for (int k = 0; k < 3; ++k) {
+            const auto p = P(nd[idx[k]]);
+            s += distFn(p[0], p[1], p[2]);
+        }
+        return s / 3.0;
+    };
 
     if (_bent) {
         const BentCtx ctx = makeCtx(_bend);
@@ -413,7 +438,9 @@ BuildResult PVModelBuilder::meshByGmsh(const MeshParams& params, MeshData& out, 
                 }
                 continue;
             }
-            const double rr = distToCenterline(ctx, cx, cy, cz);
+            const double rr = vertexAvg(nd, face, [&](double x, double y, double z) {
+                return distToCenterline(ctx, x, y, z);
+            });
             if (rr < Rm) md.innerFaces.insert(md.innerFaces.end(), {elemIds[e], face});
         }
     } else if (_path) {
@@ -454,7 +481,9 @@ BuildResult PVModelBuilder::meshByGmsh(const MeshParams& params, MeshData& out, 
                 }
                 continue;
             }
-            const double rr = pathdetail::distToPath(prims, cx, cy, cz);
+            const double rr = vertexAvg(nd, face, [&](double x, double y, double z) {
+                return pathdetail::distToPath(prims, x, y, z);
+            });
             if (rr < Rm) md.innerFaces.insert(md.innerFaces.end(), {elemIds[e], face});
         }
     } else if (_combined) {
@@ -512,9 +541,13 @@ BuildResult PVModelBuilder::meshByGmsh(const MeshParams& params, MeshData& out, 
                 }
                 continue;
             }
-            // 壁面：到主管中心线距离与到支管轴线距离，分别比较内/外半径
-            const double rm = pathdetail::distToPath(prims, cx, cy, cz);
-            const double rb = distBranchAxis(cx, cy, cz);
+            // 壁面：到主管中心线距离与到支管轴线距离，分别比较内/外半径（按顶点均值判定）
+            const double rm = vertexAvg(nd, face, [&](double x, double y, double z) {
+                return pathdetail::distToPath(prims, x, y, z);
+            });
+            const double rb = vertexAvg(nd, face, [&](double x, double y, double z) {
+                return distBranchAxis(x, y, z);
+            });
             const double cin = std::min(std::fabs(rm - Ri), std::fabs(rb - Rbi));
             const double coutv = std::min(std::fabs(rm - Ro), std::fabs(rb - Rbo));
             if (cin < coutv) md.innerFaces.insert(md.innerFaces.end(), {elemIds[e], face});
@@ -545,9 +578,13 @@ BuildResult PVModelBuilder::meshByGmsh(const MeshParams& params, MeshData& out, 
                 }
                 continue;
             }
-            // 壁面：距主管/支管轴线距离，比较更接近内半径还是外半径
-            const double rm = distToTeeAxis(tc, cx, cy, cz, false);
-            const double rb = distToTeeAxis(tc, cx, cy, cz, true);
+            // 壁面：距主管/支管轴线距离，比较更接近内半径还是外半径（按顶点均值判定）
+            const double rm = vertexAvg(nd, face, [&](double x, double y, double z) {
+                return distToTeeAxis(tc, x, y, z, false);
+            });
+            const double rb = vertexAvg(nd, face, [&](double x, double y, double z) {
+                return distToTeeAxis(tc, x, y, z, true);
+            });
             const double cin = std::min(std::fabs(rm - tc.Ri), std::fabs(rb - tc.Rbi));
             const double coutv = std::min(std::fabs(rm - tc.Ro), std::fabs(rb - tc.Rbo));
             if (cin < coutv) md.innerFaces.insert(md.innerFaces.end(), {elemIds[e], face});

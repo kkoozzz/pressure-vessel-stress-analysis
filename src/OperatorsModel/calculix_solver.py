@@ -397,7 +397,9 @@ class CalculiXAdapter:
             writer.writerow(['node_id','x_mm','y_mm','z_mm','ux_mm','uy_mm','uz_mm','sigma_theta_MPa','sigma_z_MPa','sigma_eq_MPa',
                              'sxx_MPa','syy_MPa','szz_MPa','sxy_MPa','syz_MPa','szx_MPa'])
             for n in parsed.nodes:
-                writer.writerow([n.node_id,*n.coordinates_mm,*n.displacement_mm,n.sigma_theta_MPa,n.sigma_z_MPa,n.sigma_eq_MPa,*n.stress_MPa])
+                # 弯管/三通（非直管圆柱坐标）不计算 σ_θ；CSV 契约要求数值列，写 0 占位，避免后处理判为损坏。
+                sigma_theta = n.sigma_theta_MPa if n.sigma_theta_MPa is not None else 0.0
+                writer.writerow([n.node_id,*n.coordinates_mm,*n.displacement_mm,sigma_theta,n.sigma_z_MPa,n.sigma_eq_MPa,*n.stress_MPa])
         return CalculiXResult(job_name,str(directory),str(dat),str(frd),parsed.max_displacement_mm,
                               parsed.max_von_mises_stress_MPa,parsed.hoop_stress_MPa,parsed.axial_stress_MPa,check,
                               reference,parsed.section,str(nodal),parsed.time)

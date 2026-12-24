@@ -2,11 +2,11 @@
 
 > **版本：V1.0**（2026-12-23）　|　适用平台：Windows 11 x64　|　求解后端：CalculiX 2.24
 >
-> 本仓库根目录按成品软件结构组织（`docs/` `src/` `tests/` `models/`，对应 `develop` 提交 `755d0fd` 的内容整理），包含**源码、文档、测试与样例模型**，不含编译产物与 `PVUI.exe` 运行包。
+> 本仓库根目录按成品软件结构组织（`docs/` `src/` `tests/` `models/` `dist/`）；`release/v1.0` 为 V1.0 发布基线，含 `dist/PV_UI_V1.2/` 可运行版（双击 `run.bat` 启动，`selftest.bat` 自测）。
 
 PVStress 面向工业压力管道在内压、端部盲板力与支架约束下的**应力、变形与流体压降**分析。软件由流体工况计算（`PVFluid`）自动推算管道沿程压力，经参数化建模与网格划分（`PVGeometry`）、CalculiX 求解（`PVSolver` / `OperatorsModel`）、后处理云图（`PVPostView`）到数据管理与报告导出（`PVProject`）形成完整链路；界面为 FastCAE 风格单页工作台（`PVCase` / `PVUI`），校验与错误码由 `PVValidation` 统一管理。
 
-**V1.0 范围**：直管 + 弯头/三通，含单弯头、三通、多弯头路径、弯头 + 支管组合建模及 FITK 组件接入；界面当前默认直管 C3D8 网格，非直管网格经 `PVGeometry` 的 gmsh C3D10 接口提供（详见 [版本说明](docs/release/V1.0_版本说明.md) 与已知限制 P-05）。
+**V1.0 范围**：界面默认 **90° 单弯管全流程**（参数化弯管 → PVGeometry 网格 → CalculiX → VTK 三维应力云图 → HDF5/CSV/报告导出，含单弯管默认算例）；`PVGeometry` 另提供等直管、45°/90° 弯头、三通、多弯头路径、弯头 + 支管组合建模与 FITK 组件接入接口（详见 [V1.2 弯管与流量耦合测试记录](tests/V1.2_弯管与流量耦合测试记录_20261223.md) 与 [版本说明](docs/release/V1.0_版本说明.md)）。
 
 ## 目录结构
 
@@ -41,7 +41,8 @@ PVStress/
 │  ├─ PVGeometry/            几何/网格模块测试记录
 │  ├─ PVPostView/            后处理测试记录
 │  └─ *.md / *.txt / *.png   集成联调记录、T-001/T-002/T-010 等记录与截图
-└─ models/                   管道样例模型与样例计算文件
+├─ models/                   管道样例模型与样例计算文件
+└─ dist/                     可运行版发行包（PV_UI_V1.2：PVUI.exe + 内置 Qt/VTK/OCC/HDF5/Python/CalculiX/gmsh 运行时）
 ```
 
 ## 构建与运行
@@ -63,6 +64,7 @@ cmake --build D:/pv_build
 - CalculiX：`tests/CalculiX/run_tests.py`
 
 V1.0 实测汇总：C++ 337 项 + PVFluid 69 项 + CalculiX 107 项 = **513 项全部通过**；`PVUI.exe --selftest` 全链路 exit=0（详见 [版本说明](docs/release/V1.0_版本说明.md) §4 与 [集成联调测试记录](tests/V1.0_集成联调测试记录_20261223.md)）。
+单弯管基线（`release/v1.0`）：`dist/PV_UI_V1.2/selftest.bat` 离屏自测 exit=0，默认弯管算例 max|u|=0.0061 mm、max σ_vm=0.60 MPa（详见 [V1.2 弯管与流量耦合测试记录](tests/V1.2_弯管与流量耦合测试记录_20261223.md)）。
 
 ## 文档导航
 
@@ -76,7 +78,7 @@ V1.0 实测汇总：C++ 337 项 + PVFluid 69 项 + CalculiX 107 项 = **513 项�
 
 ## 版本与已知限制（摘要）
 
-- V1.0 为全模块集成基线（`develop` / `main`，标签 `v1.0`）；后续版本在 V2.0 规划中。
-- 界面“生成网格”当前固定按直管 `build(D,t,L) + mesh(C3D8)` 执行；弯头/三通/组合建模由 `PVGeometry` 模块 API 提供，界面端到端接入留待 V2.0（P-05）。
+- V1.0 为全模块集成基线（`release/v1.0` 发布分支；`develop` 为集成分支；`main` 为早期主线）；后续版本在 V2.0 规划中。
+- 界面默认走**单弯管**全流程（`PVCase` 90° 弯管默认算例）；`PVGeometry` 的直管/弯头/三通/组合建模与 FITK 接口保留供后续界面扩展；`docs/release/V1.0_版本说明.md` 仍按早期直管基线撰写，单弯管变更以 [V1.2 弯管与流量耦合测试记录](tests/V1.2_弯管与流量耦合测试记录_20261223.md) 与 `src/` 各模块 README 为准。
 - 求解压力边界目前取入口净压单一值（P-06）；界面无屈服强度输入，按 `1.5×[σ]` 估算（P-04）；液体库暂缺海水/原油（B-009）。
 - 完整限制与处理说明见 [版本说明 §5](docs/release/V1.0_版本说明.md) 与 [成员7 工作记录](docs/records/成员7-集成与数据管理工作记录.md)。
