@@ -1,5 +1,5 @@
 执行命令: python -m unittest discover -s "src/PVFluid/tests" -v
-执行时间: 2026-12-23 07:59:17 CST
+执行时间: 2026-12-24 16:19:16 CST
 工作目录: 仓库根目录
 Python 版本: Python 3.13.12
 -------- 原始输出 --------
@@ -45,6 +45,13 @@ test_regime_boundaries (test_pressure_solver.TestBasicFormulas.test_regime_bound
 test_transition_zone_policy (test_pressure_solver.TestBasicFormulas.test_transition_zone_policy) ... ok
 test_velocity_from_flow (test_pressure_solver.TestBasicFormulas.test_velocity_from_flow) ... ok
 test_velocity_invalid_inputs (test_pressure_solver.TestBasicFormulas.test_velocity_invalid_inputs) ... ok
+test_bridge_passes_delta_z_through (test_pressure_solver.TestElevationHead.test_bridge_passes_delta_z_through) ... ok
+test_downhill_elevation_raises_pressure (test_pressure_solver.TestElevationHead.test_downhill_elevation_raises_pressure) ... ok
+test_large_rise_triggers_external_pressure_and_cavitation (test_pressure_solver.TestElevationHead.test_large_rise_triggers_external_pressure_and_cavitation) ... ok
+test_outlet_to_ambient_elevation_reversed_to_inlet (test_pressure_solver.TestElevationHead.test_outlet_to_ambient_elevation_reversed_to_inlet) ... ok
+test_pump_head_with_rising_elevation (test_pressure_solver.TestElevationHead.test_pump_head_with_rising_elevation) ... ok
+test_segments_and_elevation_are_mutually_exclusive (test_pressure_solver.TestElevationHead.test_segments_and_elevation_are_mutually_exclusive) ... ok
+test_segments_z_m_equals_linear_elevation_delta (test_pressure_solver.TestElevationHead.test_segments_z_m_equals_linear_elevation_delta) ... ok
 test_p_ext_default_and_change (test_pressure_solver.TestExternalPressureAndPExt.test_p_ext_default_and_change) ... ok
 test_p_ext_out_of_range_raises (test_pressure_solver.TestExternalPressureAndPExt.test_p_ext_out_of_range_raises) ... ok
 test_pump_head_too_low_triggers_PV_E010 (test_pressure_solver.TestExternalPressureAndPExt.test_pump_head_too_low_triggers_PV_E010) ... ok
@@ -58,6 +65,7 @@ test_inlet_pressure (test_pressure_solver.TestPressureSources.test_inlet_pressur
 test_legacy_outlet_ambient_alias_maps_to_canonical_name (test_pressure_solver.TestPressureSources.test_legacy_outlet_ambient_alias_maps_to_canonical_name) ... ok
 test_missing_source_parameter_raises (test_pressure_solver.TestPressureSources.test_missing_source_parameter_raises) ... ok
 test_outlet_to_ambient (test_pressure_solver.TestPressureSources.test_outlet_to_ambient) ... ok
+test_seawater_and_crude_oil_solve (test_pressure_solver.TestPressureSources.test_seawater_and_crude_oil_solve) ... ok
 test_tank_head (test_pressure_solver.TestPressureSources.test_tank_head) ... ok
 test_fittings_library_defaults_and_override (test_pressure_solver.TestSegmentsAndLocalLosses.test_fittings_library_defaults_and_override) ... ok
 test_segments_advance (test_pressure_solver.TestSegmentsAndLocalLosses.test_segments_advance) ... ok
@@ -74,7 +82,7 @@ test_solver_instance_reusable (test_pressure_solver.TestValidationAndInterface.t
 test_transition_zone_in_solver (test_pressure_solver.TestValidationAndInterface.test_transition_zone_in_solver) ... ok
 
 ----------------------------------------------------------------------
-Ran 69 tests in 0.477s
+Ran 77 tests in 0.293s
 
 OK
 

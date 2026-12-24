@@ -10,8 +10,8 @@
 
 | # | 事项 | 当前状态 |
 |---|---|---|
-| 1 | 正式模块是否已位于 `SourceCode/PVFluid` | **是**。`05_软件开发成果/SourceCode/PVFluid/` 即本模块正式位置；旧的 `fluid_condition/`、`fluid_pressure/` 顶层目录已从仓库删除。 |
-| 2 | 是否已生成标准 `pressure_<job>.csv` | **是**。`PressureResult.save_csv()` / `export_pressure_csv()` 按固定表头输出；真实输出样例见 `05_软件开发成果/TestCases/PVFluid/pressure_DN500.csv`。 |
+| 1 | 正式模块是否已位于 `src/PVFluid` | **是**。`src/PVFluid/` 即本模块正式位置；旧的 `fluid_condition/`、`fluid_pressure/` 顶层目录已从仓库删除。 |
+| 2 | 是否已生成标准 `pressure_<job>.csv` | **是**。`PressureResult.save_csv()` / `export_pressure_csv()` 按固定表头输出；真实输出样例见 `tests/PVFluid/pressure_DN500.csv`。 |
 | 3 | 是否已与第 4 项 CalculiX 真实联调 | **否**。当前只完成模块单独测试和规范 CSV 输出；尚未由 CalculiX 读取 CSV、生成输入卡、启动求解并产出 FRD/日志，也未完成逐段压力映射联调。正确表述：*流体模块单独测试通过，标准压力结果已生成，尚未完成与 CalculiX 求解器的真实联调。* |
 | 4 | 是否已与第 2 项界面联调 | **否**。本模块未提供界面，也未接入 FastCAE 工作台；接口为纯 Python 函数。 |
 | 5 | 是否已与第 7 项报告模块联调 | **否**。未对接报告导出模块。 |
@@ -23,7 +23,7 @@
 ## 目录结构
 
 ```
-05_软件开发成果/SourceCode/PVFluid/
+src/PVFluid/
 ├── data/
 │   ├── liquids/                  # 6 种介质物性表（每个介质一个 JSON）
 │   └── local_losses.json         # 局部阻力系数 ζ 库默认值
@@ -128,7 +128,7 @@ seg,x_m,z_m,v_mps,Re,lambda,dpf_Pa,dpm_Pa,p_abs_MPa,p_g_MPa,dp_MPa
 
 ## 快速开始
 
-在本模块目录（`SourceCode/PVFluid`）下：
+在本模块目录（`src/PVFluid`）下：
 
 ```bash
 python3 demo_fluid_library.py       # 6 种液体物性 + 蒸气压
@@ -141,10 +141,10 @@ python3 -m unittest discover -s tests -v
 从仓库根目录执行整改说明规定的测试命令（同样可用）：
 
 ```bash
-python -m unittest discover -s "05_软件开发成果/SourceCode/PVFluid/tests" -v
+python -m unittest discover -s "src/PVFluid/tests" -v
 ```
 
-原始测试输出保存在 `05_软件开发成果/TestCases/PVFluid/unit-test-run.txt`（不含个人路径）。
+原始测试输出保存在 `tests/PVFluid/unit-test-run.txt`（不含个人路径）。
 
 ## DN500 团队基准（整改说明第 6 节）
 
@@ -165,7 +165,7 @@ python -m unittest discover -s "05_软件开发成果/SourceCode/PVFluid/tests" 
 | 入口绝压 (MPa) | 4.095236 | 4.0958 | 0.014% | 1% |
 | 出口绝压 (MPa) | 4.095070 | 4.0956 | 0.013% | 1% |
 
-全部指标在误差限值内。实际 CSV 见 `05_软件开发成果/TestCases/PVFluid/pressure_DN500.csv`。
+全部指标在误差限值内。实际 CSV 见 `tests/PVFluid/pressure_DN500.csv`。
 
 ## 标准算例（DN50 自检）
 

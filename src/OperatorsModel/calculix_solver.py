@@ -29,6 +29,88 @@ class CalculiXExecutionError(CalculiXError):
     code = 'PV-E006'
 
 
+def _station_m(model: dict, x: float, y: float, z: float) -> float:
+    """沿管中心线里程（m）：直管/三通沿 Z，单弯管按入口直段+圆弧+出口直段。"""
+    model_type = str(model.get('model_type', 'solid_pipe'))
+    if model_type == 'elbow' and int(model.get('bend_count', 1) or 1) == 1:
+        l1 = float(model.get('straight_length_mm', 0.0) or 0.0)
+        rb = float(model.get('bend_radius_mm', 0.0) or 0.0)
+        th = math.radians(float(model.get('bend_angle_deg', 90.0) or 0.0))
+        l2 = l1
+        if l1 > 0.0 and rb > 0.0 and th > 0.0:
+            ex = rb * (1.0 - math.cos(th))
+            ez = l1 + rb * math.sin(th)
+            dx, dz = math.sin(th), math.cos(th)
+            tproj = (x - ex) * dx + (z - ez) * dz
+            if tproj > 0.0:
+                s_mm = l1 + rb * th + max(0.0, min(l2, tproj))
+            elif z <= l1:
+                s_mm = max(0.0, z)
+            else:
+                phi = math.atan2(z - l1, rb - x)
+                phi = min(max(phi, 0.0), th)
+                s_mm = l1 + rb * phi
+            return s_mm / 1000.0
+    return max(0.0, z) / 1000.0
+
+
+def _build_pressure_profile(case: dict, model: dict, mesh: Any):
+    raw = case.get('pressure_profile')
+    if not isinstance(raw, dict):
+        return None
+    pts_raw = raw.get('points')
+    if not isinstance(pts_raw, list) or not pts_raw:
+        return None
+    pts = []
+    for item in pts_raw:
+        if not isinstance(item, dict):
+            raise CalculiXInputError('pressure_profile.points entries must be objects')
+        s = item.get('s_m', item.get('x_m'))
+        p = item.get('p_g_MPa', item.get('p_MPa'))
+        if s is None or p is None:
+            raise CalculiXInputError('pressure_profile point requires s_m and p_g_MPa')
+        try:
+            sf, pf = float(s), float(p)
+        except (TypeError, ValueError) as exc:
+            raise CalculiXInputError('pressure_profile values must be numeric') from exc
+        if not (math.isfinite(sf) and math.isfinite(pf)):
+            raise CalculiXInputError('pressure_profile values must be finite')
+        pts.append((sf, max(0.0, pf)))
+    pts.sort(key=lambda t: t[0])
+    if len(pts) == 1:
+        const_p = pts[0][1]
+        return lambda element: const_p
+    stations = [p[0] for p in pts]
+    values = [p[1] for p in pts]
+
+    def pressure_for(element: int) -> float:
+        nodes = mesh.elements[element][1]
+        cx = cy = cz = 0.0
+        for nid in nodes:
+            nx, ny, nz = mesh.nodes[nid][0], mesh.nodes[nid][1], mesh.nodes[nid][2]
+            cx += nx; cy += ny; cz += nz
+        inv = 1.0 / max(1, len(nodes))
+        s = _station_m(model, cx * inv, cy * inv, cz * inv)
+        if s <= stations[0]:
+            return values[0]
+        if s >= stations[-1]:
+            return values[-1]
+        lo, hi = 0, len(stations) - 1
+        while hi - lo > 1:
+            mid = (lo + hi) // 2
+            if stations[mid] <= s:
+                lo = mid
+            else:
+                hi = mid
+        span = stations[hi] - stations[lo]
+        if span <= 1e-15:
+            return values[lo]
+        t = (s - stations[lo]) / span
+        return values[lo] + t * (values[hi] - values[lo])
+
+    return pressure_for
+
+
 @dataclass(frozen=True)
 class TheoreticalCheck:
     hoop_stress_theory_MPa: float
@@ -300,6 +382,9 @@ class CalculiXAdapter:
             (directory/mesh_name).write_text('\n'.join(line for line in source.read_text(encoding='utf-8-sig').splitlines()
                                                        if not line.strip().startswith('**'))+'\n',encoding='ascii')
             p = self._pressure_MPa()  # Net pressure, NOT absolute pressure.
+            profile_pressure = _build_pressure_profile(case, model, mesh)
+            def face_pressure(element: int) -> float:
+                return profile_pressure(element) if profile_pressure is not None else p
             lines = ['*HEADING','PV CalculiX static linear pressure job',f'*INCLUDE, INPUT={mesh_name}',
                      '*MATERIAL, NAME=PIPE_MATERIAL','*ELASTIC',
                      f"{float(material['elastic_modulus_MPa']):.12g}, {float(material['poisson_ratio']):.12g}",
@@ -315,18 +400,20 @@ class CalculiXAdapter:
                     if section_by_surface[surface]['condition'] == 'open':
                         lines += [f'** Open end {surface}: no end-cap thrust']
                         continue
-                    traction = -p * end_factors[surface]
-                    if not math.isfinite(traction):
-                        raise CalculiXInputError('Non-finite end-cap traction')
                     lines += [f'** Closed-end outward traction on annulus {surface}']
-                else:
-                    traction = p
-                lines += [f'{element}, P{face}, {traction:.12g}' for element,face in mesh.surfaces[surface]]
+                    for element,face in mesh.surfaces[surface]:
+                        traction = -face_pressure(element) * end_factors[surface]
+                        if not math.isfinite(traction):
+                            raise CalculiXInputError('Non-finite end-cap traction')
+                        lines.append(f'{element}, P{face}, {traction:.12g}')
+                    continue
+                lines += [f'{element}, P{face}, {face_pressure(element):.12g}' for element,face in mesh.surfaces[surface]]
             if ends:
                 ro, ri = float(model['outer_diameter_mm'])/2, float(model['outer_diameter_mm'])/2-float(model['wall_thickness_mm'])
-                end_pressure = p*ri*ri/(ro*ro-ri*ri)
                 lines += ['** Closed-end equivalent tensile traction, outward at both annuli']
-                lines += [f'{element}, P{face}, {-end_pressure:.12g}' for element,face in ends]
+                for element,face in ends:
+                    end_pressure = face_pressure(element)*ri*ri/(ro*ro-ri*ri)
+                    lines.append(f'{element}, P{face}, {-end_pressure:.12g}')
             lines += ['*NODE FILE','U','*EL FILE','S','*NODE PRINT, NSET=PV_ALL_NODES','U',
                       '*EL PRINT, ELSET=ALL_ELEMENTS','S','*END STEP']
             deck = directory/f'{job_name}.inp'

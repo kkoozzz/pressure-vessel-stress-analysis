@@ -40,6 +40,7 @@ def _build_case(payload: dict) -> dict:
         "length_m": float(payload["length_m"]),
         "flow_m3_h": float(payload["flow_m3_h"]),
         "roughness_mm": float(payload.get("roughness_mm", 0.045)),
+        "elevation_delta_m": float(payload.get("delta_z_m", payload.get("elevation_delta_m", 0.0))),
         "source": source,
         "p_ext_kpa": float(payload.get("p_ext_kpa", 101.325)),
         "zeta": float(payload.get("zeta", 0.0)),

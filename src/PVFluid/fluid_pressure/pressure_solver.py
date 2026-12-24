@@ -99,9 +99,9 @@ class Fitting:
 
 @dataclass(frozen=True)
 class Segment:
-    """管段：长度 length_m、局部阻力系数 zeta 和该段末端标高 z_m（m）。
+    """管段：长度 length_m、局部阻力系数 zeta 和该段末端标高 z_m（m，入口记为 0）。
 
-    当前版本 z_m 仅记录到结果/CSV 中，不参与压力计算（基准算例为水平管）。
+    v2.2 起 z_m 参与位差项计算：本段位差 = ρg(z_m − 上一段 z_m)。
     """
 
     name: str
@@ -129,7 +129,8 @@ class PressureCase:
     fittings: tuple[Fitting, ...] = ()        # 局部阻力件（库默认值可逐件覆盖）
     zeta: float = 0.0                         # 额外局部阻力系数（与 fittings 累加）
     segments: tuple[Segment, ...] = ()        # 逐段推进用；给了 segments 就不再使用 length_m/n_points
-    z_m: float = 0.0                          # 均匀分段模式的管道标高（m，仅记录，不参与计算）
+    z_m: float = 0.0                          # 均匀分段模式的入口标高（m）；标高沿管长线性变化
+    elevation_delta_m: float = 0.0            # 出口相对入口标高差 Δz（m，抬高为正；参与静压头计算）
     n_points: int = 11                        # 单段直管模式下的压力分布点数
     transition_policy: str = "error"          # 过渡区处理：error / laminar / turbulent
     turbulence_model: str = "auto"            # 湍流模型：auto / blasius / colebrook
@@ -196,7 +197,9 @@ class PressureResult:
     external_pressure_nodes: tuple[int, ...]
     error_codes: tuple[str, ...]
     warnings: tuple[str, ...]
-    version: str = "2.1.0"
+    elevation_delta_m: float = 0.0
+    elevation_drop_mpa: float = 0.0
+    version: str = "2.2.0"
 
     def to_rows(self) -> list[dict]:
         """内部兼容格式（node/name/...），供 2 号 setPressureFromFluid(rows) 使用。"""
@@ -273,6 +276,8 @@ class PressureResult:
             "friction_drop_mpa": self.friction_drop_mpa,
             "local_drop_mpa": self.local_drop_mpa,
             "total_drop_mpa": self.total_drop_mpa,
+            "elevation_delta_m": self.elevation_delta_m,
+            "elevation_drop_mpa": self.elevation_drop_mpa,
             "source": self.source,
             "p_ext_kpa": self.p_ext_kpa,
             "inlet_p_g_mpa": self.inlet_p_g_mpa,
@@ -508,6 +513,12 @@ class PressureSolver:
             )
         p_ext_mpa = p_ext / 1000.0
 
+        elevation_in = _finite(c.elevation_delta_m, "出口相对入口高差 Δz")
+        if abs(elevation_in) > 1000.0:
+            raise ValueError(f"出口相对入口高差 Δz 必须在 -1000~1000 m 范围内，当前为 {elevation_in}")
+        if c.segments and elevation_in != 0.0:
+            raise ValueError("使用 segments 时标高由各段 z_m 给出，不能再给 elevation_delta_m")
+
         # ---- 2. v、Re、流态、沿程阻力系数 ----
         diameter_m = diameter_mm / 1000.0
         reynolds = density * velocity * diameter_m / viscosity
@@ -524,6 +535,24 @@ class PressureSolver:
         # ---- 3. 局部阻力系数合计（0~10，逐件累加，库默认值可改） ----
         steps, total_length, total_zeta, node_names = self._prepare_steps(c, default_z)
 
+        # ---- 3b. 位差项 ρgΔz：segments 用各段 z_m 高差，均匀模式按 Δz 沿管长线性分摊 ----
+        if c.segments:
+            lift_terms_pa: list[float] = []
+            z_prev = 0.0
+            for _name, _length, _zeta, seg_z in steps:
+                lift_terms_pa.append(density * G * (seg_z - z_prev))
+                z_prev = seg_z
+            elevation_m = z_prev
+        else:
+            elevation_m = elevation_in
+            lift_terms_pa = [
+                density * G * elevation_m * (length / total_length)
+                for _name, length, _zeta, _seg_z in steps
+            ]
+        if abs(elevation_m) > 1000.0:
+            raise ValueError(f"出口相对入口高差 Δz 必须在 -1000~1000 m 范围内，当前为 {elevation_m}")
+        lift_pa = sum(lift_terms_pa)
+
         # ---- 4. 动压、沿程/局部/总压降 ----
         q_pa = 0.5 * density * velocity * velocity
         friction_drop_pa = lam * (total_length / diameter_m) * q_pa
@@ -533,12 +562,14 @@ class PressureSolver:
 
         # ---- 5. 压力来源 -> 入口表压 ----
         inlet_g_pa = self._inlet_gauge_pa(source, c, density, total_drop_pa)
+        if source == "outlet_to_ambient":
+            inlet_g_pa = total_drop_pa + lift_pa
         inlet_g_mpa = inlet_g_pa / 1.0e6
         if inlet_g_mpa > MAX_GAUGE_PRESSURE_MPA:
             raise ValueError(
                 f"管内表压 {inlet_g_mpa:.3f} MPa 超出 0~{MAX_GAUGE_PRESSURE_MPA} MPa 范围"
             )
-        outlet_g_mpa = inlet_g_mpa - total_drop_mpa
+        outlet_g_mpa = inlet_g_mpa - total_drop_mpa - lift_pa / 1.0e6
 
         # ---- 6. 逐段推进压力分布 p(x) ----
         rows: list[PressureRow] = []
@@ -579,13 +610,14 @@ class PressureSolver:
             x += seg_length
             dpf_pa = lam * (seg_length / diameter_m) * q_pa
             dpm_pa = seg_zeta * q_pa
-            p_cur_pa -= dpf_pa + dpm_pa
+            p_cur_pa -= dpf_pa + dpm_pa + lift_terms_pa[i]
             if i == last:
                 p_g_mpa = outlet_g_mpa  # 保证端点与总压降严格自洽
             else:
                 p_g_mpa = p_cur_pa / 1.0e6
+            z_row = seg_z if c.segments else default_z + elevation_m * (x / total_length)
             rows.append(
-                make_row(i + 1, i + 1, node_names[i + 1], x, seg_z, dpf_pa, dpm_pa, p_g_mpa)
+                make_row(i + 1, i + 1, node_names[i + 1], x, z_row, dpf_pa, dpm_pa, p_g_mpa)
             )
 
         # ---- 7. 汽蚀校核与外压判定 ----
@@ -643,6 +675,8 @@ class PressureSolver:
             external_pressure_nodes=external_nodes,
             error_codes=tuple(error_codes),
             warnings=tuple(warnings),
+            elevation_delta_m=elevation_m,
+            elevation_drop_mpa=lift_pa / 1.0e6,
         )
 
     # ---- 内部辅助 ----

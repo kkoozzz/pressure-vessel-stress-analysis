@@ -1,5 +1,5 @@
 执行命令: python3 "src/PVFluid/benchmark_dn500.py" --out-dir "tests/PVFluid"
-执行时间: 2026-12-23 07:59:09 CST
+执行时间: 2026-12-24 16:19:16 CST
 工作目录: 仓库根目录
 -------- 原始输出 --------
 DN500 基准算例：水 20 °C，D_i=488 mm，L=50 m，Q=200 m³/h，H=408 m，Σζ=2.1
@@ -15,7 +15,6 @@ inlet_p_g_mpa             3.993911      3.994500      0.015%      1%  PASS
 outlet_p_g_mpa            3.993745      3.994300      0.014%      1%  PASS
 inlet_p_abs_mpa           4.095236      4.095800      0.014%      1%  PASS
 outlet_p_abs_mpa          4.095070      4.095600      0.013%      1%  PASS
-CSV 已写出: tests/PVFluid/pressure_DN500.csv
+CSV 已写出：tests/PVFluid/pressure_DN500.csv
 结论：全部在误差限值内
-
 -------- 退出码: 0 --------

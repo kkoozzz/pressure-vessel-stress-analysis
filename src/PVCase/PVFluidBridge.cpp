@@ -5,8 +5,11 @@
 #include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
+#include <QList>
+#include <QPair>
 #include <QProcess>
 #include <QProcessEnvironment>
+#include <QStringList>
 
 #include <algorithm>
 #include <cmath>
@@ -54,12 +57,32 @@ QString resolveBridgeScript()
 
 QString fluidLiquidIdForMedium(const QString &mediumName)
 {
-    if (mediumName == QStringLiteral("水"))
-        return QStringLiteral("water");
-    if (mediumName == QStringLiteral("柴油"))
-        return QStringLiteral("diesel_0");
-    if (mediumName == QStringLiteral("乙二醇"))
-        return QStringLiteral("glycol_50");
+    // 介质名 → 5 号液体库 liquid_id。表驱动：界面下拉 5 种（水/海水/柴油/原油/乙二醇）
+    // 之外，液体库里已有的液压油/汽油/导热油也一并收录；新增介质只改这张表。
+    static const QList<QPair<QString, QString>> kMediaNames = {
+        {QStringLiteral("水"), QStringLiteral("water")},
+        {QStringLiteral("淡水"), QStringLiteral("water")},
+        {QStringLiteral("海水"), QStringLiteral("seawater")},
+        {QStringLiteral("柴油"), QStringLiteral("diesel_0")},
+        {QStringLiteral("原油"), QStringLiteral("crude_oil")},
+        {QStringLiteral("乙二醇"), QStringLiteral("glycol_50")},
+        {QStringLiteral("液压油"), QStringLiteral("hydraulic_oil_hl46")},
+        {QStringLiteral("汽油"), QStringLiteral("gasoline_92")},
+        {QStringLiteral("导热油"), QStringLiteral("heat_transfer_oil")},
+    };
+    for (const auto &item : kMediaNames) {
+        if (mediumName == item.first)
+            return item.second;
+    }
+    // 兼容直接传 liquid_id 的调用（脚本/测试）；仅接受液体库中存在的 8 个 id
+    static const QStringList kLiquidIds = {
+        QStringLiteral("water"), QStringLiteral("seawater"), QStringLiteral("diesel_0"),
+        QStringLiteral("crude_oil"), QStringLiteral("glycol_50"),
+        QStringLiteral("hydraulic_oil_hl46"), QStringLiteral("gasoline_92"),
+        QStringLiteral("heat_transfer_oil"),
+    };
+    if (kLiquidIds.contains(mediumName))
+        return mediumName;
     return QString();
 }
 
@@ -70,7 +93,7 @@ FluidBackendResult computeFluidPressure(const PipeGeometry &geometry,
     const QString liquidId = fluidLiquidIdForMedium(fluid.medium);
     const double Di = geometry.D - 2.0 * geometry.t;
 
-    // 介质不在 5 号液体库（海水/原油）时回退界面预览，保持原有可用性并显式标注。
+    // 介质不在 5 号液体库时回退界面预览，保持原有可用性并显式标注。
     if (liquidId.isEmpty()) {
         out.preview = PreviewFluidCalculator::compute(geometry, fluid);
         out.ok = out.preview.computed;
@@ -79,7 +102,7 @@ FluidBackendResult computeFluidPressure(const PipeGeometry &geometry,
             out.error = out.preview.blockingError;
         else
             out.preview.warnings << QStringLiteral(
-                "5 号 PVFluid 液体库无“%1”物性数据，当前结果为 2 号界面预览算法（B-009 跟踪）")
+                "5 号 PVFluid 液体库无“%1”物性数据，当前结果为 2 号界面预览算法")
                 .arg(fluid.medium);
         return out;
     }
@@ -87,11 +110,12 @@ FluidBackendResult computeFluidPressure(const PipeGeometry &geometry,
     QJsonObject in;
     in.insert(QStringLiteral("case_id"), QStringLiteral("UI-CASE"));
     in.insert(QStringLiteral("liquid_id"), liquidId);
-    in.insert(QStringLiteral("temperature_c"), 20.0);
+    in.insert(QStringLiteral("temperature_c"), fluid.temperatureC);
     in.insert(QStringLiteral("diameter_mm"), Di);
     in.insert(QStringLiteral("length_m"), geometry.L / 1000.0);
     in.insert(QStringLiteral("flow_m3_h"), fluid.Q);
-    in.insert(QStringLiteral("roughness_mm"), 0.045);
+    in.insert(QStringLiteral("roughness_mm"), fluid.roughnessMm);
+    in.insert(QStringLiteral("delta_z_m"), fluid.deltaZ);
     in.insert(QStringLiteral("p_ext_kpa"), fluid.pExtKPa);
     in.insert(QStringLiteral("zeta"), double(fluid.elbowCount) * fluid.elbowZeta + fluid.otherZeta);
     switch (fluid.sourceType) {

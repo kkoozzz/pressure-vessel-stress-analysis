@@ -21,15 +21,17 @@ struct PipeGeometry {
     double D = 508.0;      // 外径
     double t = 10.0;       // 壁厚
     double L = 50000.0;    // 计算管长（V-004/V-005 基准：50 m）
-    bool hasBend = false;       // 是否启用单弯头（弯管）三维建模与求解
-    double bendAngleDeg = 90.0; // 弯头角度（45°/90°）
+    bool hasBend = false;       // 是否启用弯头（单弯头/多弯头路径）
+    int bendCount = 1;          // 弯头数量（1~3，V2.0 P1-01）
+    double bendSpacing = 400.0; // 相邻弯头之间的直管长度（mm，仅 bendCount>1）
+    double bendAngleDeg = 90.0; // 弯头角度（45°/90°，多弯头时各弯头相同）
     double bendRb = 762.0;      // 弯头曲率半径 R_b（默认 1.5D）
-    double bendMeshH = 100.0;   // 弯管 gmsh 网格特征尺寸 h（mm）
-    bool hasBranch = false;     // 是否含支管（三通）
+    double bendMeshH = 100.0;   // 弯管/路径 gmsh 网格特征尺寸 h（mm）
+    bool hasBranch = false;     // 是否含支管（可单独三通，也可与弯头组合为弯头+支管）
     double branchDb = 0.0;      // 支管外径
     double branchTb = 0.0;      // 支管壁厚
     double branchLb = 0.0;      // 支管长度
-    double branchZ = 0.0;       // 支管位置（距入口）
+    double branchZ = 0.0;       // 支管位置（无弯头时为距入口 z；有弯头时为沿中心线弧长 s）
 };
 
 // 材料与许用应力（FR-04；Q-04 口径）
@@ -38,6 +40,7 @@ struct MaterialInput {
     double E = 210000.0;            // 弹性模量 MPa
     double nu = 0.3;                // 泊松比
     double allowable = 137.0;       // 许用应力 [σ] MPa
+    double yieldStrength = 245.0;   // 屈服强度 ReL MPa（V2-P0-05/P1-03）
     QString allowableSource = QStringLiteral("ASME B31.3: min(2/3 ReL, 1/3 Rm)");
 };
 
@@ -51,9 +54,11 @@ struct FluidCaseInput {
     double rho = 998.0;                   // kg/m^3
     double mu = 1.0e-3;                   // Pa·s
     double pvKPa = 2.34;                  // 饱和蒸气压（绝压）kPa
+    double temperatureC = 20.0;           // 介质温度 ℃（V2.0 P1-02）
+    double roughnessMm = 0.045;           // 管壁绝对粗糙度 mm（新钢管典型值，V2.0 P1-02）
     double Q = 200.0;                     // 体积流量 m^3/h
-    int elbowCount = 2;                   // 90° 长半径弯头数量
-    double elbowZeta = 0.3;               // 单个弯头局部阻力系数
+    int elbowCount = 1;                   // 90° 长半径弯头数量（默认与单弯管几何一致）
+    double elbowZeta = 0.168;             // 单个弯头 ζ：AFT xStream/Crane r/D=1.5、DN500 取 14 f_T=14×0.012
     double otherZeta = 1.5;               // 其他局部阻力合计（入口 0.5 + 出口 1.0）
     double deltaZ = 0.0;                  // 出口相对入口的标高差 m（抬高为正）
 };
@@ -64,16 +69,18 @@ struct MediumItem {
     double rho;      // kg/m^3（20 ℃）
     double mu;       // Pa·s
     double pvKPa;    // kPa（绝压）
+    double tMin;     // 物性表温度下限 ℃
+    double tMax;     // 物性表温度上限 ℃
 };
 
 inline const MediumItem *mediumTable(int *count)
 {
     static const MediumItem table[] = {
-        {"水", 998.0, 1.00e-3, 2.34},
-        {"海水", 1025.0, 1.08e-3, 2.34},
-        {"柴油", 840.0, 2.50e-3, 1.00},
-        {"原油", 860.0, 10.0e-3, 50.0},
-        {"乙二醇", 1110.0, 16.0e-3, 0.50}
+        {"水", 998.0, 1.00e-3, 2.34, 10.0, 60.0},
+        {"海水", 1024.8, 1.08e-3, 2.10, 10.0, 60.0},
+        {"柴油", 840.0, 2.50e-3, 0.30, 0.0, 80.0},
+        {"原油", 860.0, 10.0e-3, 2.50, 10.0, 60.0},
+        {"乙二醇", 1110.0, 16.0e-3, 0.50, -20.0, 100.0}
     };
     if (count)
         *count = int(sizeof(table) / sizeof(table[0]));

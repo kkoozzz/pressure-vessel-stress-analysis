@@ -52,17 +52,23 @@ ExportOutcome exportProject(const ExportRequest &req)
     seg.L_mm = req.L_mm;
     seg.z_mm = 0.0;
     d.geometry.segments.append(seg);
-    PVProj::FittingRow fit;
-    fit.type = QStringLiteral("elbow");
-    fit.angleDeg = req.bendAngleDeg;
-    fit.Rb_mm = req.bendRb_mm;
-    d.geometry.fittings.append(fit);
+    if (req.hasBend) {
+        const int nBend = qBound(1, req.bendCount, 3);
+        for (int i = 0; i < nBend; ++i) {
+            PVProj::FittingRow fit;
+            fit.type = QStringLiteral("elbow");
+            fit.angleDeg = req.bendAngleDeg;
+            fit.Rb_mm = req.bendRb_mm;
+            fit.zeta = 0.3;
+            d.geometry.fittings.append(fit);
+        }
+    }
     if (req.hasBranch) {
         PVProj::FittingRow tee;
         tee.type = QStringLiteral("tee");
         tee.angleDeg = 90.0;
         tee.Rb_mm = 0.0;
-        tee.zeta = 0.0;
+        tee.zeta = 1.5;
         d.geometry.fittings.append(tee);
     }
 

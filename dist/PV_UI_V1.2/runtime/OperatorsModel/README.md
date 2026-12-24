@@ -1,6 +1,6 @@
 # CalculiX 求解与结果接口
 
-成员 4 的交付包含输入卡生成、CalculiX 调用、结果解析、异常处理、节点数据导出和直管理论验证。DN500 真实网格算例已运行通过，详细数据见[数值验证报告](../../../../docs/test/成员4-求解器验证报告.md)。
+成员 4 的交付包含输入卡生成、CalculiX 调用、结果解析、异常处理、节点数据导出和直管理论验证。DN500 真实网格算例已运行通过，详细数据见[数值验证报告](../../docs/test/成员4-求解器验证报告.md)。
 
 ## 文件分工
 
@@ -22,23 +22,23 @@ Python 需要 3.10 或更高版本，仅使用标准库，实测版本为 3.14.6
 从仓库根目录执行，先将外部 CalculiX 安装目录加入 PATH，或在本机设置 `CCX_EXECUTABLE` 指向 `ccx.exe`。Python 可执行文件也可通过脚本参数指定。
 
 ```powershell
-& "05_软件开发成果/TestCases/CalculiX/run_dn500.ps1" -PythonExecutable python
+& "tests/CalculiX/run_dn500.ps1" -PythonExecutable python
 ```
 
-输入采用[DN500 配置](../../../../tests/CalculiX/dn500_closed_end.json)，运行产物位于被 Git 忽略的 `TestCases/CalculiX/runs`。每次求解创建新子目录，保留 `.inp/.frd/.dat`、`ccx.log`、节点 CSV 与汇总 JSON。原始日志和结果默认保留。`keep_files=False` 仅清理适配器自行创建的临时结果根目录，不删除调用方提供的目录。
+输入采用[DN500 配置](../../tests/CalculiX/dn500_closed_end.json)，运行产物位于被 Git 忽略的 `tests/CalculiX/runs`。每次求解创建新子目录，保留 `.inp/.frd/.dat`、`ccx.log`、节点 CSV 与汇总 JSON。原始日志和结果默认保留。`keep_files=False` 仅清理适配器自行创建的临时结果根目录，不删除调用方提供的目录。
 
 ```powershell
-python "05_软件开发成果/SourceCode/OperatorsModel/calculix_solver.py" `
-  "05_软件开发成果/TestCases/CalculiX/dn500_closed_end.json" `
-  --executable ccx --work-directory "05_软件开发成果/TestCases/CalculiX/runs" `
-  --output "05_软件开发成果/TestCases/CalculiX/runs/summary.json"
+python "src/OperatorsModel/calculix_solver.py" `
+  "tests/CalculiX/dn500_closed_end.json" `
+  --executable ccx --work-directory "tests/CalculiX/runs" `
+  --output "tests/CalculiX/runs/summary.json"
 ```
 
-接入流体压力表时，显式传入 CSV 和同名 JSON 侧车文件。当前只接受整表相同的净压，逐段压力梯度会被拒绝并返回 `PV-E005`。
+接入流体压力表时，显式传入 CSV 和同名 JSON 侧车文件。命令行的 `pressure_result` 接口当前只接受整表相同的净压；组件化的逐段压力通过配置 `load_cases[].pressure_profile` 传入（V2-P0-01，PVUI 已接入），求解器按面心沿管轴/单弯管中心线里程线性插值后逐面写入 `*DLOAD`。
 
 ```powershell
-python "05_软件开发成果/SourceCode/OperatorsModel/calculix_solver.py" `
-  "05_软件开发成果/TestCases/CalculiX/dn500_closed_end.json" `
+python "src/OperatorsModel/calculix_solver.py" `
+  "tests/CalculiX/dn500_closed_end.json" `
   --pressure-result "pressure_pipe.csv" `
   --pressure-metadata "pressure_pipe.json" `
   --executable ccx
@@ -48,7 +48,7 @@ python "05_软件开发成果/SourceCode/OperatorsModel/calculix_solver.py" `
 
 ## 输入与边界条件
 
-配置使用 N-mm-MPa，`internal_pressure_MPa` 表示作用于结构的净压 `p_abs - p_ext`。当前每个任务只接受一个启用工况和均匀、非负净压。`pressure_result.py` 可以读取 5 号生成的标准 `pressure_<job>.csv` 及同名 JSON 侧车文件。CSV 必须有 11 个字段，结构侧会校验 `p_abs_MPa = p_g_MPa + p_ext_MPa` 和 `dp_MPa = p_abs_MPa - p_ext_MPa`。文件缺失或损坏报告 `PV-E007`，契约或压力关系错误报告 `PV-E005`。逐段压力状态会明确标为 `uniform` 或 `nonuniform`。当前求解器遇到非均匀净压会报告“逐段压力映射尚未实现，当前求解器只支持均匀压力，拒绝静默平均”，不会静默取平均值。
+配置使用 N-mm-MPa，`internal_pressure_MPa` 表示作用于结构的净压 `p_abs - p_ext`。当前每个任务只接受一个启用工况；未提供 `pressure_profile` 时使用均匀、非负净压。`pressure_result.py` 可以读取 5 号生成的标准 `pressure_<job>.csv` 及同名 JSON 侧车文件。CSV 必须有 11 个字段，结构侧会校验 `p_abs_MPa = p_g_MPa + p_ext_MPa` 和 `dp_MPa = p_abs_MPa - p_ext_MPa`。文件缺失或损坏报告 `PV-E007`，契约或压力关系错误报告 `PV-E005`。逐段压力状态会明确标为 `uniform` 或 `nonuniform`。命令行的 `pressure_result` 遇到非均匀净压仍会报告“逐段压力映射尚未实现，拒绝静默平均”；V2 起 PVUI 通过 `load_cases[].pressure_profile.points[{s_m,p_g_MPa}]` 传递 5 号逐段压力，求解器按面心里程线性插值（直管/三通沿 Z，单弯管按入口直段+圆弧+出口直段），对 `inner_wall` 与端面逐面施加，未提供时回退单一净压。
 
 `boundary_mode` 有两种取值。直管 `solid_pipe` 可以使用 `closed_end_reference`。弯头 `elbow` 和三通 `tee` 必须使用 `configured`，不能套用直管闭口端等效力。
 
@@ -71,7 +71,7 @@ python "05_软件开发成果/SourceCode/OperatorsModel/calculix_solver.py" `
 
 闭口端采用 `F = p π Di²/4`，均布在材料环形面积 `π(Do²-Di²)/4` 上。CalculiX 的正压力指向实体内部，因此该等效端面载荷写为负值 `-p Di²/(Do²-Di²)`。此约定适用于省略端盖几何的圆形截断管口。如果模型已经包含真实端盖，其受压表面应按内壁压力建模，不能再叠加该等效端盖推力。当前不自动识别端口是否完整、端面尺寸是否与网格吻合，也不自动推断各端的支承方式。实际弯头和三通仍需与建模及界面模块核对端面集合、端口尺寸和位移约束。
 
-仅支持小变形线弹性静力分析，其他分析模式会明确报错。模型片段只接受 NODE、ELEMENT、NSET、ELSET、SURFACE，自包含且不允许嵌套 INCLUDE。支持读取 C3D8/C3D8R/C3D4/C3D10，真实数值验收覆盖 C3D8 直管；弯头/三通压力边界另见 `TestCases/CalculiX/` 的 107 项边界回归检查。
+仅支持小变形线弹性静力分析，其他分析模式会明确报错。模型片段只接受 NODE、ELEMENT、NSET、ELSET、SURFACE，自包含且不允许嵌套 INCLUDE。支持读取 C3D8/C3D8R/C3D4/C3D10，真实数值验收目前覆盖 C3D8 直管，弯头与三通尚未验收。
 
 ## 结果约定
 
@@ -88,4 +88,4 @@ Lamé 厚壁解作为闭口三维直管的主要数值基准，默认阈值 5%�
 
 CalculiX 下载入口为 [CalculiX 官网](https://www.calculix.de/)，Windows 包见 [Windows 构建站点](https://www.dhondt.de/)。保持程序与发行包运行库在同一目录，依赖版本和实测结果见验证报告。仓库不提交 `ccx.exe`、DLL、个人路径或构建产物，接收者须配置求解器。
 
-当前已完成 Python 求解链、Qt 进程链实测和 FastCAE 操作器对象编译。操作器注册、状态与结果回传用法见 [PVSolver 接入说明](../../../../src/PVSolver/README.md)。整套 FastCAE 主界面链接运行、流体逐段压力接口、后处理界面以及团队正式评审和交叉测试尚未完成，PR 继续保持草稿。
+当前已完成 Python 求解链、Qt 进程链实测和 FastCAE 操作器对象编译。操作器注册、状态与结果回传用法见 [PVSolver 接入说明](../PVSolver/README.md)。整套 FastCAE 主界面链接运行、流体逐段压力接口、后处理界面以及团队正式评审和交叉测试尚未完成。
