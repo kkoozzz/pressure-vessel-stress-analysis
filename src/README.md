@@ -63,14 +63,15 @@ cmake --build build
 | 可执行文件 | 来源 | 测试结果 |
 |---|---|---|
 | `PVValidationTests.exe` | PVValidation | 32 / 32 通过 |
-| `PVGeometryTests.exe` | PVGeometry（需 OCC DLL + `PV_GMSH_EXE`，弯头/三通/组合网格调 gmsh） | 150 / 150 通过（v0.5：直管+弯头/三通/多弯头+组合建模+FITK 接入） |
+| `PVGeometryTests.exe` | PVGeometry（需 OCC DLL + `PV_GMSH_EXE`，弯头/三通/组合网格调 gmsh） | 152 / 152 通过（v0.5.1：直管+弯头/三通/多弯头+组合建模+FITK 接入+BDF 视图导出） |
+| `PVGeometryFITKMeshTests.exe` | PVGeometry FITK 网格转换（需 `PV_FASTCAE_SOURCE_DIR`） | 14 / 14 通过（C3D8→Hex8、C3D4→Tet4、C3D10→Tet10） |
 | `PVProjectTests.exe` | PVProject（需 HDF5 DLL） | 61 / 61 通过 |
 | `PVPostViewTests.exe` | PVPostView（需 Qt DLL） | 87 / 87 通过 |
 | `pv_solver_tests.exe` | PVSolver（QtTest；配好 `CCX_EXECUTABLE/PV_ADAPTER_SCRIPT/PV_BENCHMARK_CONFIG/PV_PYTHON_EXECUTABLE` 跑真实 CalculiX） | 7 / 7 通过（含真实 `ccx` 求解） |
 | `PVUI.exe` | PVCase（2 号工作台）/ PVPostViewDemo | 离屏 `--selftest` 全链路通过（5→3→4→6→7，exit=0） |
 | Python unittest（PVFluid） | PVFluid | 69 / 69 通过 |
 
-C++ 合计 **337** 项（32+150+61+87+7）+ PVFluid **69** 项 + CalculiX 求解/契约 **107** 项 = **513** 项断言/用例全部通过。详细命令与日志摘要见
+C++ 合计 **366** 项（PVValidation 32 + PVGeometry 152 + FITK 14 + PVPostView 100 + PVProject 61 + PVSolver 7）+ PVFluid **69** 项 + CalculiX 求解/契约 **107** 项 = **542** 项断言/用例全部通过（自动化回归 435 项 + CalculiX 107 项）。详细命令与日志摘要见
 `tests/V1.0_集成联调测试记录_20261223.md`。
 
 ## 模块现状（V1.0）
@@ -78,7 +79,7 @@ C++ 合计 **337** 项（32+150+61+87+7）+ PVFluid **69** 项 + CalculiX 求解
 | 模块目录 | 负责人 | 状态 | 说明 |
 |---|---|---|---|
 | PVValidation | 1 号 | ✅ 已合入 | 错误码 / 校验 / 日志 / SolverGuard，32 项测试 |
-| PVGeometry | 3 号 | ✅ 已合入 | 直管/弯头/三通/多弯头/弯头+支管组合建模（v0.4）+ FITK 组件接入（v0.5）+ gmsh C3D10 + 导入；Q-10 h 口径与网格质量检查，150 项测试 |
+| PVGeometry | 3 号 | ✅ 已合入 | 直管/弯头/三通/多弯头/弯头+支管组合建模（v0.4）+ FITK 组件接入（v0.5）+ BDF 网格视图（v0.5.1）+ gmsh C3D10 + 导入；Q-10 h 口径与网格质量检查，152 项 + FITK 14 项测试 |
 | PVCase（PVUI） | 2 号 / 7 号联调 | ✅ V1.0 已联调 | 2 号 FastCAE 单页工作台；已链接 PVFluid（Python 桥）、PVGeometry、PVSolver、PVPostView、PVProject，详见 `docs/release/V1.0_版本说明.md` |
 | PVSolver / OperatorsModel | 4 号 | ✅ 已合入 | Python 求解链 + Qt 进程封装，真实 DN500 算例跑通，7 项 QtTest |
 | PVFluid | 5 号 | ✅ 已迁入并合入 | Python 纯标准库，逐段压力/汽蚀/外压，69 项 unittest |

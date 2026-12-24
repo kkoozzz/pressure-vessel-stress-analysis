@@ -5,7 +5,7 @@
 
 > **2026-12-24 执行状态同步**（依据 `docs/test/软件测试报告-V2.0.md` §4.3 与 `tests/V1.2_弯管与流量耦合测试记录_20261223.md`）：
 > 19 条用例已全部执行——**17 条通过、2 条部分通过（T-011、T-012 的界面级异常交互未逐条回归）、0 阻塞**。
-> 自动化回归 431 项全通过（PVValidation 32、PVGeometry 152、PVGeometryFITKMesh 10、PVPostView 100、PVProject 61、PVFluid 69、PVSolver 7），
+> 自动化回归 435 项全通过（PVValidation 32、PVGeometry 152、PVGeometryFITKMesh 14、PVPostView 100、PVProject 61、PVFluid 69、PVSolver 7），
 > 另有 CalculiX 契约测试 107 项通过；`PVUI.exe --selftest` 直管/弯管/流量敏感性/中文路径隔离均 exit=0。
 > 下表「实际结果」列为 2026-12-24 回填摘要，详细数值见测试报告与测试记录。
 

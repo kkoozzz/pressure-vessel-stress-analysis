@@ -1,15 +1,15 @@
-# PVGeometry —— 几何与网格（3 号，v0.5）
+# PVGeometry —— 几何与网格（3 号，v0.5.1）
 
 | 项 | 内容 |
 |---|---|
-| 模块目录 | `05_软件开发成果/SourceCode/PVGeometry/`（文件夹表归位规则） |
+| 模块目录 | `src/PVGeometry/`（一模块一目录） |
 | 负责人 | 3 号（工程模型准备、几何建模与网格划分；质量职责：功能测试、边界值测试） |
 | 关键类 | `PVModelBuilder` |
 | 对应需求 | FR-01（参数化几何）、FR-02（模型导入）、FR-03（网格）、IH-01/02/05/06；接口见 `docs/接口规范.md` v1.0 §5.4、Q-09/Q-10 |
 | 对外接口 | `build(D,t,L,bends)`、`buildBentPipe/buildTee/buildPipePath/buildPipeWithTee/buildBentTee`、`suggestParams(D,t,L,h)`、`mesh(params)`、`meshByGmsh(params)`、`importGeometry/importMeshInp/importMeshBdf`、`assessMeshQuality` |
 | FastCAE 接入 | `FITK/`：`PVGeometryFITKComponent`、`OperatorPVGeometryBuild`（FITK 组件 + 动作操作器，动作名 `actionPVGeometryBuild`） |
-| 模型样例 | `05_软件开发成果/Models/`（`.stp` / `.msh` / `.inp`，Git LFS） |
-| 自测记录 | `tests/PVGeometry/unit-test-run.txt`、`tests/T-002_网格质量_1223.txt` |
+| 模型样例 | `models/`（`.stp` / `.msh` / `.inp`，Git LFS） |
+| 自测记录 | `tests/PVGeometry/unit-test-run.txt`、`tests/PVGeometry/fitk-mesh-test-run.txt`、`tests/T-002_网格质量_1223.txt` |
 
 ## 1. 版本能力
 
@@ -43,12 +43,13 @@
 | `PVModelPath.cpp` + `PVModelPathInternal.h` | 多弯头路径与组合建模：中心线 Wire 构建、`MakePipeShell` 扫掠、路径原语距离函数、`locateOnPath` 弧长定位、`writePathWithTeeStep`（路径+支管布尔）、`buildPipeWithTee/buildBentTee` |
 | `PVModelBent.cpp` | OCC 扫掠实体、三通/组合布尔、`_wspawnv` 调 `gmsh.exe`、msh2 解析、C3D10 中节点按 Abaqus 顺序重排、边界分类（组合模型含 `branch_end`） |
 | `tests/main.cpp` | 152 项断言（T-001/T-002 + v0.2 弯头/三通/多弯头路径 + v0.4 弯头+支管组合 + v0.5 STEP/BDF 导出 + FR-02 导入 + 质量/边界验证） |
+| `tests/fitk_mesh_test.cpp` | 14 项断言（PV::MeshData → FITKUnstructuredMesh：Hex8/Tet4/Tet10、节点/单元 ID 保留） |
 | `CMakeLists.txt` | 纯 C++17 + OCC（`OCC_DIR` 默认 `E:/APPRadioss/Tools/Win64/OCC`）；测试程序 `PVGeometryTests`；`-DPV_FASTCAE_SOURCE_DIR=<FastCAE根目录>` 时额外编译 `PVGeometryFITK`（FITK 操作器/组件 OBJECT 库） |
 
 ## 3. 构建与运行
 
 ```powershell
-cmake -S "05_软件开发成果\SourceCode\PVGeometry" -B E:\PVGeometryBuild ^
+cmake -S "src/PVGeometry" -B E:/PVGeometryBuild ^
   -G "Visual Studio 18 2026" -A x64 -T v143
 cmake --build E:\PVGeometryBuild --config Release -- "-p:Utf8GlobalDisabled=true"
 # 运行前把 E:\APPRadioss\Tools\Win64\OCC\bin 加入 PATH
@@ -61,7 +62,7 @@ cd E:\PVGeometryBuild\run
 
 ## 4. 实测记录（2026-12-23 复测，MSVC 14.44 / CMake 4.3.1 / OCC 7.x / gmsh 4.5.4 / ccx 2.24）
 
-**152/152 断言全 PASS**（`PVGeometryTests.exe`，原始输出见 `tests/PVGeometry/unit-test-run.txt`）：
+**152/152 断言全 PASS**（`PVGeometryTests.exe`，原始输出见 `tests/PVGeometry/unit-test-run.txt`）；**`PVGeometryFITKMeshTests` 14/14 PASS**（`tests/PVGeometry/fitk-mesh-test-run.txt`）：
 
 - 直管 T-001（D=1000,t=10,L=3000）：48×3×10 → 2112 节点 / 1440 单元；外径误差 ≤0.1%、体积 −0.29%、全部单元中心 Jacobian>0；`hMm=10/3=3.333mm`（=t/Nr，Q-10）；质量检查通过（最大长宽比 90.00 ≤200，退化单元 0）。
 - T-002 / **Q-10 边界**：直管 `suggestParams(508,10,50000,20)` 返回 `valid=false`（h=20>t/2=5）；`h=5mm` → `radialLayers=2`、环/轴向自动推导、≤50000 单元、C3D8 生成成功且 `hMm=5`；`h=2.5mm` → `radialLayers=4`；`mesh()` 拒绝直管 h=20（PV-E001）与径向实际高度 5mm > 目标 h=2mm。
@@ -123,7 +124,7 @@ cmake -S ... -DPV_FASTCAE_SOURCE_DIR=<FastCAE 应用根目录，如 E:/APPRadios
 componentList << new PVFITK::PVGeometryFITKComponent;
 ```
 
-验证：`-DPV_FASTCAE_SOURCE_DIR=E:/APPRadioss` 时 `PVGeometryFITK` 用真实 FastCAE/FITK 头文件编译通过；`PVGeometryFITKMeshTests` 运行测试 **10/10 PASS**（真实直管 C3D8→FITK Hex8 2112/1440、gmsh 弯头 C3D10→FITK Tet10 数量/类型一致、节点/单元 ID 与连接保留；详见 `tests/T-001_FastCAE接入_1223.txt`）。未设置该变量时仅构建独立模块与 152 项测试，不影响原有构建。
+验证：`-DPV_FASTCAE_SOURCE_DIR=E:/APPRadioss` 时 `PVGeometryFITK` 用真实 FastCAE/FITK 头文件编译通过；`PVGeometryFITKMeshTests` 运行测试 **14/14 PASS**（真实直管 C3D8→FITK Hex8 2112/1440、gmsh 弯头 C3D10→FITK Tet10 数量/类型一致、节点/单元 ID 与连接保留；详见 `tests/T-001_FastCAE接入_1223.txt`）。未设置该变量时仅构建独立模块与 152 项测试，不影响原有构建。
 
 ## 7. gmsh 运行时分发约定（3 号，2026-12-23 议定）
 

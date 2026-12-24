@@ -42,7 +42,7 @@ T-001 / v0.5 FastCAE（FITK）二次开发接入验证记录
   PVModelBuilder.vcxproj -> PVModelBuilder.lib
   PVGeometryFITK.vcxproj -> PVGeometryFITK.lib      （真实 FastCAE/FITK 头文件编译通过，0 error）
   PVGeometryTests.vcxproj -> PVGeometryTests.exe
-单元测试：PVGeometryTests.exe  PASS: 150  FAIL: 0  total: 150
+单元测试：PVGeometryTests.exe  PASS: 152  FAIL: 0  total: 152
   - T-001 exportGeometryStep(straight) ok
   - T-001 straight STEP solids=1 & volume matches analytic (<0.01%)
   - 原 148 项（直管/弯头/三通/多弯头/弯头+支管组合/FR-02 导入/质量检查）全部保持通过。
@@ -55,3 +55,11 @@ T-001 / v0.5 FastCAE（FITK）二次开发接入验证记录
 3) 在 ComponentFactory::createComponents() 中加入：componentList << new PVFITK::PVGeometryFITKComponent;
 4) 界面动作名使用 actionPVGeometryBuild；参数与结果字段见 PVGeometry/README.md §6。
 5) FastCAE 主程序完整链接运行（点击建模 → 三维显示）需与 2 号/7 号宿主总装联调后填写实际截图与运行记录。
+
+
+五、FastCAE 网格视图接入（v0.5.1）
+--------------------------------------------------------------------
+- 新增 PVModelBuilder::exportMeshBdf(path)：固定 8 列 Nastran BDF（BEGIN BULK 首卡 / GRID / CTETRA|CHEXA / ENDDATA）；C3D8→CHEXA，C3D4/C3D10→CTETRA 4 角点一阶预览；宽坐标自动回退 %8.2e。
+- 操作器新增 modelBdfPath 并校验导出失败；结果含 modelBdfPath。
+- FastCAE AppRadioss 实测：Import Mesh → 固定 8 列 BDF → FITKRadiossMeshModel/FITKRadiossPart → GraphVTKObjectPartMesh，Part-1 显示组合网格（12720 节点/6336 单元）。
+- 注意：FastCAE BDF 读取器要求固定 8 列且 BEGIN BULK 为第一行；自由空格/逗号格式会报 read node/element err。

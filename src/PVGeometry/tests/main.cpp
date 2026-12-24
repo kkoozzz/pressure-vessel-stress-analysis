@@ -128,9 +128,9 @@ int main() {
         std::ifstream bf("pipe_straight_demo.bdf");
         std::stringstream bs; bs << bf.rdbuf();
         const std::string bt = bs.str();
-        CHECK(bt.find("BEGIN BULK") != std::string::npos && bt.find("GRID") != std::string::npos
+        CHECK(bt.rfind("BEGIN BULK", 0) == 0 && bt.find("GRID") != std::string::npos
               && bt.find("CHEXA") != std::string::npos && bt.find("ENDDATA") != std::string::npos,
-              "T-001 BDF has BEGIN BULK / GRID / CHEXA / ENDDATA");
+              "T-001 BDF starts with BEGIN BULK and has GRID / CHEXA / ENDDATA (no leading comment card)");
     }
 
     // ---------- T-002 网格生成（Q-10 口径） ----------
