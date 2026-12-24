@@ -42,4 +42,12 @@ bool fastCaeBuildBend(double D, double t, double L1, double angleDeg, double Rb,
                       const QString &modelInpPath, const QString &gmshExe,
                       FastCaeBuildInfo &info);
 
+// 通过 3 号 actionPVGeometryBuild（kind=2）执行直管+支管三通 OCC 建模 + gmsh 划 C3D4 网格，
+// 并写入 FITKGeoCommandList / PVGeometry 组件。branchZ 为支管中心距主管入口端面距离（mm）。
+bool fastCaeBuildTee(double D, double t, double L1, double L2, double branchZ,
+                     double Db, double tb, double Lb, double h,
+                     const QString &workDir, const QString &stepPath,
+                     const QString &modelInpPath, const QString &gmshExe,
+                     FastCaeBuildInfo &info);
+
 } // namespace PV
