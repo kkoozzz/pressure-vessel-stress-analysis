@@ -1,9 +1,12 @@
 #include "PVModelView.h"
 
 #include <QDir>
+#include <QEvent>
 #include <QFileInfo>
 #include <QLabel>
+#include <QMouseEvent>
 #include <QStackedWidget>
+#include <QTimer>
 #include <QVBoxLayout>
 
 #include <QVTKOpenGLNativeWidget.h>
@@ -131,6 +134,7 @@ PVModelView::PVModelView(QWidget *parent) : QWidget(parent), m_vtk(new Impl)
 
     m_vtkWidget = new QVTKOpenGLNativeWidget(this);
     m_vtkWidget->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
+    m_vtkWidget->installEventFilter(this);
     if (vtkRenderWindow *win = m_vtkWidget->renderWindow()) {
         win->AddRenderer(m_vtk->renderer);
         if (auto *iren = m_vtkWidget->interactor()) {
@@ -192,12 +196,14 @@ void PVModelView::setExaggerateRadial(bool on)
 
 void PVModelView::resetView()
 {
-    if (!m_vtk || !m_vtk->renderer || !hasMesh())
+    if (!m_vtk || !m_vtk->renderer || !m_vtk->actor || !hasMesh())
         return;
     vtkRenderer *ren = m_vtk->renderer;
     vtkCamera *cam = ren->GetActiveCamera();
     double b[6];
     m_vtk->actor->GetBounds(b);
+    if (!(b[1] >= b[0] && b[3] >= b[2] && b[5] >= b[4]))
+        return;
     const double cx = 0.5 * (b[0] + b[1]);
     const double cy = 0.5 * (b[2] + b[3]);
     const double cz = 0.5 * (b[4] + b[5]);
@@ -206,12 +212,33 @@ void PVModelView::resetView()
     const double dz = b[5] - b[4];
     const double dist = std::sqrt(dx * dx + dy * dy + dz * dz);
     const double d = dist > 1e-9 ? dist : 1.0;
+    cam->SetParallelProjection(0);
     cam->SetFocalPoint(cx, cy, cz);
     cam->SetPosition(cx + 0.82 * d, cy - 1.05 * d, cz + 0.48 * d);
     cam->SetViewUp(0.0, 0.0, 1.0);
     ren->ResetCamera();
-    cam->Zoom(1.08);
+    cam->Zoom(1.06);
     ren->ResetCameraClippingRange();
+    renderNow();
+}
+
+bool PVModelView::eventFilter(QObject *watched, QEvent *event)
+{
+    if (watched == m_vtkWidget) {
+        if (event->type() == QEvent::MouseButtonDblClick) {
+            auto *me = static_cast<QMouseEvent *>(event);
+            if (me->button() == Qt::LeftButton) {
+                resetView();
+                return true;
+            }
+        } else if (event->type() == QEvent::Resize && hasMesh()) {
+            // 最大化/缩放后重新拟合裁剪范围并重绘，避免复位后模型被裁掉或停留在旧画面
+            QTimer::singleShot(0, this, [this]() {
+                renderNow();
+            });
+        }
+    }
+    return QWidget::eventFilter(watched, event);
 }
 
 void PVModelView::setMesh(const MeshData &mesh)

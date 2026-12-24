@@ -37,6 +37,9 @@ public:
     QSize sizeHint() const override { return QSize(440, 360); }
     QSize minimumSizeHint() const override { return QSize(320, 280); }
 
+protected:
+    bool eventFilter(QObject *watched, QEvent *event) override;
+
 private:
     struct Face {
         int n = 0;                           // 3（四面体面）或 4（六面体面）
