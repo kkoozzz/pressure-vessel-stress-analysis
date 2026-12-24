@@ -85,7 +85,7 @@ PVModelView::PVModelView(QWidget *parent) : QWidget(parent), m_vtk(new Impl)
 {
     setMinimumSize(320, 280);
     setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
-    setToolTip(QStringLiteral("左键拖动旋转 · 滚轮缩放 · 右键平移 · 双击复位视图"));
+    setToolTip(QStringLiteral("左键拖动旋转 · 滚轮缩放 · 滚轮平移 · 双击复位视图"));
 
     m_vtk->renderer = vtkSmartPointer<vtkRenderer>::New();
     m_vtk->renderer->SetBackground(0.075, 0.105, 0.150);
@@ -125,7 +125,7 @@ PVModelView::PVModelView(QWidget *parent) : QWidget(parent), m_vtk(new Impl)
     m_footerLabel->setMinimumHeight(28);
 
     m_emptyLabel = new QLabel(QStringLiteral(
-        "尚未生成模型与网格\n\n在左侧设置管径 / 壁厚 / 长度后，点击工具栏「生成网格」\n左键拖动旋转 · 滚轮缩放 · 右键平移 · 双击复位"), this);
+        "尚未生成模型与网格\n\n在左侧设置管径 / 壁厚 / 长度后，点击工具栏「生成网格」\n左键拖动旋转 · 滚轮缩放 · 滚轮平移 · 双击复位"), this);
     m_emptyLabel->setAlignment(Qt::AlignCenter);
     m_emptyLabel->setStyleSheet(QStringLiteral("QLabel{color:#8ea0b6; background:#0f1722; font-size:11pt;}"));
 
@@ -448,7 +448,7 @@ void PVModelView::updateFooter()
             parts << QStringLiteral("真实比例 1:1");
         }
     }
-    parts << QStringLiteral("左键旋转 · 滚轮缩放 · 右键平移 · 双击复位");
+    parts << QStringLiteral("左键旋转 · 滚轮缩放 · 滚轮平移 · 双击复位");
     m_footerLabel->setText(parts.join(QStringLiteral("  ·  ")));
 }
 

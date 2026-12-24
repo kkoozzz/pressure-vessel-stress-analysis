@@ -17,7 +17,7 @@ namespace PV {
 // 三维模型/网格预览控件（V1.3：VTK 9.4 原生三维渲染）
 //   - 输入 PVGeometry::MeshData，提取边界表面面片后交给 VTK 管线渲染（不再是 QPainter 自绘）
 //   - 与 6 号 PVPostView 共用 FastCAE 随附 VTK 9.4 / QVTKOpenGLNativeWidget
-//   - 交互：左键拖动旋转、滚轮缩放、右键平移、双击复位
+//   - 交互：左键拖动旋转、滚轮缩放、滚轮平移、双击复位
 //   - 长径比很大的直管默认“径向示意放大”（仅显示用，不改变网格数据），可在界面关闭
 class PVModelView : public QWidget
 {
