@@ -749,23 +749,32 @@ QWidget *PipeWizardDialog::buildGeometryPage()
     form->addRow(QString(), m_geoNote);
     lay->addWidget(box);
 
-    connect(m_hasBranch, &QCheckBox::toggled, this, [this](bool) {
+    const auto syncElbowCountFromGeometry = [this]() {
+        if (!m_elbowCount || !m_bendEnabled || !m_bendCount)
+            return;
+        const int n = m_bendEnabled->isChecked() ? (m_bendCount->currentIndex() + 1) : 0;
+        m_elbowCount->setText(QString::number(n));
+    };
+    connect(m_hasBranch, &QCheckBox::toggled, this, [this, syncElbowCountFromGeometry](bool) {
         if (m_updatingUi)
             return;
         updateGeometryControls();
         ensureBranchPositionValid();
+        syncElbowCountFromGeometry();
     });
-    connect(m_bendEnabled, &QCheckBox::toggled, this, [this](bool) {
+    connect(m_bendEnabled, &QCheckBox::toggled, this, [this, syncElbowCountFromGeometry](bool) {
         if (m_updatingUi)
             return;
         updateGeometryControls();
         ensureBranchPositionValid();
+        syncElbowCountFromGeometry();
     });
-    connect(m_bendCount, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this](int) {
+    connect(m_bendCount, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this, syncElbowCountFromGeometry](int) {
         if (m_updatingUi)
             return;
         updateGeometryControls();
         ensureBranchPositionValid();
+        syncElbowCountFromGeometry();
     });
 
     m_geoStatus = new QLabel(QStringLiteral("尚未校验"), page);
@@ -927,13 +936,13 @@ QWidget *PipeWizardDialog::buildFluidPage()
     m_roughness = makeEdit(QStringLiteral("0.045"));
     addUnitRow(QStringLiteral("管壁绝对粗糙度 ε"), m_roughness, QStringLiteral("mm"));
     m_roughness->setToolTip(QStringLiteral("新轧制钢管典型值 0.045 mm；参与 5 号 Colebrook 沿程阻力系数计算，需小于管内径"));
-    m_elbowCount = makeEdit(QStringLiteral("2"));
-    m_elbowZeta = makeEdit(QStringLiteral("0.3"));
+    m_elbowCount = makeEdit(QStringLiteral("1"));
+    m_elbowZeta = makeEdit(QStringLiteral("0.168"));
     m_otherZeta = makeEdit(QStringLiteral("1.5"));
     m_dz = makeEdit(QStringLiteral("0.0"));
-    m_elbowCount->setToolTip(QStringLiteral("90° 弯头个数，仅用于计算局部水头损失（压降），不参与三维建模"));
-    m_elbowZeta->setToolTip(QStringLiteral("单个 90° 弯头的局部阻力系数 ζ（无量纲）"));
-    m_otherZeta->setToolTip(QStringLiteral("阀门、三通等其他管件的局部阻力系数之和 Σζ（无量纲）"));
+    m_elbowCount->setToolTip(QStringLiteral("90° 弯头个数，仅用于计算局部水头损失（压降），随几何页弯头数量自动同步，也可手改"));
+    m_elbowZeta->setToolTip(QStringLiteral("单个 90° 弯头的局部阻力系数 ζ；默认按 AFT xStream/Crane 长半径弯头 r/D=1.5、DN500 的 f_T=0.012 取 14f_T=0.168，可手改"));
+    m_otherZeta->setToolTip(QStringLiteral("其他局部阻力系数之和 Σζ；默认 1.5=入口 0.5+出口 1.0，含阀门/三通时可手改"));
     form->addRow(QStringLiteral("弯头数量（仅用于压降）"), m_elbowCount);
     form->addRow(QStringLiteral("单个弯头阻力系数 ζ"), m_elbowZeta);
     form->addRow(QStringLiteral("其他管件阻力系数 Σζ"), m_otherZeta);
@@ -1068,8 +1077,8 @@ void PipeWizardDialog::loadDefaults()
     m_Q->setText(QStringLiteral("3000"));
     m_temperature->setText(QStringLiteral("20"));
     m_roughness->setText(QStringLiteral("0.045"));
-    m_elbowCount->setText(QStringLiteral("2"));
-    m_elbowZeta->setText(QStringLiteral("0.3"));
+    m_elbowCount->setText(QStringLiteral("1"));
+    m_elbowZeta->setText(QStringLiteral("0.168"));
     m_otherZeta->setText(QStringLiteral("1.5"));
     m_dz->setText(QStringLiteral("0.0"));
 
@@ -3049,7 +3058,7 @@ bool PipeWizardDialog::loadProjectFile(const QString &h5Path)
     m_temperature->setText(fmt(stDouble(QStringLiteral("temperatureC"), d.fluidCase.T > 0.0 ? d.fluidCase.T : 20.0), 2));
     m_roughness->setText(fmt(stDouble(QStringLiteral("roughnessMm"), 0.045), 4));
     m_elbowCount->setText(fmt(stDouble(QStringLiteral("elbowCount"), std::max(1, elbowCount)), 0));
-    m_elbowZeta->setText(fmt(stDouble(QStringLiteral("elbowZeta"), 0.3), 4));
+    m_elbowZeta->setText(fmt(stDouble(QStringLiteral("elbowZeta"), 0.168), 4));
     m_otherZeta->setText(fmt(stDouble(QStringLiteral("otherZeta"), branchOn ? 1.5 : 0.0), 4));
     m_dz->setText(fmt(stDouble(QStringLiteral("deltaZ"), 0.0), 3));
     m_meshRefineLevel = stInt(QStringLiteral("meshRefineLevel"), 0);

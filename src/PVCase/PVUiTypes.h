@@ -57,8 +57,8 @@ struct FluidCaseInput {
     double temperatureC = 20.0;           // 介质温度 ℃（V2.0 P1-02）
     double roughnessMm = 0.045;           // 管壁绝对粗糙度 mm（新钢管典型值，V2.0 P1-02）
     double Q = 200.0;                     // 体积流量 m^3/h
-    int elbowCount = 2;                   // 90° 长半径弯头数量
-    double elbowZeta = 0.3;               // 单个弯头局部阻力系数
+    int elbowCount = 1;                   // 90° 长半径弯头数量（默认与单弯管几何一致）
+    double elbowZeta = 0.168;             // 单个弯头 ζ：AFT xStream/Crane r/D=1.5、DN500 取 14 f_T=14×0.012
     double otherZeta = 1.5;               // 其他局部阻力合计（入口 0.5 + 出口 1.0）
     double deltaZ = 0.0;                  // 出口相对入口的标高差 m（抬高为正）
 };
