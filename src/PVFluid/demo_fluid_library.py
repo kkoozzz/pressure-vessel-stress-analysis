@@ -1,4 +1,4 @@
-"""演示：FluidLibrary 介质库——6 种液体在 20 °C 的物性。"""
+"""演示：FluidLibrary 介质库——8 种液体在 20 °C 的物性。"""
 
 from fluid_pressure import FluidLibrary
 

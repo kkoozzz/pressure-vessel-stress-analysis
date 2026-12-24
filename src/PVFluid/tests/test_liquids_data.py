@@ -15,6 +15,8 @@ EXPECTED_IDS = {
     "diesel_0",
     "gasoline_92",
     "heat_transfer_oil",
+    "seawater",
+    "crude_oil",
 }
 
 PROPERTY_COLUMNS = (

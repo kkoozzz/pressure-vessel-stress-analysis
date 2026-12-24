@@ -16,7 +16,16 @@ class TestFluidLibrary(unittest.TestCase):
     def test_names(self):
         self.assertEqual(
             self.library.names(),
-            ["diesel_0", "gasoline_92", "glycol_50", "heat_transfer_oil", "hydraulic_oil_hl46", "water"],
+            [
+            "crude_oil",
+            "diesel_0",
+            "gasoline_92",
+            "glycol_50",
+            "heat_transfer_oil",
+            "hydraulic_oil_hl46",
+            "seawater",
+            "water",
+        ],
         )
 
     def test_exact_point_20c(self):

@@ -10,6 +10,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from fluid_pressure import (
     CSV_COLUMNS,
+    G,
     PressureCase,
     Segment,
     csv_filename,
@@ -122,8 +123,18 @@ class TestContractCsv(unittest.TestCase):
         self.assertEqual([row["z_m"] for row in rows], [0.0, 1.5, 3.0])
         self.assertGreater(rows[1]["dpf_Pa"], 0.0)
         self.assertGreater(rows[1]["dpm_Pa"], 0.0)
-        self.assertAlmostEqual(rows[1]["dpf_Pa"] + rows[1]["dpm_Pa"], (r.rows[0].p_g_mpa - r.rows[1].p_g_mpa) * 1e6, places=3)
-        self.assertAlmostEqual(rows[2]["dpf_Pa"] + rows[2]["dpm_Pa"], (r.rows[1].p_g_mpa - r.rows[2].p_g_mpa) * 1e6, places=3)
+        # v2.2 起 z_m 参与压力计算：相邻节点压力差 = 本段沿程+局部压降 + ρgΔz
+        lift_pa = r.density_kg_m3 * G * 1.5
+        self.assertAlmostEqual(
+            rows[1]["dpf_Pa"] + rows[1]["dpm_Pa"],
+            (r.rows[0].p_g_mpa - r.rows[1].p_g_mpa) * 1e6 - lift_pa,
+            places=3,
+        )
+        self.assertAlmostEqual(
+            rows[2]["dpf_Pa"] + rows[2]["dpm_Pa"],
+            (r.rows[1].p_g_mpa - r.rows[2].p_g_mpa) * 1e6 - lift_pa,
+            places=3,
+        )
 
     def test_csv_text_has_no_bom_and_ends_with_newline(self):
         text = self.result.to_csv()

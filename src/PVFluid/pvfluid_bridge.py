@@ -9,7 +9,8 @@ stdin 为 UTF-8 JSON，stdout 为 UTF-8 JSON：
 输入字段（与 2 号 FluidCaseInput 对应）：
     liquid_id / diameter_mm / length_m / flow_m3_h / source /
     pump_head_m / tank_head_m / inlet_pressure_mpa / p_ext_kpa /
-    zeta（总局部阻力） / roughness_mm / temperature_c / case_id
+    zeta（总局部阻力） / roughness_mm / temperature_c / case_id /
+    delta_z_m（出口相对入口标高差 Δz，m，抬高为正；界面未传时按 0 水平管）
 """
 
 from __future__ import annotations
@@ -43,6 +44,7 @@ def _build_case(payload: dict) -> dict:
         "source": source,
         "p_ext_kpa": float(payload.get("p_ext_kpa", 101.325)),
         "zeta": float(payload.get("zeta", 0.0)),
+        "delta_z_m": float(payload.get("delta_z_m", 0.0)),
     }
     if source == "pump_head":
         case["pump_head_m"] = float(payload.get("pump_head_m"))
