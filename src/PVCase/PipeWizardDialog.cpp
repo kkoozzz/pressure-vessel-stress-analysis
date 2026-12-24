@@ -3,6 +3,8 @@
 #include "FastCAEHost.h"
 #include "PVFrdReader.h"
 #include "PVProjectExport.h"
+#include "PVProjectIO.h"
+#include "PVReportWriter.h"
 
 #include <QCheckBox>
 #include <QComboBox>
@@ -44,20 +46,26 @@
 
 namespace {
 
+// 介质物性表温度范围（与 PVUiTypes.h mediumTable 顺序一致）
+static const double kMediumTMin[] = {10.0, 10.0, 0.0, 10.0, -20.0};
+static const double kMediumTMax[] = {60.0, 60.0, 80.0, 60.0, 100.0};
+
 struct GradeItem {
     const char *name;
     double E;
     double nu;
     double allow;
+    double ReL;   // 屈服强度 MPa
+    double Rm;    // 抗拉强度 MPa
 };
 
-// 内置常见牌号（Q-04：许用应力来源写入材料属性与报告）
+// 内置常见牌号（Q-04：许用应力来源写入材料属性与报告；V2-P0-05 依据驱动许用应力）
 const GradeItem kGrades[] = {
-    {"20#", 210000.0, 0.30, 137.0},
-    {"Q235B", 206000.0, 0.30, 113.0},
-    {"Q345R", 206000.0, 0.30, 189.0},
-    {"304", 193000.0, 0.30, 137.0},
-    {"自定义", 0.0, 0.0, 0.0}
+    {"20#", 210000.0, 0.30, 137.0, 245.0, 410.0},
+    {"Q235B", 206000.0, 0.30, 113.0, 235.0, 375.0},
+    {"Q345R", 206000.0, 0.30, 189.0, 345.0, 510.0},
+    {"304", 193000.0, 0.30, 137.0, 205.0, 520.0},
+    {"自定义", 0.0, 0.0, 0.0, 0.0, 0.0}
 };
 const int kGradeCount = int(sizeof(kGrades) / sizeof(kGrades[0]));
 
@@ -87,6 +95,22 @@ QString normalizeNumberText(const QString &raw)
 QString fmt(double v, int prec = 4)
 {
     return QString::number(v, 'f', prec);
+}
+
+// 网格无关性有效区最大 von Mises：剔除左端固定约束 5%L 边界层（clamp 端角点应力网格敏感）
+double maxSigmaEffective(const QString &csvPath, double Lmm)
+{
+    PV::PostResultSet ps;
+    if (csvPath.isEmpty() || !PV::readResultFile(csvPath, ps).ok())
+        return 0.0;
+    const double zcut = 0.05 * Lmm;
+    double mx = 0.0;
+    for (const PV::NodeResult &n : ps.nodes) {
+        if (n.z < zcut)
+            continue;
+        mx = std::max(mx, n.sigmaEq);
+    }
+    return mx;
 }
 
 struct BendDims {
@@ -437,12 +461,21 @@ QLabel#metricSub { color:#6b7a8d; font-size:8pt; }
     sep1->setStyleSheet(QStringLiteral("color:#d7dee8;"));
     tb->addWidget(sep1);
 
+    m_openBtn = new QPushButton(QStringLiteral("打开工程"), toolbar);
+    m_openBtn->setObjectName(QStringLiteral("toolBtn"));
+    m_openBtn->setToolTip(QStringLiteral("选择已导出的 *_project.h5，恢复六组参数、网格与结果并可直接查看应力云图"));
     m_previewBtn = new QPushButton(QStringLiteral("计算压力"), toolbar);
     m_previewBtn->setObjectName(QStringLiteral("primaryBtn"));
     m_previewBtn->setToolTip(QStringLiteral("校验几何、材料与流体参数，计算入口/出口压力和压降并刷新结果"));
     m_meshBtn = new QPushButton(QStringLiteral("生成网格"), toolbar);
     m_meshBtn->setObjectName(QStringLiteral("toolBtn"));
-    m_meshBtn->setToolTip(QStringLiteral("按当前管道尺寸生成 C3D8 网格并写入计算模型"));
+    m_meshBtn->setToolTip(QStringLiteral("按当前管道尺寸生成网格并写入计算模型；质量不合格时阻断求解"));
+    m_refineBtn = new QPushButton(QStringLiteral("加密重划"), toolbar);
+    m_refineBtn->setObjectName(QStringLiteral("toolBtn"));
+    m_refineBtn->setToolTip(QStringLiteral("网格质量不合格时一键减小特征尺寸 h 重新划分（直管减半径向高度，弯头/三通 h×0.7）"));
+    m_indepBtn = new QPushButton(QStringLiteral("无关性对照"), toolbar);
+    m_indepBtn->setObjectName(QStringLiteral("toolBtn"));
+    m_indepBtn->setToolTip(QStringLiteral("以当前 h 与 h/2 两套网格分别求解，比较 max σ_vm 相对差（≤5% 判网格无关性通过）"));
     m_solveBtn = new QPushButton(QStringLiteral("运行求解"), toolbar);
     m_solveBtn->setObjectName(QStringLiteral("toolBtn"));
     m_solveBtn->setToolTip(QStringLiteral("调用 CalculiX 求解器，计算管道应力与变形"));
@@ -452,8 +485,11 @@ QLabel#metricSub { color:#6b7a8d; font-size:8pt; }
     m_exportBtn = new QPushButton(QStringLiteral("导出报告"), toolbar);
     m_exportBtn->setObjectName(QStringLiteral("toolBtn"));
     m_exportBtn->setToolTip(QStringLiteral("选择导出文件夹，生成工程文件（HDF5）、CSV 数据与 Markdown 校核报告"));
+    tb->addWidget(m_openBtn);
     tb->addWidget(m_previewBtn);
     tb->addWidget(m_meshBtn);
+    tb->addWidget(m_refineBtn);
+    tb->addWidget(m_indepBtn);
     tb->addWidget(m_solveBtn);
     tb->addWidget(m_postBtn);
     tb->addWidget(m_exportBtn);
@@ -590,7 +626,10 @@ QLabel#metricSub { color:#6b7a8d; font-size:8pt; }
         if (m_modelView)
             m_modelView->resetView();
     });
+    connect(m_openBtn, &QPushButton::clicked, this, &PipeWizardDialog::onOpenProject);
     connect(m_meshBtn, &QPushButton::clicked, this, &PipeWizardDialog::onBuildMesh);
+    connect(m_refineBtn, &QPushButton::clicked, this, &PipeWizardDialog::onRefineMesh);
+    connect(m_indepBtn, &QPushButton::clicked, this, &PipeWizardDialog::onMeshIndependence);
     connect(m_solveBtn, &QPushButton::clicked, this, &PipeWizardDialog::onRunSolver);
     connect(m_postBtn, &QPushButton::clicked, this, &PipeWizardDialog::onOpenPost);
     connect(m_exportBtn, &QPushButton::clicked, this, &PipeWizardDialog::onExport);
@@ -770,14 +809,18 @@ QWidget *PipeWizardDialog::buildMaterialPage()
     m_E = makeEdit(QStringLiteral("210000"));
     m_nu = makeEdit(QStringLiteral("0.3"));
     m_allow = makeEdit(QStringLiteral("137"));
+    m_yield = makeEdit(QStringLiteral("245"));
+    m_yield->setToolTip(QStringLiteral("屈服强度 ReL（MPa），由牌号材料库提供；自定义牌号可自行填写"));
     m_allowSource = new QComboBox(box);
     m_allowSource->addItem(QStringLiteral("ASME B31.3: min(2/3 ReL, 1/3 Rm)"));
     m_allowSource->addItem(QStringLiteral("GB/T 150 温度折减"));
     m_allowSource->addItem(QStringLiteral("用户输入"));
+    m_allowSource->setToolTip(QStringLiteral("选择 ASME/GB 时按材质 ReL、Rm 与介质温度自动计算并锁定 [σ]；选择用户输入时可手工编辑 [σ]"));
 
     form->addRow(QStringLiteral("材质牌号"), m_grade);
     addUnitRow(QStringLiteral("弹性模量 E"), m_E, QStringLiteral("MPa"));
     addUnitRow(QStringLiteral("泊松比 ν"), m_nu, QStringLiteral("—"), QStringLiteral("无量纲，0 < ν < 0.5"));
+    addUnitRow(QStringLiteral("屈服强度 ReL"), m_yield, QStringLiteral("MPa"));
     addUnitRow(QStringLiteral("许用应力 [σ]"), m_allow, QStringLiteral("MPa"));
     form->addRow(QStringLiteral("许用应力依据"), m_allowSource);
     lay->addWidget(box);
@@ -800,6 +843,13 @@ QWidget *PipeWizardDialog::buildMaterialPage()
     connect(m_E, &QLineEdit::textEdited, this, markCustom);
     connect(m_nu, &QLineEdit::textEdited, this, markCustom);
     connect(m_allow, &QLineEdit::textEdited, this, markCustom);
+    connect(m_yield, &QLineEdit::textEdited, this, markCustom);
+    connect(m_allowSource, QOverload<int>::of(&QComboBox::currentIndexChanged), this,
+            [this](int) {
+                if (m_updatingUi)
+                    return;
+                applyAllowableSource();
+            });
     return page;
 }
 
@@ -871,6 +921,12 @@ QWidget *PipeWizardDialog::buildFluidPage()
     addUnitRow(QStringLiteral("体积流量 Q"), m_Q, QStringLiteral("m³/h"));
     m_Q->setToolTip(QStringLiteral("Q 与 v 互算；v 须满足 0 < v ≤ 5 m/s"));
 
+    m_temperature = makeEdit(QStringLiteral("20"));
+    addUnitRow(QStringLiteral("介质温度 T"), m_temperature, QStringLiteral("℃"));
+    m_temperature->setToolTip(QStringLiteral("介质温度（℃）驱动 5 号液体库的密度、黏度、饱和蒸气压插值；水 10~60℃、柴油 0~80℃ 等"));
+    m_roughness = makeEdit(QStringLiteral("0.045"));
+    addUnitRow(QStringLiteral("管壁绝对粗糙度 ε"), m_roughness, QStringLiteral("mm"));
+    m_roughness->setToolTip(QStringLiteral("新轧制钢管典型值 0.045 mm；参与 5 号 Colebrook 沿程阻力系数计算，需小于管内径"));
     m_elbowCount = makeEdit(QStringLiteral("2"));
     m_elbowZeta = makeEdit(QStringLiteral("0.3"));
     m_otherZeta = makeEdit(QStringLiteral("1.5"));
@@ -898,6 +954,8 @@ QWidget *PipeWizardDialog::buildFluidPage()
             [this](int) { updateSourceUnit(); });
     connect(m_medium, QOverload<int>::of(&QComboBox::currentIndexChanged), this,
             [this](int) { updateMediumInfo(); });
+    connect(m_temperature, &QLineEdit::textEdited, this,
+            [this](const QString &) { applyAllowableSource(); });
     return page;
 }
 
@@ -991,8 +1049,11 @@ void PipeWizardDialog::loadDefaults()
     m_grade->setCurrentIndex(0);
     m_E->setText(QStringLiteral("210000"));
     m_nu->setText(QStringLiteral("0.3"));
+    m_yield->setText(QStringLiteral("245"));
     m_allow->setText(QStringLiteral("137"));
     m_allowSource->setCurrentIndex(0);
+    m_allow->setEnabled(false);
+    m_yield->setEnabled(false);
 
     m_pExt->setText(QStringLiteral("101.325"));
     // 默认演示“流量—压降—应力”耦合：出口接外部环境时入口压力 = 总压降 Δp(Q)，Q 改变会改变结构内压与应力云图。
@@ -1005,6 +1066,8 @@ void PipeWizardDialog::loadDefaults()
     m_mu = 1.0e-3;
     m_pvKPa = 2.34;
     m_Q->setText(QStringLiteral("3000"));
+    m_temperature->setText(QStringLiteral("20"));
+    m_roughness->setText(QStringLiteral("0.045"));
     m_elbowCount->setText(QStringLiteral("2"));
     m_elbowZeta->setText(QStringLiteral("0.3"));
     m_otherZeta->setText(QStringLiteral("1.5"));
@@ -1027,6 +1090,10 @@ void PipeWizardDialog::loadDefaults()
     m_hasPreview = false;
     m_paramsDirty = false;
     m_mesh = MeshData();
+    m_meshQuality = PV::MeshQualityReport();
+    m_meshQualityChecked = false;
+    m_meshRefineLevel = 0;
+    m_indepPending = false;
     m_meshReady = false;
     if (m_modelView)
         m_modelView->clear();
@@ -1041,6 +1108,7 @@ void PipeWizardDialog::loadDefaults()
     updateGeometryControls();
     updateSourceUnit();
     updateMediumInfo();
+    applyAllowableSource();
     refreshPreviewView();
     refreshHandoffView();
     updateFlowButtons();
@@ -1138,13 +1206,62 @@ void PipeWizardDialog::applyGrade(int index)
     if (index < kGradeCount - 1) {
         m_E->setText(fmt(kGrades[index].E, 0));
         m_nu->setText(fmt(kGrades[index].nu, 2));
-        m_allow->setText(fmt(kGrades[index].allow, 1));
+        m_yield->setText(fmt(kGrades[index].ReL, 1));
         m_allowSource->setCurrentIndex(index == 0 ? 0 : 1);
     } else {
         // 选“自定义”：保留当前数值，许用应力依据切换为用户输入
         m_allowSource->setCurrentIndex(2);
     }
     m_updatingUi = false;
+    applyAllowableSource();
+}
+
+void PipeWizardDialog::applyAllowableSource()
+{
+    if (!m_allowSource || !m_allow || !m_yield || !m_grade)
+        return;
+    const int sourceIdx = m_allowSource->currentIndex();
+    const int gradeIdx = m_grade->currentIndex();
+    if (sourceIdx == 2 || gradeIdx < 0 || gradeIdx >= kGradeCount - 1) {
+        // 用户输入 / 自定义牌号：允许手工填写许用应力与屈服强度
+        m_allow->setEnabled(true);
+        m_yield->setEnabled(gradeIdx == kGradeCount - 1 || sourceIdx == 2);
+        return;
+    }
+    const double ReL = kGrades[gradeIdx].ReL;
+    const double Rm = kGrades[gradeIdx].Rm;
+    double val = 0.0;
+    if (sourceIdx == 0) {
+        val = std::min(2.0 / 3.0 * ReL, 1.0 / 3.0 * Rm);
+    } else {
+        // GB/T 150 温度折减：20℃ 起按 50→100→150→200℃ 线性折减至 0.70
+        bool okT = false;
+        double tempC = normalizeNumberText(m_temperature ? m_temperature->text() : QStringLiteral("20")).toDouble(&okT);
+        if (!okT || !std::isfinite(tempC))
+            tempC = 20.0;
+        double factor = 1.0;
+        if (tempC <= 50.0)
+            factor = 1.0;
+        else if (tempC >= 200.0)
+            factor = 0.70;
+        else if (tempC <= 100.0)
+            factor = 1.0 - (tempC - 50.0) / 50.0 * 0.10;
+        else if (tempC <= 150.0)
+            factor = 0.90 - (tempC - 100.0) / 50.0 * 0.10;
+        else
+            factor = 0.80 - (tempC - 150.0) / 50.0 * 0.10;
+        val = std::min(ReL / 1.5, Rm / 2.7) * factor;
+    }
+    const bool prev = m_updatingUi;
+    m_updatingUi = true;
+    m_yield->setText(fmt(ReL, 1));
+    m_allow->setText(fmt(val, 1));
+    m_yield->setEnabled(false);
+    m_allow->setEnabled(false);
+    m_updatingUi = prev;
+    if (m_matStatus)
+        m_matStatus->setText(QStringLiteral("许用应力按“%1”自动计算：ReL=%2 MPa，Rm=%3 MPa → [σ]=%4 MPa")
+                                 .arg(m_allowSource->currentText(), fmt(ReL, 1), fmt(Rm, 1), fmt(val, 1)));
 }
 
 void PipeWizardDialog::updateSourceUnit()
@@ -1172,7 +1289,7 @@ void PipeWizardDialog::updateMediumInfo()
     m_rho = tab[idx].rho;
     m_mu = tab[idx].mu;
     m_pvKPa = tab[idx].pvKPa;
-    m_mediumInfo->setText(QStringLiteral("ρ = %1 kg/m³，μ = %2 Pa·s，饱和蒸气压 p_v = %3 kPa（绝压）")
+    m_mediumInfo->setText(QStringLiteral("20 ℃ 参考物性：ρ = %1 kg/m³，μ = %2 Pa·s，p_v = %3 kPa；计算时由 5 号液体库按温度插值")
                               .arg(fmt(m_rho, 1), QString::number(m_mu, 'e', 2), fmt(m_pvKPa, 2)));
 }
 
@@ -1370,8 +1487,11 @@ bool PipeWizardDialog::collectFluid(FluidCaseInput *out, PV::CheckResult &check)
     f.sourceType = PressureSourceType(qBound(0, m_sourceType->currentIndex(), 3));
 
     double pExt = 0.0, Q = 0.0, elbowCount = 0.0, elbowZeta = 0.0, otherZeta = 0.0, dz = 0.0;
+    double temperature = 20.0, roughness = 0.045;
     (void)readField(m_pExt, QStringLiteral("外部环境压力"), QStringLiteral("kPa"), 0.0, 10000.0, true, true, &pExt, check);
     (void)readField(m_Q, QStringLiteral("体积流量"), QStringLiteral("m³/h"), 0.0, 1.0e6, false, true, &Q, check);
+    (void)readField(m_temperature, QStringLiteral("介质温度"), QStringLiteral("℃"), -20.0, 200.0, true, true, &temperature, check);
+    (void)readField(m_roughness, QStringLiteral("管壁绝对粗糙度"), QStringLiteral("mm"), 0.0, 20.0, true, true, &roughness, check);
     const bool okN = readField(m_elbowCount, QStringLiteral("弯头数量"), QStringLiteral("个"), 0.0, 100.0, true, true, &elbowCount, check);
     (void)readField(m_elbowZeta, QStringLiteral("单个弯头ζ"), QString(), 0.0, 50.0, true, true, &elbowZeta, check);
     (void)readField(m_otherZeta, QStringLiteral("其他局部阻力"), QString(), 0.0, 100.0, true, true, &otherZeta, check);
@@ -1394,6 +1514,8 @@ bool PipeWizardDialog::collectFluid(FluidCaseInput *out, PV::CheckResult &check)
 
     markField(m_pExt, check, QStringLiteral("外部环境压力"));
     markField(m_Q, check, QStringLiteral("体积流量"));
+    markField(m_temperature, check, QStringLiteral("介质温度"));
+    markField(m_roughness, check, QStringLiteral("管壁绝对粗糙度"));
     markField(m_elbowCount, check, QStringLiteral("弯头数量"));
     markField(m_elbowZeta, check, QStringLiteral("单个弯头ζ"));
     markField(m_otherZeta, check, QStringLiteral("其他局部阻力"));
@@ -1403,10 +1525,21 @@ bool PipeWizardDialog::collectFluid(FluidCaseInput *out, PV::CheckResult &check)
     if (check.hasBlocker())
         return false;
 
+    const int medIdx = qBound(0, f.mediumIndex, int(sizeof(kMediumTMin) / sizeof(kMediumTMin[0])) - 1);
+    if (temperature < kMediumTMin[medIdx] || temperature > kMediumTMax[medIdx]) {
+        check.add(PV::ErrorCode::E001_OutOfRange, PV::Severity::Error, QStringLiteral("介质温度"),
+                  QStringLiteral("介质“%1”物性表温度范围为 %2~%3 ℃，当前 %4 ℃；请调整温度或更换介质")
+                      .arg(f.medium).arg(fmt(kMediumTMin[medIdx], 1), fmt(kMediumTMax[medIdx], 1), fmt(temperature, 1)), true);
+        markField(m_temperature, check, QStringLiteral("介质温度"));
+        return false;
+    }
+
+    f.temperatureC = temperature;
+    f.roughnessMm = roughness;
     f.pExtKPa = pExt;
     f.sourceValue = srcVal;
     f.Q = Q;
-    f.elbowCount = int(elbowCount);
+    f.elbowCount = int(std::llround(elbowCount));
     f.elbowZeta = elbowZeta;
     f.otherZeta = otherZeta;
     f.deltaZ = dz;
@@ -1575,12 +1708,14 @@ void PipeWizardDialog::refreshPreviewView()
 
     QStringList rows;
     rows << sec(QStringLiteral("计算条件"));
-    rows << row(QStringLiteral("介质与来源"), QStringLiteral("%1　·　%2").arg(f.medium, dataSource));
+    rows << row(QStringLiteral("介质与来源"), QStringLiteral("%1　·　T = %2 ℃　·　%3")
+                                            .arg(f.medium, fmt(f.temperatureC, 1), dataSource));
     rows << row(QStringLiteral("管道尺寸"), QStringLiteral("外径 %1 mm　·　壁厚 %2 mm　·　长度 %3 m　·　内径 %4 mm")
                                             .arg(fmt(g.D, 1), fmt(g.t, 1), fmt(g.L / 1000.0, 2), fmt(r.Di, 1)));
     rows << row(QStringLiteral("压力来源"), QStringLiteral("%1　·　体积流量 %2 m³/h").arg(srcDesc, fmt(f.Q, 2)));
-    rows << row(QStringLiteral("环境与高差"), QStringLiteral("外部环境压力 %1 kPa　·　出口相对入口高差 %2 m")
-                                          .arg(fmt(f.pExtKPa, 3), fmt(f.deltaZ, 2)));
+    rows << row(QStringLiteral("环境、粗糙度与高差"),
+                QStringLiteral("外部环境压力 %1 kPa　·　绝对粗糙度 ε = %2 mm　·　出口相对入口高差 Δz = %3 m")
+                    .arg(fmt(f.pExtKPa, 3), fmt(f.roughnessMm, 4), fmt(f.deltaZ, 2)));
     rows << sec(QStringLiteral("流动与压力损失"));
     rows << row(QStringLiteral("流速 / 流态"), QStringLiteral("%1 m/s　·　雷诺数 %2（%3）")
                                                 .arg(fmt(r.v, 4), QString::number(r.Re, 'f', 1), r.regime));
@@ -1821,6 +1956,9 @@ MaterialInput PipeWizardDialog::materialInput() const
     v = normalizeNumberText(m_allow->text()).toDouble(&ok);
     if (ok)
         m.allowable = v;
+    v = normalizeNumberText(m_yield ? m_yield->text() : QStringLiteral("0")).toDouble(&ok);
+    if (ok)
+        m.yieldStrength = v;
     m.grade = m_grade->currentText();
     m.allowableSource = m_allowSource->currentText();
     return m;
@@ -1837,6 +1975,8 @@ FluidCaseInput PipeWizardDialog::fluidInput() const
     f.rho = m_rho;
     f.mu = m_mu;
     f.pvKPa = m_pvKPa;
+    f.temperatureC = normalizeNumberText(m_temperature->text()).toDouble();
+    f.roughnessMm = normalizeNumberText(m_roughness->text()).toDouble();
     f.Q = normalizeNumberText(m_Q->text()).toDouble();
     f.elbowCount = int(normalizeNumberText(m_elbowCount->text()).toDouble());
     f.elbowZeta = normalizeNumberText(m_elbowZeta->text()).toDouble();
@@ -1878,20 +2018,38 @@ void PipeWizardDialog::appendLog(const QString &line)
 
 void PipeWizardDialog::updateFlowButtons()
 {
+    if (m_openBtn)
+        m_openBtn->setEnabled(!m_solverBusy);
     if (m_meshBtn) {
         m_meshBtn->setEnabled(!m_solverBusy);
         m_meshBtn->setText(QStringLiteral("生成网格"));
     }
-    const bool solveReady = m_meshReady && m_hasPreview && !m_paramsDirty && !m_solverBusy;
+    if (m_refineBtn) {
+        m_refineBtn->setEnabled(!m_solverBusy);
+        m_refineBtn->setToolTip(m_meshQualityChecked && !m_meshQuality.passed
+            ? QStringLiteral("当前网格质量不合格：点击按 h×0.7 重新划分（直管径向减半）")
+            : QStringLiteral("一键减小网格特征尺寸 h 重新划分并刷新质量检查"));
+    }
+    const bool qualityOk = m_meshReady && m_meshQualityChecked && m_meshQuality.passed;
+    const bool solveReady = qualityOk && m_hasPreview && !m_paramsDirty && !m_solverBusy;
     if (m_solveBtn) {
         m_solveBtn->setEnabled(solveReady);
         m_solveBtn->setText(m_solverBusy ? QStringLiteral("求解中…")
                                          : QStringLiteral("运行求解"));
         m_solveBtn->setToolTip(solveReady
             ? QStringLiteral("调用 4 号 PVSolver/CalculiX：写配置 → 求解 → 解析 frd/dat")
-            : (m_paramsDirty ? QStringLiteral("参数已修改，请先重新点击“计算压力”") : QStringLiteral("请先完成压力计算与网格生成")));
+            : (m_paramsDirty ? QStringLiteral("参数已修改，请先重新点击“计算压力”")
+                             : (m_meshReady && m_meshQualityChecked && !m_meshQuality.passed
+                                    ? QStringLiteral("网格质量不合格（硬门槛阻断）：请点击“加密重划”或调整网格 h")
+                                    : QStringLiteral("请先完成压力计算与网格生成"))));
     }
     const bool haveResult = m_solverDone && !m_resultCsvPath.isEmpty();
+    if (m_indepBtn) {
+        m_indepBtn->setEnabled(haveResult && !m_paramsDirty && !m_solverBusy);
+        m_indepBtn->setToolTip(haveResult && !m_paramsDirty && !m_solverBusy
+            ? QStringLiteral("以当前网格为基准，自动按 h/2 加密重划并再次求解，比较两套 max σ_vm（≤5% 通过）")
+            : QStringLiteral("需先完成一次求解，再执行 h 与 h/2 的网格无关性对照"));
+    }
     if (m_postBtn) {
         const bool cloudActive = m_postTab && m_workspaceTabs && m_workspaceTabs->currentWidget() == m_postTab;
         m_postBtn->setEnabled(cloudActive || (haveResult && !m_paramsDirty));
@@ -2039,7 +2197,7 @@ void PipeWizardDialog::onBuildMesh()
             failMesh(QStringLiteral("3 号建模失败"), QString::fromStdString(br.message));
             return;
         }
-        const double hTarget = std::max(0.5, g.t / 2.0); // Q-10：h 为壁厚方向径向单元高度，默认 t/2
+        const double hTarget = std::max(0.5, g.t / 2.0 / std::pow(2.0, m_meshRefineLevel)); // 默认 t/2；一键加密减半
         const PV::MeshParams mp = PV::PVModelBuilder::suggestParams(g.D, g.t, g.L, hTarget);
         if (!mp.valid) {
             failMesh(QStringLiteral("网格参数无效"),
@@ -2054,6 +2212,8 @@ void PipeWizardDialog::onBuildMesh()
     }
     PV::MeshQualityReport qr;
     const PV::BuildResult qres = PV::PVModelBuilder::assessMeshQuality(mesh, qr);
+    m_meshQuality = qr;
+    m_meshQualityChecked = true;
 
     m_modelInpPath = QDir(m_workDir).filePath(QStringLiteral("pipe_ui_model.inp"));
     const QString geomLabel = combined
@@ -2187,14 +2347,131 @@ void PipeWizardDialog::onBuildMesh()
                       .arg(fmt(mesh.hMm, 3)).arg(mesh.radialLayers));
     }
     appendLog(QStringLiteral("   网格质量：%1（degenerate=%2，maxVolume=%3 mm³，maxAspectRatio=%4，maxJacobian=%5）")
-                  .arg(qres.ok ? QStringLiteral("通过") : QStringLiteral("存在超阈值项"))
+                  .arg(qres.ok ? QStringLiteral("通过") : QStringLiteral("不合格·已硬门槛阻断求解"))
                   .arg(qr.degenerate).arg(fmt(qr.maxVolume, 1))
                   .arg(fmt(qr.maxAspectRatio, 2)).arg(fmt(qr.minJacobian, 2)));
+    if (!qres.ok) {
+        appendLog(QStringLiteral("   网格质量不合格明细：%1；请点击顶部“加密重划”或减小网格特征尺寸 h")
+                      .arg(QString::fromStdString(qres.message)));
+        if (m_banner)
+            m_banner->setText(QStringLiteral("<b>网格质量不合格</b>　<span style='color:#c0392b;'>%1。已阻断“运行求解”，请点击“加密重划”。</span>")
+                                  .arg(QString::fromStdString(qres.message).toHtmlEscaped()));
+        if (m_selfTest) {
+            m_selfTestFailed = true;
+            m_selfTestDone = true;
+            m_selfTestSummary = m_pipelineLog.join(QStringLiteral("\n"));
+        }
+    } else if (m_banner && !m_solverDone) {
+        m_banner->setText(QStringLiteral("<b>网格就绪</b>　质量检查通过（%1 节点 / %2 单元，h=%3 mm）")
+                              .arg(mesh.nodeCount()).arg(mesh.elementCount()).arg(fmt(mesh.hMm, 3)));
+    }
     appendLog(QStringLiteral("   模型片段：%1（*SURFACE inner_wall/left_end/right_end%2 / *NSET left_end,right_end%3）")
                   .arg(m_modelInpPath,
                        hasBranch ? QStringLiteral("/branch_end") : QString(),
                        hasBranch ? QStringLiteral(",branch_end") : QString()));
     updateFlowButtons();
+}
+
+void PipeWizardDialog::onRefineMesh()
+{
+    if (m_solverBusy)
+        return;
+    if (!validateStep(0, true))
+        return;
+    const PipeGeometry g = geometryInput();
+    m_indepPending = false;
+    if (g.hasBend || g.hasBranch) {
+        bool ok = false;
+        double h = normalizeNumberText(m_bendH->text()).toDouble(&ok);
+        if (!ok || h <= 0.0) {
+            QMessageBox::warning(this, QStringLiteral("网格尺寸无效"), QStringLiteral("请先填写有效的网格特征尺寸 h。"));
+            return;
+        }
+        const double hMin = g.hasBranch ? 8.0 : 12.0;
+        const double nh = std::max(hMin, h * 0.7);
+        if (nh >= h - 0.05) {
+            QMessageBox::information(this, QStringLiteral("已达到最小网格尺寸"),
+                                     QStringLiteral("当前 h=%1 mm 已接近建议下限 %2 mm；继续加密会显著增加单元与求解时间。")
+                                         .arg(fmt(h, 1), fmt(hMin, 1)));
+            return;
+        }
+        m_bendH->setText(fmt(nh, 1));
+        appendLog(QStringLiteral("网格质量闭环：一键加密重划 h %1 → %2 mm").arg(fmt(h, 1), fmt(nh, 1)));
+    } else {
+        if (m_meshRefineLevel >= 3) {
+            QMessageBox::information(this, QStringLiteral("已达到加密上限"),
+                                     QStringLiteral("直管径向网格已加密 3 次（当前 h=%1 mm）。")
+                                         .arg(m_meshReady ? fmt(m_mesh.hMm, 3) : QStringLiteral("—")));
+            return;
+        }
+        ++m_meshRefineLevel;
+        appendLog(QStringLiteral("网格质量闭环：直管一键加密重划（径向层数 h→h/2，第 %1 级）").arg(m_meshRefineLevel));
+    }
+    onBuildMesh();
+}
+
+void PipeWizardDialog::onMeshIndependence()
+{
+    if (m_solverBusy)
+        return;
+    if (!m_solverDone || m_resultCsvPath.isEmpty() || m_paramsDirty) {
+        QMessageBox::information(this, QStringLiteral("需基准结果"),
+                                 QStringLiteral("请先用当前网格完成一次“运行求解”，再做 h 与 h/2 网格无关性对照。"));
+        return;
+    }
+    if (!m_meshReady || !m_meshQualityChecked || !m_meshQuality.passed) {
+        QMessageBox::information(this, QStringLiteral("网格未就绪"),
+                                 QStringLiteral("当前网格未通过质量门槛，请先“加密重划”到质量合格。"));
+        return;
+    }
+    if (m_mesh.elementCount() > 120000) {
+        QMessageBox::information(this, QStringLiteral("h/2 规模过大"),
+                                 QStringLiteral("当前网格已有 %1 个单元，按 h/2 加密预计超过 60 万单元，单次求解时间过长；"
+                                                "建议先增大 h 再建立基准结果。").arg(m_mesh.elementCount()));
+        return;
+    }
+    const PipeGeometry g = geometryInput();
+    m_indepBaseSigma = m_solverJson.value(QStringLiteral("max_von_mises_stress_MPa")).toDouble();
+    m_indepBaseH = m_mesh.hMm;
+    m_indepBaseNodes = m_mesh.nodeCount();
+    m_indepBaseElems = m_mesh.elementCount();
+    m_indepBaseCsvPath = m_resultCsvPath;
+    m_indepBaseValidSigma = maxSigmaEffective(m_indepBaseCsvPath, g.L);
+    appendLog(QStringLiteral("网格无关性对照：基准 h=%1 mm，%2 节点 / %3 单元，max σ_vm=%4 MPa；开始按 h/2 重划并求解…")
+                  .arg(fmt(m_indepBaseH, 3)).arg(m_indepBaseNodes).arg(m_indepBaseElems)
+                  .arg(fmt(m_indepBaseSigma, 2)));
+    m_indepPending = true;
+    if (g.hasBend || g.hasBranch) {
+        bool ok = false;
+        const double h = normalizeNumberText(m_bendH->text()).toDouble(&ok);
+        if (!ok || h <= 0.0) {
+            m_indepPending = false;
+            QMessageBox::warning(this, QStringLiteral("网格尺寸无效"), QStringLiteral("请先填写有效的网格特征尺寸 h。"));
+            return;
+        }
+        const double hMin = g.hasBranch ? 8.0 : 12.0;
+        const double nh = std::max(hMin, h * 0.5);
+        if (nh >= h - 0.05) {
+            m_indepPending = false;
+            QMessageBox::information(this, QStringLiteral("已到网格下限"),
+                                     QStringLiteral("当前 h=%1 mm 已到达建议下限，无法继续按 h/2 加密。").arg(fmt(h, 1)));
+            return;
+        }
+        m_bendH->setText(fmt(nh, 1));
+    } else {
+        if (m_meshRefineLevel >= 3) {
+            m_indepPending = false;
+            QMessageBox::information(this, QStringLiteral("已到加密上限"), QStringLiteral("直管径向网格已加密 3 次，无法再按 h/2 加密。"));
+            return;
+        }
+        ++m_meshRefineLevel;
+    }
+    onBuildMesh();
+    if (!m_meshReady || !m_meshQuality.passed) {
+        m_indepPending = false;
+        return;
+    }
+    onRunSolver();
 }
 
 void PipeWizardDialog::onRunSolver()
@@ -2218,7 +2495,9 @@ void PipeWizardDialog::onRunSolver()
     ensureWorkDir();
 
     const double netPressure = std::max(0.0, m_lastFluid.pGaugeIn); // 结构侧净压 Δp（= p_abs − p_ext）
-    const double yieldEstimate = std::max(mat.allowable * 1.5, 1.0); // 界面未收集屈服强度，按 1.5×[σ] 估算（见版本说明）
+    const double yieldEstimate = mat.yieldStrength > 0.0
+        ? mat.yieldStrength
+        : std::max(mat.allowable * 1.5, 1.0); // 自定义未填屈服强度时保留 1.5×[σ] 回退
     QJsonObject project;
     project.insert(QStringLiteral("project_id"), QStringLiteral("PIPE-UI-001"));
     project.insert(QStringLiteral("project_name"), QStringLiteral("压力管道应力分析（PVUI 联调）"));
@@ -2259,6 +2538,24 @@ void PipeWizardDialog::onRunSolver()
     lc.insert(QStringLiteral("case_name"), QStringLiteral("流体工况净压"));
     lc.insert(QStringLiteral("active"), true);
     lc.insert(QStringLiteral("internal_pressure_MPa"), netPressure);
+    {
+        // V2-P0-01：把 5 号 PVFluid 的逐段压力分布传给 4 号，按面心里程插值施加；无 rows 时回退单一净压。
+        const QJsonArray rows = m_fluidResult.raw.value(QStringLiteral("rows")).toArray();
+        QJsonArray profPts;
+        for (const QJsonValue &v : rows) {
+            const QJsonObject r = v.toObject();
+            QJsonObject pt;
+            pt.insert(QStringLiteral("s_m"), r.value(QStringLiteral("x_m")).toDouble());
+            pt.insert(QStringLiteral("p_g_MPa"), r.value(QStringLiteral("p_g_mpa")).toDouble());
+            profPts.append(pt);
+        }
+        if (profPts.size() >= 2) {
+            QJsonObject profile;
+            profile.insert(QStringLiteral("source"), QStringLiteral("PVFluid"));
+            profile.insert(QStringLiteral("points"), profPts);
+            lc.insert(QStringLiteral("pressure_profile"), profile);
+        }
+    }
     if (g.hasBend || hasBranch) {
         // 弯管/三通采用 configured 模式：内壁 + 端面环形端面施加压力，管端按封闭端盖等效推力处理，左端面全固定。
         const double innerD = std::max(1.0, g.D - 2.0 * g.t);
@@ -2403,6 +2700,52 @@ void PipeWizardDialog::onSolverFinished(const QJsonObject &result)
                               .arg(fmt(result.value(QStringLiteral("max_von_mises_stress_MPa")).toDouble(), 2),
                                    fmt(result.value(QStringLiteral("max_displacement_mm")).toDouble(), 4)));
     updateFlowButtons();
+    if (m_selfTest && qEnvironmentVariableIntValue("PV_SELFTEST_INDEP") == 1
+        && !m_selfTestIndepStarted && !m_indepPending) {
+        m_selfTestIndepStarted = true;
+        appendLog(QStringLiteral("自测：触发网格无关性对照（h → h/2）"));
+        onMeshIndependence();
+        return;
+    }
+    if (m_indepPending) {
+        m_indepPending = false;
+        const double newSigma = result.value(QStringLiteral("max_von_mises_stress_MPa")).toDouble();
+        const double relPct = std::fabs(newSigma - m_indepBaseSigma) / std::max(std::fabs(newSigma), 1e-9) * 100.0;
+        const double newValidSigma = maxSigmaEffective(m_resultCsvPath, geometryInput().L);
+        const double validRelPct = (m_indepBaseValidSigma > 0.0 && newValidSigma > 0.0)
+            ? std::fabs(newValidSigma - m_indepBaseValidSigma) / std::max(std::fabs(newValidSigma), 1e-9) * 100.0
+            : 100.0;
+        const bool globalPass = relPct <= 5.0;
+        const bool validPass = m_indepBaseValidSigma > 0.0 && newValidSigma > 0.0 && validRelPct <= 5.0;
+        const bool pass = globalPass || validPass;
+        const QString modeNote = globalPass
+            ? QStringLiteral("按全局 max σ_vm 判定通过")
+            : (validPass ? QStringLiteral("全局最大值位于左端固定约束边界层（网格敏感），按有效区（剔除 z<5%L）max σ_vm 判定通过")
+                         : QStringLiteral("全局与有效区相对差均超过 5%"));
+        QString summary = QStringLiteral(
+            "网格无关性对照结果\n\n"
+            "基准网格：h=%1 mm，%2 节点 / %3 单元，全局 max σ_vm=%4 MPa（有效区 %5 MPa）\n"
+            "加密网格：h=%6 mm，%7 节点 / %8 单元，全局 max σ_vm=%9 MPa（有效区 %10 MPa）\n"
+            "相对差：全局 %11 %，有效区 %12 %（判据 ≤ 5%）\n"
+            "判定：%13\n%14")
+            .arg(fmt(m_indepBaseH, 3)).arg(m_indepBaseNodes).arg(m_indepBaseElems)
+            .arg(fmt(m_indepBaseSigma, 2), fmt(m_indepBaseValidSigma, 2))
+            .arg(fmt(m_mesh.hMm, 3)).arg(m_mesh.nodeCount()).arg(m_mesh.elementCount())
+            .arg(fmt(newSigma, 2), fmt(newValidSigma, 2))
+            .arg(fmt(relPct, 2), fmt(validRelPct, 2),
+                 pass ? QStringLiteral("网格无关性通过") : QStringLiteral("网格无关性未通过"), modeNote);
+        QString flat = summary;
+        flat.replace(QStringLiteral("\n\n"), QStringLiteral("；")).replace(QStringLiteral("\n"), QStringLiteral("；"));
+        appendLog(QStringLiteral("网格无关性对照：%1").arg(flat));
+        if (m_banner)
+            m_banner->setText(QStringLiteral("<b>网格无关性%1</b>　<span style='color:%2;'>h=%3→%4 mm，有效区 max σ_vm %5→%6 MPa，相对差 %7%</span>")
+                                  .arg(pass ? QStringLiteral("通过") : QStringLiteral("未通过"),
+                                       pass ? QStringLiteral("#1c7a3a") : QStringLiteral("#c0392b"),
+                                       fmt(m_indepBaseH, 2), fmt(m_mesh.hMm, 2),
+                                       fmt(m_indepBaseValidSigma, 2), fmt(newValidSigma, 2), fmt(validRelPct, 2)));
+        if (!m_selfTest)
+            QMessageBox::information(this, QStringLiteral("网格无关性对照"), summary);
+    }
     if (m_selfTest) {
         if (m_resultCsvPath.isEmpty()) {
             m_selfTestFailed = true;
@@ -2419,6 +2762,28 @@ void PipeWizardDialog::onSolverFinished(const QJsonObject &result)
                 m_selfTestFailed = true;
             }
             onExport();
+            if (qEnvironmentVariableIntValue("PV_SELFTEST_OPEN") == 1) {
+                const double beforeSigma = ps.maxSigmaEq;
+                const QString h5 = QDir(m_workDir).filePath(QStringLiteral("export/pipe_ui_project.h5"));
+                const bool opened = loadProjectFile(h5);
+                PostResultSet ps2;
+                const PostStatus pst2 = opened ? readResultFile(m_resultCsvPath, ps2) : PostStatus{};
+                if (opened && pst2.ok() && std::fabs(ps2.maxSigmaEq - beforeSigma) <= 0.01) {
+                    onOpenPost();
+                    if (m_postWindow && !m_postWindow->resultSet().nodes.isEmpty()) {
+                        appendLog(QStringLiteral("自测：打开工程往返校验通过（max σ_vm %1 → %2 MPa，网格 %3 单元，云图 %4 节点）")
+                                      .arg(fmt(beforeSigma, 2), fmt(ps2.maxSigmaEq, 2)).arg(m_mesh.elementCount())
+                                      .arg(m_postWindow->resultSet().nodes.size()));
+                    } else {
+                        appendLog(QStringLiteral("自测：打开工程后云图加载失败"));
+                        m_selfTestFailed = true;
+                    }
+                } else {
+                    appendLog(QStringLiteral("自测：打开工程往返校验失败（导出 %1 MPa，读回 %2 MPa）")
+                                  .arg(fmt(beforeSigma, 2)).arg(fmt(ps2.maxSigmaEq, 2)));
+                    m_selfTestFailed = true;
+                }
+            }
         }
         m_selfTestSummary = m_pipelineLog.join(QStringLiteral("\n"));
         m_selfTestDone = true;
@@ -2541,6 +2906,262 @@ void PipeWizardDialog::onOpenPost()
         m_statusLabel->setText(QStringLiteral("三维应力云图 · 可旋转/缩放模型，切换分量或色带；点击“← 返回建模工作台”回到主界面"));
 }
 
+void PipeWizardDialog::onOpenProject()
+{
+    if (m_solverBusy)
+        return;
+    const QString initialDir = m_lastExportDir.isEmpty()
+        ? QDir(m_workDir.isEmpty() ? QDir::tempPath() : m_workDir).filePath(QStringLiteral("export"))
+        : m_lastExportDir;
+    const QString path = QFileDialog::getOpenFileName(
+        this, QStringLiteral("打开工程文件"), initialDir,
+        QStringLiteral("压力管道工程 (*_project.h5 *.h5 *.hdf5);;所有文件 (*.*)"));
+    if (path.isEmpty())
+        return;
+    loadProjectFile(path);
+}
+
+bool PipeWizardDialog::loadProjectFile(const QString &h5Path)
+{
+    PVProj::ProjectData d;
+    const PVProj::ProjectIoResult lr = PVProj::PVProjectIO::load(h5Path, &d);
+    if (!lr.ok()) {
+        const QString msg = QStringLiteral("读取工程失败 [%1]：%2").arg(lr.codeString(), lr.message);
+        appendLog(msg);
+        if (!m_selfTest)
+            QMessageBox::warning(this, QStringLiteral("打开工程失败"), msg);
+        return false;
+    }
+    QString base = h5Path;
+    if (base.endsWith(QStringLiteral("_project.h5")))
+        base.chop(QStringLiteral("_project.h5").size());
+    else if (base.contains(QLatin1Char('.')))
+        base = base.left(base.lastIndexOf(QLatin1Char('.')));
+    const QString statePath = base + QStringLiteral("_ui_state.json");
+    QJsonObject st;
+    if (QFileInfo::exists(statePath)) {
+        QFile f(statePath);
+        if (f.open(QIODevice::ReadOnly)) {
+            const QJsonDocument doc = QJsonDocument::fromJson(f.readAll());
+            if (doc.isObject())
+                st = doc.object();
+        }
+    }
+    auto stDouble = [&st](const QString &key, double fallback) {
+        const QJsonValue v = st.value(key);
+        return v.isDouble() ? v.toDouble() : fallback;
+    };
+    auto stInt = [&st](const QString &key, int fallback) {
+        const QJsonValue v = st.value(key);
+        return v.isDouble() ? int(std::llround(v.toDouble())) : fallback;
+    };
+    auto stBool = [&st](const QString &key, bool fallback) {
+        const QJsonValue v = st.value(key);
+        return v.isBool() ? v.toBool() : fallback;
+    };
+
+    ensureWorkDir();
+    m_updatingUi = true;
+
+    // ---- 恢复几何参数（HDF5 六组为底，_ui_state.json 补 V2 扩展字段）----
+    int elbowCount = 0, teeCount = 0;
+    double firstAngle = 90.0, firstRb = 0.0;
+    for (const PVProj::FittingRow &fit : d.geometry.fittings) {
+        if (fit.type.compare(QStringLiteral("elbow"), Qt::CaseInsensitive) == 0) {
+            if (elbowCount == 0) {
+                firstAngle = fit.angleDeg;
+                firstRb = fit.Rb_mm;
+            }
+            ++elbowCount;
+        } else if (fit.type.compare(QStringLiteral("tee"), Qt::CaseInsensitive) == 0) {
+            ++teeCount;
+        }
+    }
+    const double D = stDouble(QStringLiteral("D"), d.geometry.D_mm > 0.0 ? d.geometry.D_mm : 508.0);
+    const double t = stDouble(QStringLiteral("t"), d.geometry.t_mm > 0.0 ? d.geometry.t_mm : 10.0);
+    const double L = stDouble(QStringLiteral("L"), d.geometry.L_mm > 0.0 ? d.geometry.L_mm : 5000.0);
+    const bool bendOn = stBool(QStringLiteral("bendEnabled"), elbowCount > 0);
+    const bool branchOn = stBool(QStringLiteral("branchEnabled"), teeCount > 0);
+    m_D->setText(fmt(D, 2));
+    m_t->setText(fmt(t, 2));
+    m_L->setText(fmt(L, 2));
+    m_bendEnabled->setChecked(bendOn);
+    m_bendCount->setCurrentIndex(qBound(0, stInt(QStringLiteral("bendCount"), std::max(1, elbowCount)) - 1, 2));
+    m_bendAngle->setText(fmt(stDouble(QStringLiteral("bendAngle"), elbowCount > 0 ? firstAngle : 90.0), 1));
+    m_bendRb->setText(fmt(stDouble(QStringLiteral("bendRb"), (elbowCount > 0 && firstRb > 0.0) ? firstRb : 1.5 * D), 2));
+    m_bendSpacing->setText(fmt(stDouble(QStringLiteral("bendSpacing"), 400.0), 2));
+    m_bendH->setText(fmt(stDouble(QStringLiteral("bendH"), (d.mesh.h_mm > 0.0 && (bendOn || branchOn)) ? d.mesh.h_mm : 100.0), 2));
+    m_hasBranch->setChecked(branchOn);
+    m_branchDb->setText(fmt(stDouble(QStringLiteral("branchDb"), 108.0), 2));
+    m_branchTb->setText(fmt(stDouble(QStringLiteral("branchTb"), 6.0), 2));
+    m_branchLb->setText(fmt(stDouble(QStringLiteral("branchLb"), 1000.0), 2));
+    m_branchZ->setText(fmt(stDouble(QStringLiteral("branchZ"), 0.45 * L), 2));
+    updateGeometryControls();
+
+    // ---- 恢复材料 ----
+    const QString gradeName = st.value(QStringLiteral("grade")).toString(d.material.name);
+    const int gradeIdx = m_grade->findText(gradeName);
+    m_grade->setCurrentIndex(gradeIdx >= 0 ? gradeIdx : kGradeCount - 1);
+    m_E->setText(fmt(stDouble(QStringLiteral("E"), d.material.E_MPa), 2));
+    m_nu->setText(fmt(stDouble(QStringLiteral("nu"), d.material.nu), 4));
+    m_yield->setText(fmt(stDouble(QStringLiteral("yieldStrength"), std::max(1.0, 1.5 * d.material.allowable_MPa)), 2));
+    m_allow->setText(fmt(stDouble(QStringLiteral("allowable"), d.material.allowable_MPa), 3));
+    const QString srcText = st.value(QStringLiteral("allowableSourceText")).toString(d.material.allowableSource);
+    int srcIdx = m_allowSource->findText(srcText);
+    if (srcIdx < 0) {
+        if (st.contains(QStringLiteral("allowableSourceIndex")))
+            srcIdx = qBound(0, stInt(QStringLiteral("allowableSourceIndex"), 2), 2);
+        else if (srcText.contains(QStringLiteral("B31.3"), Qt::CaseInsensitive))
+            srcIdx = 0;
+        else if (srcText.contains(QStringLiteral("GB/T 150"), Qt::CaseInsensitive))
+            srcIdx = 1;
+        else
+            srcIdx = 2;
+    }
+    m_allowSource->setCurrentIndex(srcIdx);
+    m_allow->setEnabled(srcIdx == 2 || m_grade->currentIndex() == kGradeCount - 1);
+    m_yield->setEnabled(srcIdx == 2 || m_grade->currentIndex() == kGradeCount - 1);
+
+    // ---- 恢复流体工况 ----
+    const int mediumIdx = qBound(0, stInt(QStringLiteral("mediumIndex"), -1), std::max(0, m_medium->count() - 1));
+    if (st.contains(QStringLiteral("mediumIndex")) && m_medium->count() > 0)
+        m_medium->setCurrentIndex(mediumIdx);
+    else {
+        const int found = m_medium->findText(d.fluidCase.medium);
+        m_medium->setCurrentIndex(found >= 0 ? found : 0);
+    }
+    updateMediumInfo();
+    m_pExt->setText(fmt(stDouble(QStringLiteral("pExtKPa"), d.fluidCase.p_ext_MPa * 1000.0), 4));
+    int sourceIdx = 3;
+    const QString srcType = d.fluidCase.sourceType;
+    if (srcType == QLatin1String("pump_head_H"))
+        sourceIdx = 0;
+    else if (srcType == QLatin1String("tank_level_h"))
+        sourceIdx = 1;
+    else if (srcType == QLatin1String("inlet_pressure"))
+        sourceIdx = 2;
+    else if (srcType == QLatin1String("outlet_to_ambient"))
+        sourceIdx = 3;
+    m_sourceType->setCurrentIndex(qBound(0, stInt(QStringLiteral("sourceType"), sourceIdx), 3));
+    m_sourceValue->setText(fmt(stDouble(QStringLiteral("sourceValue"), d.fluidCase.sourceValue), 4));
+    updateSourceUnit();
+    m_Q->setText(fmt(stDouble(QStringLiteral("Q"), d.fluidCase.Q_m3_h), 3));
+    m_temperature->setText(fmt(stDouble(QStringLiteral("temperatureC"), d.fluidCase.T > 0.0 ? d.fluidCase.T : 20.0), 2));
+    m_roughness->setText(fmt(stDouble(QStringLiteral("roughnessMm"), 0.045), 4));
+    m_elbowCount->setText(fmt(stDouble(QStringLiteral("elbowCount"), std::max(1, elbowCount)), 0));
+    m_elbowZeta->setText(fmt(stDouble(QStringLiteral("elbowZeta"), 0.3), 4));
+    m_otherZeta->setText(fmt(stDouble(QStringLiteral("otherZeta"), branchOn ? 1.5 : 0.0), 4));
+    m_dz->setText(fmt(stDouble(QStringLiteral("deltaZ"), 0.0), 3));
+    m_meshRefineLevel = stInt(QStringLiteral("meshRefineLevel"), 0);
+    m_updatingUi = false;
+
+    // ---- 恢复网格与质量信息 ----
+    m_mesh = PV::MeshData{};
+    for (double v : d.mesh.nodes) m_mesh.nodes.push_back(v);
+    for (int v : d.mesh.nodeIds) m_mesh.nodeIds.push_back(v);
+    for (int v : d.mesh.elements) m_mesh.elements.push_back(v);
+    for (int v : d.mesh.elementIds) m_mesh.elementIds.push_back(v);
+    for (int v : d.mesh.innerFaces) m_mesh.innerFaces.push_back(v);
+    for (int v : d.mesh.endFaces) m_mesh.endFaces.push_back(v);
+    m_mesh.hMm = d.mesh.h_mm;
+    m_mesh.radialLayers = d.mesh.radialLayers;
+    m_mesh.nodesPerElement = d.mesh.nodesPerElement > 0 ? d.mesh.nodesPerElement : 8;
+    m_mesh.elementType = d.mesh.elementType.toStdString();
+    m_mesh.hFeatureSize = (m_mesh.elementType == "C3D4" || m_mesh.elementType == "C3D10");
+    m_mesh.secondOrder = (m_mesh.nodesPerElement == 10);
+    m_meshQuality = PV::MeshQualityReport{};
+    if (!m_mesh.nodes.empty() && !m_mesh.elements.empty())
+        PV::PVModelBuilder::assessMeshQuality(m_mesh, m_meshQuality);
+    m_meshQualityChecked = !m_mesh.elements.empty();
+    m_meshReady = !m_mesh.elements.empty();
+
+    // 写出可被 6 号后处理读取的模型片段与结果 CSV
+    PV::PVModelBuilder loaderBuilder;
+    m_modelInpPath = QDir(m_workDir).filePath(QStringLiteral("pipe_ui_model.inp"));
+    loaderBuilder.exportModelInp(m_mesh, m_modelInpPath.toStdString());
+    m_resultCsvPath = QDir(m_workDir).filePath(QStringLiteral("opened_result.csv"));
+    QString csvErr;
+    if (!PVProj::PVReportWriter::writeResultCsv(d, m_resultCsvPath, &csvErr)) {
+        appendLog(QStringLiteral("打开工程：结果 CSV 重建失败：%1").arg(csvErr));
+        m_resultCsvPath.clear();
+    }
+
+    // ---- 恢复流体预览与结果摘要 ----
+    FluidPreviewResult fr;
+    fr.computed = true;
+    fr.Di = std::max(1.0, D - 2.0 * t);
+    fr.v = d.fluidCase.v_m_s;
+    fr.Re = d.fluidCase.Re;
+    fr.lambda = d.fluidCase.lambda;
+    fr.regime = d.fluidCase.regime;
+    fr.dpF_MPa = d.fluidCase.delta_pf_Pa / 1.0e6;
+    fr.dpM_MPa = d.fluidCase.delta_pm_Pa / 1.0e6;
+    fr.dpTotal_MPa = d.fluidCase.delta_p_total_Pa / 1.0e6;
+    if (!d.pressure.rows.isEmpty()) {
+        const PVProj::PressureRow &r0 = d.pressure.rows.first();
+        const PVProj::PressureRow &r1 = d.pressure.rows.last();
+        fr.pAbsIn = r0.p_abs_MPa;
+        fr.pAbsOut = r1.p_abs_MPa;
+        fr.pGaugeIn = r0.p_g_MPa;
+        fr.pGaugeOut = r1.p_g_MPa;
+        fr.pAbsMin = d.fluidCase.p_abs_min_MPa > 0.0 ? d.fluidCase.p_abs_min_MPa : r0.p_abs_MPa;
+        QJsonArray rows;
+        for (const PVProj::PressureRow &pr : d.pressure.rows) {
+            QJsonObject o;
+            o.insert(QStringLiteral("x_m"), pr.x_m);
+            o.insert(QStringLiteral("p_abs_mpa"), pr.p_abs_MPa);
+            o.insert(QStringLiteral("p_g_mpa"), pr.p_g_MPa);
+            o.insert(QStringLiteral("dp_mpa"), pr.dp_MPa);
+            rows.append(o);
+        }
+        m_fluidResult.raw = QJsonObject{{QStringLiteral("rows"), rows}};
+    } else {
+        m_fluidResult.raw = QJsonObject();
+        fr.pAbsIn = d.fluidCase.p_ext_MPa;
+        fr.pGaugeIn = 0.0;
+    }
+    fr.cavitationRisk = d.fluidCase.cavitation;
+    fr.externalPressureWarn = d.fluidCase.externalPressure;
+    fr.cavitationMargin = d.fluidCase.cavitation_margin_MPa;
+    fr.warnings = d.result.warnings;
+    m_hasPreview = true;
+    m_lastFluid = fr;
+    m_fluidResult.ok = true;
+    m_fluidResult.official = true;
+    m_fluidResult.preview = fr;
+
+    m_solverDone = !d.result.sigmaEq.isEmpty() && !m_resultCsvPath.isEmpty();
+    m_solverJson = QJsonObject{
+        {QStringLiteral("max_von_mises_stress_MPa"), d.result.maxSigmaEq_MPa},
+        {QStringLiteral("max_displacement_mm"), d.result.maxDeflection_mm},
+        {QStringLiteral("nodal_file"), m_resultCsvPath},
+        {QStringLiteral("opened_from"), h5Path}
+    };
+    m_paramsDirty = false;
+    m_meshQualityChecked = m_meshReady;
+    m_indepPending = false;
+
+    if (m_modelView && m_meshReady) {
+        m_modelView->setMesh(m_mesh);
+        m_modelView->setInfoText(QStringLiteral("已从工程文件恢复 · D=%1 · t=%2 · L=%3 mm · %4 节点 / %5 单元 · h=%6 mm")
+                                     .arg(fmt(D, 1), fmt(t, 1), fmt(L, 1))
+                                     .arg(m_mesh.nodeCount()).arg(m_mesh.elementCount()).arg(fmt(m_mesh.hMm, 3)));
+    }
+    refreshPreviewView();
+    refreshHandoffView();
+    updateFlowButtons();
+    appendLog(QStringLiteral("打开工程：%1（%2 节点 / %3 单元，max σ_vm=%4 MPa，%5）%6")
+                  .arg(h5Path).arg(m_mesh.nodeCount()).arg(m_mesh.elementCount())
+                  .arg(fmt(d.result.maxSigmaEq_MPa, 2))
+                  .arg(m_solverDone ? QStringLiteral("结果已恢复，可直接查看应力云图") : QStringLiteral("无结果数据"))
+                  .arg(st.isEmpty() ? QStringLiteral("（未找到界面状态 JSON，按 HDF5 六组恢复）") : QString()));
+    if (m_banner)
+        m_banner->setText(QStringLiteral("<b>工程已打开</b>　参数、三维模型、结果与后处理均已恢复；可直接点击“应力云图”核对云图与报告数值。"));
+    if (m_statusLabel)
+        m_statusLabel->setText(QStringLiteral("已打开 %1").arg(QFileInfo(h5Path).fileName()));
+    return true;
+}
+
 void PipeWizardDialog::onExport()
 {
     if (!m_solverDone || m_resultCsvPath.isEmpty()) {
@@ -2604,7 +3225,7 @@ void PipeWizardDialog::onExport()
     req.allowable_MPa = mat.allowable;
     req.allowableSource = mat.allowableSource;
     req.medium = fc.medium;
-    req.T = 20.0;
+    req.T = fc.temperatureC;
     req.rho_kg_m3 = fc.rho;
     req.mu_Pa_s = fc.mu;
     req.pv_kPa = fc.pvKPa;
@@ -2708,12 +3329,55 @@ void PipeWizardDialog::onExport()
             QMessageBox::warning(this, QStringLiteral("导出失败"), outcome.error);
         return;
     }
+    QJsonObject uiState;
+    uiState.insert(QStringLiteral("D"), g.D);
+    uiState.insert(QStringLiteral("t"), g.t);
+    uiState.insert(QStringLiteral("L"), g.L);
+    uiState.insert(QStringLiteral("bendEnabled"), g.hasBend);
+    uiState.insert(QStringLiteral("bendCount"), g.hasBend ? g.bendCount : 1);
+    uiState.insert(QStringLiteral("bendAngle"), g.bendAngleDeg);
+    uiState.insert(QStringLiteral("bendRb"), g.bendRb);
+    uiState.insert(QStringLiteral("bendSpacing"), g.bendSpacing);
+    uiState.insert(QStringLiteral("bendH"), normalizeNumberText(m_bendH->text()).toDouble());
+    uiState.insert(QStringLiteral("branchEnabled"), g.hasBranch);
+    uiState.insert(QStringLiteral("branchDb"), g.branchDb);
+    uiState.insert(QStringLiteral("branchTb"), g.branchTb);
+    uiState.insert(QStringLiteral("branchLb"), g.branchLb);
+    uiState.insert(QStringLiteral("branchZ"), g.branchZ);
+    uiState.insert(QStringLiteral("grade"), mat.grade);
+    uiState.insert(QStringLiteral("E"), mat.E);
+    uiState.insert(QStringLiteral("nu"), mat.nu);
+    uiState.insert(QStringLiteral("yieldStrength"), mat.yieldStrength);
+    uiState.insert(QStringLiteral("allowable"), mat.allowable);
+    uiState.insert(QStringLiteral("allowableSourceText"), mat.allowableSource);
+    uiState.insert(QStringLiteral("allowableSourceIndex"), m_allowSource ? m_allowSource->currentIndex() : 2);
+    uiState.insert(QStringLiteral("mediumIndex"), fc.mediumIndex);
+    uiState.insert(QStringLiteral("pExtKPa"), fc.pExtKPa);
+    uiState.insert(QStringLiteral("sourceType"), int(fc.sourceType));
+    uiState.insert(QStringLiteral("sourceValue"), fc.sourceValue);
+    uiState.insert(QStringLiteral("Q"), fc.Q);
+    uiState.insert(QStringLiteral("temperatureC"), fc.temperatureC);
+    uiState.insert(QStringLiteral("roughnessMm"), fc.roughnessMm);
+    uiState.insert(QStringLiteral("elbowCount"), fc.elbowCount);
+    uiState.insert(QStringLiteral("elbowZeta"), fc.elbowZeta);
+    uiState.insert(QStringLiteral("otherZeta"), fc.otherZeta);
+    uiState.insert(QStringLiteral("deltaZ"), fc.deltaZ);
+    uiState.insert(QStringLiteral("meshRefineLevel"), m_meshRefineLevel);
+    const QString statePath = QDir(req.outputDir).filePath(req.jobName + QStringLiteral("_ui_state.json"));
+    {
+        QFile sf(statePath);
+        if (sf.open(QIODevice::WriteOnly | QIODevice::Truncate))
+            sf.write(QJsonDocument(uiState).toJson(QJsonDocument::Indented));
+    }
+    QStringList writtenFiles = outcome.writtenFiles;
+    if (QFileInfo::exists(statePath))
+        writtenFiles << statePath;
     appendLog(QStringLiteral("7 号 PVProject 导出完成（%1）：").arg(req.outputDir));
-    for (const QString &file : outcome.writtenFiles)
+    for (const QString &file : writtenFiles)
         appendLog(QStringLiteral("   ✔ %1").arg(file));
     if (!m_selfTest)
         QMessageBox::information(this, QStringLiteral("导出完成"),
-                                 QStringLiteral("已生成：\n%1").arg(outcome.writtenFiles.join(QStringLiteral("\n"))));
+                                 QStringLiteral("已生成：\n%1").arg(writtenFiles.join(QStringLiteral("\n"))));
 }
 
 void PipeWizardDialog::runSelfTest()
@@ -2721,6 +3385,7 @@ void PipeWizardDialog::runSelfTest()
     m_selfTest = true;
     m_selfTestDone = false;
     m_selfTestFailed = false;
+    m_selfTestIndepStarted = false;
     m_selfTestSummary.clear();
     if (qEnvironmentVariableIntValue("PV_SELFTEST_BEND") == 1 && m_bendEnabled) {
         m_updatingUi = true;
@@ -2787,6 +3452,33 @@ void PipeWizardDialog::runSelfTest()
     const QByteArray qOverride = qgetenv("PV_SELFTEST_Q");
     if (!qOverride.isEmpty() && m_Q)
         m_Q->setText(QString::fromLocal8Bit(qOverride));
+    if (qEnvironmentVariableIntValue("PV_SELFTEST_PUMP") == 1) {
+        m_sourceType->setCurrentIndex(0); // 泵扬程 H
+        m_sourceValue->setText(QStringLiteral("408"));
+        updateSourceUnit();
+    }
+    const QByteArray lOverride = qgetenv("PV_SELFTEST_L");
+    if (!lOverride.isEmpty() && m_L)
+        m_L->setText(QString::fromLocal8Bit(lOverride));
+    const QByteArray hOverride = qgetenv("PV_SELFTEST_H");
+    if (!hOverride.isEmpty() && m_bendH)
+        m_bendH->setText(QString::fromLocal8Bit(hOverride));
+    const QByteArray tOverride = qgetenv("PV_SELFTEST_T");
+    if (!tOverride.isEmpty() && m_temperature)
+        m_temperature->setText(QString::fromLocal8Bit(tOverride));
+    const QByteArray epsOverride = qgetenv("PV_SELFTEST_EPS");
+    if (!epsOverride.isEmpty() && m_roughness)
+        m_roughness->setText(QString::fromLocal8Bit(epsOverride));
+    const QByteArray dzOverride = qgetenv("PV_SELFTEST_DZ");
+    if (!dzOverride.isEmpty() && m_dz)
+        m_dz->setText(QString::fromLocal8Bit(dzOverride));
+    const QByteArray medOverride = qgetenv("PV_SELFTEST_MEDIUM");
+    if (!medOverride.isEmpty() && m_medium) {
+        const int mi = m_medium->findText(QString::fromLocal8Bit(medOverride));
+        if (mi >= 0)
+            m_medium->setCurrentIndex(mi);
+        updateMediumInfo();
+    }
     if (!validateStep(0, false) || !validateStep(1, false) || !validateStep(2, false)) {
         m_selfTestFailed = true;
         m_selfTestDone = true;

@@ -34,7 +34,7 @@ python "src/OperatorsModel/calculix_solver.py" `
   --output "tests/CalculiX/runs/summary.json"
 ```
 
-接入流体压力表时，显式传入 CSV 和同名 JSON 侧车文件。当前只接受整表相同的净压，逐段压力梯度会被拒绝并返回 `PV-E005`。
+接入流体压力表时，显式传入 CSV 和同名 JSON 侧车文件。命令行的 `pressure_result` 接口当前只接受整表相同的净压；组件化的逐段压力通过配置 `load_cases[].pressure_profile` 传入（V2-P0-01，PVUI 已接入），求解器按面心沿管轴/单弯管中心线里程线性插值后逐面写入 `*DLOAD`。
 
 ```powershell
 python "src/OperatorsModel/calculix_solver.py" `
@@ -48,7 +48,7 @@ python "src/OperatorsModel/calculix_solver.py" `
 
 ## 输入与边界条件
 
-配置使用 N-mm-MPa，`internal_pressure_MPa` 表示作用于结构的净压 `p_abs - p_ext`。当前每个任务只接受一个启用工况和均匀、非负净压。`pressure_result.py` 可以读取 5 号生成的标准 `pressure_<job>.csv` 及同名 JSON 侧车文件。CSV 必须有 11 个字段，结构侧会校验 `p_abs_MPa = p_g_MPa + p_ext_MPa` 和 `dp_MPa = p_abs_MPa - p_ext_MPa`。文件缺失或损坏报告 `PV-E007`，契约或压力关系错误报告 `PV-E005`。逐段压力状态会明确标为 `uniform` 或 `nonuniform`。当前求解器遇到非均匀净压会报告“逐段压力映射尚未实现，当前求解器只支持均匀压力，拒绝静默平均”，不会静默取平均值。
+配置使用 N-mm-MPa，`internal_pressure_MPa` 表示作用于结构的净压 `p_abs - p_ext`。当前每个任务只接受一个启用工况；未提供 `pressure_profile` 时使用均匀、非负净压。`pressure_result.py` 可以读取 5 号生成的标准 `pressure_<job>.csv` 及同名 JSON 侧车文件。CSV 必须有 11 个字段，结构侧会校验 `p_abs_MPa = p_g_MPa + p_ext_MPa` 和 `dp_MPa = p_abs_MPa - p_ext_MPa`。文件缺失或损坏报告 `PV-E007`，契约或压力关系错误报告 `PV-E005`。逐段压力状态会明确标为 `uniform` 或 `nonuniform`。命令行的 `pressure_result` 遇到非均匀净压仍会报告“逐段压力映射尚未实现，拒绝静默平均”；V2 起 PVUI 通过 `load_cases[].pressure_profile.points[{s_m,p_g_MPa}]` 传递 5 号逐段压力，求解器按面心里程线性插值（直管/三通沿 Z，单弯管按入口直段+圆弧+出口直段），对 `inner_wall` 与端面逐面施加，未提供时回退单一净压。
 
 `boundary_mode` 有两种取值。直管 `solid_pipe` 可以使用 `closed_end_reference`。弯头 `elbow` 和三通 `tee` 必须使用 `configured`，不能套用直管闭口端等效力。
 

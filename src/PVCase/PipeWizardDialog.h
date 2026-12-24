@@ -80,6 +80,7 @@ private:
     void updateSourceUnit();
     void updateMediumInfo();
     void applyGrade(int index);
+    void applyAllowableSource();
     void updateGeometryControls();
     void ensureBranchPositionValid();
     void refreshPreviewView();
@@ -87,6 +88,10 @@ private:
 
     // V1.1 多模块联调（3 号建模/网格 → 4 号 CalculiX → 6 号后处理 → 7 号导出）
     void onBuildMesh();
+    void onRefineMesh();
+    void onMeshIndependence();
+    void onOpenProject();
+    bool loadProjectFile(const QString &h5Path);
     void onRunSolver();
     void onSolverFinished(const QJsonObject &result);
     void onSolverFailed(const QString &code, const QString &message);
@@ -135,6 +140,7 @@ private:
     QLineEdit *m_E = nullptr;
     QLineEdit *m_nu = nullptr;
     QLineEdit *m_allow = nullptr;
+    QLineEdit *m_yield = nullptr;
     QComboBox *m_allowSource = nullptr;
     QLabel *m_matStatus = nullptr;
 
@@ -146,6 +152,8 @@ private:
     QComboBox *m_medium = nullptr;
     QLabel *m_mediumInfo = nullptr;
     QLineEdit *m_Q = nullptr;
+    QLineEdit *m_temperature = nullptr;
+    QLineEdit *m_roughness = nullptr;
     QLineEdit *m_elbowCount = nullptr;
     QLineEdit *m_elbowZeta = nullptr;
     QLineEdit *m_otherZeta = nullptr;
@@ -172,7 +180,10 @@ private:
     QTextEdit *m_handoffText = nullptr;
     PVModelView *m_modelView = nullptr;
     QCheckBox *m_exagCheck = nullptr;
+    QPushButton *m_openBtn = nullptr;
     QPushButton *m_meshBtn = nullptr;
+    QPushButton *m_refineBtn = nullptr;
+    QPushButton *m_indepBtn = nullptr;
     QPushButton *m_solveBtn = nullptr;
     QPushButton *m_postBtn = nullptr;
     QPushButton *m_exportBtn = nullptr;
@@ -186,7 +197,18 @@ private:
     QLabel *m_viewSubLabel = nullptr;
     QWidget *m_leftPane = nullptr;
     MeshData m_mesh;
+    PV::MeshQualityReport m_meshQuality;
+    bool m_meshQualityChecked = false;
+    int m_meshRefineLevel = 0;
     bool m_meshReady = false;
+    bool m_indepPending = false;
+    bool m_selfTestIndepStarted = false;
+    double m_indepBaseSigma = 0.0;
+    double m_indepBaseH = 0.0;
+    int m_indepBaseNodes = 0;
+    int m_indepBaseElems = 0;
+    QString m_indepBaseCsvPath;
+    double m_indepBaseValidSigma = 0.0;
     bool m_solverDone = false;
     bool m_solverBusy = false;
     QString m_workDir;

@@ -40,6 +40,7 @@ struct MaterialInput {
     double E = 210000.0;            // 弹性模量 MPa
     double nu = 0.3;                // 泊松比
     double allowable = 137.0;       // 许用应力 [σ] MPa
+    double yieldStrength = 245.0;   // 屈服强度 ReL MPa（V2-P0-05/P1-03）
     QString allowableSource = QStringLiteral("ASME B31.3: min(2/3 ReL, 1/3 Rm)");
 };
 
@@ -53,6 +54,8 @@ struct FluidCaseInput {
     double rho = 998.0;                   // kg/m^3
     double mu = 1.0e-3;                   // Pa·s
     double pvKPa = 2.34;                  // 饱和蒸气压（绝压）kPa
+    double temperatureC = 20.0;           // 介质温度 ℃（V2.0 P1-02）
+    double roughnessMm = 0.045;           // 管壁绝对粗糙度 mm（新钢管典型值，V2.0 P1-02）
     double Q = 200.0;                     // 体积流量 m^3/h
     int elbowCount = 2;                   // 90° 长半径弯头数量
     double elbowZeta = 0.3;               // 单个弯头局部阻力系数
@@ -66,16 +69,18 @@ struct MediumItem {
     double rho;      // kg/m^3（20 ℃）
     double mu;       // Pa·s
     double pvKPa;    // kPa（绝压）
+    double tMin;     // 物性表温度下限 ℃
+    double tMax;     // 物性表温度上限 ℃
 };
 
 inline const MediumItem *mediumTable(int *count)
 {
     static const MediumItem table[] = {
-        {"水", 998.0, 1.00e-3, 2.34},
-        {"海水", 1025.0, 1.08e-3, 2.34},
-        {"柴油", 840.0, 2.50e-3, 1.00},
-        {"原油", 860.0, 10.0e-3, 50.0},
-        {"乙二醇", 1110.0, 16.0e-3, 0.50}
+        {"水", 998.0, 1.00e-3, 2.34, 10.0, 60.0},
+        {"海水", 1024.8, 1.08e-3, 2.10, 10.0, 60.0},
+        {"柴油", 840.0, 2.50e-3, 0.30, 0.0, 80.0},
+        {"原油", 860.0, 10.0e-3, 2.50, 10.0, 60.0},
+        {"乙二醇", 1110.0, 16.0e-3, 0.50, -20.0, 100.0}
     };
     if (count)
         *count = int(sizeof(table) / sizeof(table[0]));

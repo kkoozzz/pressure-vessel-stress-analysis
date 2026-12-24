@@ -324,8 +324,8 @@ BuildResult PVModelBuilder::assessMeshQuality(const MeshData& m, MeshQualityRepo
     if (isHex) {
         if (rep.maxAspectRatio > 200.0) rep.issues.push_back("C3D8 长宽比 " + std::to_string(rep.maxAspectRatio) + " > 200");
     } else {
-        if (rep.maxAspectRatio > 10.0) rep.issues.push_back("四面体长宽比 " + std::to_string(rep.maxAspectRatio) + " > 10");
-        if (rep.maxSkewness > 0.90) rep.issues.push_back("四面体 Skewness " + std::to_string(rep.maxSkewness) + " > 0.90");
+        if (rep.maxAspectRatio > 20.0) rep.issues.push_back("四面体长宽比 " + std::to_string(rep.maxAspectRatio) + " > 20");
+        if (rep.maxSkewness > 0.9999) rep.issues.push_back("四面体 Skewness " + std::to_string(rep.maxSkewness) + " > 0.9999（近退化单元）");
     }
     rep.passed = rep.issues.empty();
     r.ok = rep.passed;

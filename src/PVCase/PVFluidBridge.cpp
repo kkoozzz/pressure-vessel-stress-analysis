@@ -56,8 +56,12 @@ QString fluidLiquidIdForMedium(const QString &mediumName)
 {
     if (mediumName == QStringLiteral("水"))
         return QStringLiteral("water");
+    if (mediumName == QStringLiteral("海水"))
+        return QStringLiteral("seawater");
     if (mediumName == QStringLiteral("柴油"))
         return QStringLiteral("diesel_0");
+    if (mediumName == QStringLiteral("原油"))
+        return QStringLiteral("crude_oil");
     if (mediumName == QStringLiteral("乙二醇"))
         return QStringLiteral("glycol_50");
     return QString();
@@ -70,7 +74,7 @@ FluidBackendResult computeFluidPressure(const PipeGeometry &geometry,
     const QString liquidId = fluidLiquidIdForMedium(fluid.medium);
     const double Di = geometry.D - 2.0 * geometry.t;
 
-    // 介质不在 5 号液体库（海水/原油）时回退界面预览，保持原有可用性并显式标注。
+    // 介质不在 5 号液体库时回退界面预览，保持原有可用性并显式标注。
     if (liquidId.isEmpty()) {
         out.preview = PreviewFluidCalculator::compute(geometry, fluid);
         out.ok = out.preview.computed;
@@ -79,7 +83,7 @@ FluidBackendResult computeFluidPressure(const PipeGeometry &geometry,
             out.error = out.preview.blockingError;
         else
             out.preview.warnings << QStringLiteral(
-                "5 号 PVFluid 液体库无“%1”物性数据，当前结果为 2 号界面预览算法（B-009 跟踪）")
+                "5 号 PVFluid 液体库无“%1”物性数据，当前结果为 2 号界面预览算法")
                 .arg(fluid.medium);
         return out;
     }
@@ -87,11 +91,12 @@ FluidBackendResult computeFluidPressure(const PipeGeometry &geometry,
     QJsonObject in;
     in.insert(QStringLiteral("case_id"), QStringLiteral("UI-CASE"));
     in.insert(QStringLiteral("liquid_id"), liquidId);
-    in.insert(QStringLiteral("temperature_c"), 20.0);
+    in.insert(QStringLiteral("temperature_c"), fluid.temperatureC);
     in.insert(QStringLiteral("diameter_mm"), Di);
     in.insert(QStringLiteral("length_m"), geometry.L / 1000.0);
     in.insert(QStringLiteral("flow_m3_h"), fluid.Q);
-    in.insert(QStringLiteral("roughness_mm"), 0.045);
+    in.insert(QStringLiteral("roughness_mm"), fluid.roughnessMm);
+    in.insert(QStringLiteral("delta_z_m"), fluid.deltaZ);
     in.insert(QStringLiteral("p_ext_kpa"), fluid.pExtKPa);
     in.insert(QStringLiteral("zeta"), double(fluid.elbowCount) * fluid.elbowZeta + fluid.otherZeta);
     switch (fluid.sourceType) {
