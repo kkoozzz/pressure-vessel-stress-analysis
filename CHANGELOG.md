@@ -1,5 +1,14 @@
 # 变更记录
 
+## V1.0 基线更新 — 2026-12-24（单弯管全流程并入 release/v1.0）
+
+- `PVCase`：界面新增单弯管默认算例（90° 弯管）、PV-E010 出口边界豁免与 FastCAE 宿主接入（`FastCAEHost`）。
+- `PVGeometry`：同步弯管内外壁判定、端面 `*SURFACE` 与 FITK 网格（`PVGeometryFITKMesh`），`fitk_mesh_test` 增补弯管用例。
+- `PVPostView`：切换 VTK 9.4 三维云图（`PVVtkScene`/`PVVtkWidget`/`PVMesh`），移除旧 `PVStress3DView`。
+- `OperatorsModel`：弯管 σ_θ 0.0 占位；`dist/PV_UI_V1.2` 更新 `PVUI.exe` 并随包 `runtime/gmsh/gmsh.exe`。
+- 资料：补 RV-02 复评记录与 `docs/test/软件测试报告-V2.0.md`，新增 `tests/V1.2_弯管与流量耦合测试记录_20261223.md`。
+- 实测：默认弯管离屏自测 exit=0，max|u|=0.0061 mm，max σ_vm=0.60 MPa。
+
 ## V1.0 — 2026-12-23（全模块集成基线）
 
 - 界面工作台 `PVUI` 打通 **PVFluid → PVGeometry → PVSolver/CalculiX → PVPostView → PVProject** 全链路，支持压力计算、模型/网格预览、求解、应力云图与报告导出。

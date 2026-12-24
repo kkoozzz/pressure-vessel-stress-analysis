@@ -1,12 +1,12 @@
 # PVPostView —— 后处理、可视化与应力云图模块（FastCAE VTK 版）
 
-对应需求：`docs/需求规格-v1.0.md` **FR-07**（结果展示：环向/轴向/等效应力云图、分量切换、色标可调）、**FR-08**（路径线性化：沿壁厚薄膜/弯曲应力）、**FR-09**（曲线：挠度沿管轴、压降沿程，可导出 CSV）；异常场景沿用 **PV-E007**（结果缺失/损坏）。
-对应测试：**T-005**（环向应力云图着色正确、色标范围合理）、**T-013**（环向应力与解析解相对误差 ≤ 5%），模块级执行记录见 [异常与回归测试执行记录](../../TestCases/PVPostView/异常与回归测试执行记录.md)。
+对应需求：`docs/requirements/需求规格-v1.0.md` **FR-07**（结果展示：环向/轴向/等效应力云图、分量切换、色标可调）、**FR-08**（路径线性化：沿壁厚薄膜/弯曲应力）、**FR-09**（曲线：挠度沿管轴、压降沿程，可导出 CSV）；异常场景沿用 **PV-E007**（结果缺失/损坏）。
+对应测试：**T-005**（环向应力云图着色正确、色标范围合理）、**T-013**（环向应力与解析解相对误差 ≤ 5%），模块级执行记录见 [异常与回归测试执行记录](../../tests/PVPostView/异常与回归测试执行记录.md)。
 负责人：6 号（后处理、可视化及应力云图展示；质量职责：异常测试、回归测试）。
 
 > **v0.2（2026-12-23）VTK 三维云图改造**：按分工表“6 号后处理大改——FastCAE 后处理用 VTK 渲染窗口，结果读取、云图、色标、显示都要重新接”“给四面体网格增加通用三维表面云图渲染，不能再套直管展开逻辑”，本模块将原 `PVStress3DView` 的 QPainter 自绘云图替换为 **FastCAE 随附 VTK 9.4 渲染窗口**（`QVTKOpenGLNativeWidget` + `vtkUnstructuredGrid → vtkDataSetSurfaceFilter → vtkPolyDataMapper`），支持通用 `.msh` / `.inp` 四面体/六面体网格的三维表面云图、VTK 色标与视角切换；旧版二维展开/剖面云图保留在 `PVContourWidget`（仅作兼容与历史证据，主窗口不再使用）。
 
-编译验证：MSVC 14.44（VS2022 v143）+ Qt 5.15.2 msvc2019_64 + CMake 4.5.2 + **VTK 9.4（FastCAE `FITK_Apps/APPGeomOCC/Tools/Win64/VTK942`）**，**单元测试 100 项全通过**（原始输出见 [unit-test-run.txt](../../TestCases/PVPostView/unit-test-run.txt)）。
+编译验证：MSVC 14.44（VS2022 v143）+ Qt 5.15.2 msvc2019_64 + CMake 4.5.2 + **VTK 9.4（FastCAE `FITK_Apps/APPGeomOCC/Tools/Win64/VTK942`）**，**单元测试 100 项全通过**（原始输出见 [unit-test-run.txt](../../tests/PVPostView/unit-test-run.txt)）。
 
 ## 1. 模块构成
 
@@ -81,17 +81,17 @@ DN500 真实结果（`dn500.frd` + `dn500_tet.msh`，VTK 离屏导出实测）�
 
 主界面（VTK 三维表面云图 · 合位移 \|u\| · 等轴测）：
 
-![主界面 VTK 三维云图](../../TestCases/PVPostView/screenshots/ui_vtk_displacement_iso.png)
+界面截图样例见 [screenshots/](../../tests/PVPostView/screenshots/)（当前仓库内为旧版 QPainter 二维截图；VTK 三维视图以实际运行界面为准）。
 
-| 轴向俯视 σ_θ（蓝–白–红） | 径向侧视 σ_eq（灰度） |
+| 轴向俯视 σ_θ 样例 | 径向侧视 σ_eq 样例 |
 |---|---|
-| ![轴向俯视环向应力](../../TestCases/PVPostView/screenshots/ui_vtk_sigma_theta_axial.png) | ![径向侧视等效应力](../../TestCases/PVPostView/screenshots/ui_vtk_sigma_eq_radial.png) |
+| ![轴向俯视环向应力](../../tests/PVPostView/screenshots/ui_contour_sigma_theta_section.png) | ![径向侧视等效应力](../../tests/PVPostView/screenshots/ui_contour_sigma_eq_outer.png) |
 
 | 挠度沿管轴（FR-09） | 路径线性化（FR-08） |
 |---|---|
-| ![挠度沿管轴曲线](../../TestCases/PVPostView/screenshots/ui_deflection.png) | ![路径线性化](../../TestCases/PVPostView/screenshots/ui_linearization.png) |
+| ![挠度沿管轴曲线](../../tests/PVPostView/screenshots/ui_deflection.png) | ![路径线性化](../../tests/PVPostView/screenshots/ui_linearization.png) |
 
-VTK 离屏导出（不经界面）与 CSV 见 [TestCases/PVPostView/exports/](../../TestCases/PVPostView/exports/)：
+VTK 离屏导出（不经界面）与 CSV 见 [tests/PVPostView/exports/](../../tests/PVPostView/exports/)：
 
 | 样例 | 内容 | 数值 |
 |---|---|---|
@@ -102,7 +102,7 @@ VTK 离屏导出（不经界面）与 CSV 见 [TestCases/PVPostView/exports/](..
 | `dn500_deflection.csv` | 挠度曲线 | 11 个截面：0.100244 → 0.290711 mm |
 | `dn500_linearization_sigma_theta.csv` | 中截面 σ_θ 线性化 | `σ_m=97.391, σ_b=−2.382` MPa |
 
-旧版 QPainter 二维展开/剖面云图的截图与导出归档在 [archive_qpainter_v1/](../../TestCases/PVPostView/archive_qpainter_v1/)，仅供对照，不再是当前交付口径。
+旧版 QPainter 二维展开/剖面云图归档不再随仓库提供，不再作为当前交付口径；现有截图见 [screenshots/](../../tests/PVPostView/screenshots/)。
 
 ## 5. 构建与自测
 
@@ -175,7 +175,7 @@ D:\build_pvpostview_vtk\Release\PVPostViewDemo.exe "…\dn500.frd" --component d
 
 ## 8. 交付证据
 
-- 交付记录：[成员6-后处理与可视化提交记录](../../DevelopmentRecord/成员6-后处理与可视化提交记录.md)
-- 异常测试 / 回归测试执行记录：[异常与回归测试执行记录](../../TestCases/PVPostView/异常与回归测试执行记录.md)
-- 单元测试原始输出：[unit-test-run.txt](../../TestCases/PVPostView/unit-test-run.txt)（`PASS: 100 FAIL: 0 total: 100`）
-- 截图：[screenshots/](../../TestCases/PVPostView/screenshots/)；导出样例：[exports/](../../TestCases/PVPostView/exports/)；旧版 QPainter 证据：[archive_qpainter_v1/](../../TestCases/PVPostView/archive_qpainter_v1/)
+- 交付记录：[成员6-后处理与可视化提交记录](../../docs/records/成员6-后处理与可视化提交记录.md)
+- 异常测试 / 回归测试执行记录：[异常与回归测试执行记录](../../tests/PVPostView/异常与回归测试执行记录.md)
+- 单元测试原始输出：[unit-test-run.txt](../../tests/PVPostView/unit-test-run.txt)（`PASS: 100 FAIL: 0 total: 100`）
+- 截图：[screenshots/](../../tests/PVPostView/screenshots/)；导出样例：[exports/](../../tests/PVPostView/exports/)
