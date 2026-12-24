@@ -59,12 +59,12 @@ docs/                        # 协作规范、计划、接口规范、用例、�
 
 ## 4. 开发环境
 
-- Windows 11 / Visual Studio 2022 工具集 **MSVC 14.29**（`vcvars64.bat -vcvars_ver=14.29`，Qt 5.14.2 头文件依赖旧 STL）/ Ninja + CMake / Qt 5.14.2 msvc2017_64
+- Windows 11 / MSVC（实测 **VS2026 / MSVC 14.52**，V2.0 开发机；VS2022 的 14.29/14.44 亦验证通过；工具集 ≥14.29 的 v14x 均可，须保持 v14x 运行库）/ Ninja + CMake / Qt 5.14.2 msvc2017_64
 - FastCAE 基座运行时依赖：**Microsoft MPI（`msmpi.dll`，VTK 9.4 的 MPI 版本强制要求）**
 - 第三方库：OpenCASCADE 7.4（`D:/FastCAETools/Win64/OCC`）、HDF5（`D:/FastCAETools/Win64/hdf5`）、Python 3.13（`PVFluid`/`OperatorsModel` 脚本，纯标准库 + 系统 Python 3.10+）
 - 求解器：CalculiX `ccx.exe` 2.24（`D:/FastCAETools/CalculiX/ccx.exe`，已部署并实跑通过）
 - gmsh：弯头/三通/组合建模的 C3D10 网格（`PVGeometry` v0.2/v0.4/v0.5；PVGeometryTests 需 `PV_GMSH_EXE=D:/FastCAETools/Win64/gmsh/gmsh.exe`）；直管 C3D8 不依赖 gmsh
-- 构建须在纯 ASCII 路径进行（Qt 5.14 moc 不支持中文路径）；详见 [docs/management/环境与构建.md](环境与构建.md) 与 [src/README.md](../../src/README.md)。
+- 构建须在纯 ASCII 路径进行（Qt 5.14 moc 不支持中文路径；可用 `subst X:` 映射，临时构建目录 `X:\_build_tmp`）；详见 [docs/management/环境与构建.md](环境与构建.md) 与 [src/README.md](../../src/README.md)。
 
 ## 5. 团队分工（7 人）
 
@@ -128,14 +128,14 @@ D:\pv_build\bin\PVUI.exe --selftest
 
 ## 8. 课程设计提交清单（任务书第 7 章）
 
-> 状态已按 2026-12-24 交付基线（`release/v1.0` @ `0fde856`）复核更新；明细见 [课程要求符合性检查](课程要求符合性检查.md)。
+> 状态已按 2026-12-24 交付基线（`release/v1.0` @ `0fde856`）与 V2.0 开发线（`develop` @ `6d0ddc5` + 1 号同步）复核更新；明细见 [课程要求符合性检查](课程要求符合性检查.md)。
 
 | 项 | 要求篇数 | 仓库文件 | 状态 |
 |---|---|---|---|
-| 7.1 软件需求与设计说明书 | 3~5 页 | `docs/requirements/`（需求规格 v1.6、需求说明-精简版 v1.5）+ `docs/design/`（分析模型与图表、设计说明 v1.1、总体设计说明书、接口规范 v1.0） | 内容齐备（Markdown 源，PDF 按课程模板导出待做） |
+| 7.1 软件需求与设计说明书 | 3~5 页 | `docs/requirements/`（需求规格 v1.7、需求说明-精简版 v1.6）+ `docs/design/`（分析模型与图表、设计说明 v1.2、总体设计说明书、接口规范 v1.0、V2.0 优化范围） | 内容齐备（Markdown 源，PDF 按课程模板导出待做） |
 | 7.2 软件评审报告 | 3~5 页 | `docs/review/`（软件评审报告、RV-01、RV-02、两份复评记录） | 需求评审 + 设计评审 2 次正式评审且复评闭环；代码评审 RV-03 未开展 |
-| 7.3 软件测试报告 | 5~8 页 | `docs/test/`（软件测试报告 V2.0/V1.0、成员4 验证报告、自动化执行表、测试用例-T、缺陷清单-B） | 已完成（自动化回归 435 项 + CalculiX 107 项 = 542 项通过；19 条用例 17 通过、2 部分通过；组间交叉测试未开展） |
-| 7.4 软件质量改进报告 | 3~5 页 | `docs/quality/`（V1.0 → V2.0 改进报告、成员4 改进记录） | 已出稿（指标对比表、缺陷 15/16 关闭、修复率 93.75%） |
-| 7.5 软件开发成果 | — | `src/`（7 个模块 + `OperatorsModel`、`FastCAEIntegration`）、`tests/`、`models/`、`dist/PV_UI_V1.2/` | 完成（V1.0 可运行 + 端到端自测 exit=0） |
+| 7.3 软件测试报告 | 5~8 页 | `docs/test/`（软件测试报告 V2.0/V1.0、成员4 验证报告、自动化执行表、测试用例-T、缺陷清单-B） | 已完成（V2.0 开发线：自动化回归 443 项（C++ 366 + PVFluid 77）+ CalculiX 107 项 = 550 项通过；19 条用例 17 通过、2 部分通过；组间交叉测试未开展；V1.0 基线时为 435 + 107 = 542 项） |
+| 7.4 软件质量改进报告 | 3~5 页 | `docs/quality/`（V1.0 → V2.0 改进报告、成员4 改进记录） | 已出稿（指标对比表；V2.0 开发线缺陷 16/16 关闭、修复率 100%，V1.0 基线 15/16 = 93.75%） |
+| 7.5 软件开发成果 | — | `src/`（7 个模块 + `OperatorsModel`、`FastCAEIntegration`）、`tests/`、`models/`、`dist/PV_UI_V1.2/` | 完成（V1.0 可运行 + 端到端自测 exit=0；V2.0 开发线多弯头/三通/组合/逐段压力已接入） |
 | 7.6 答辩 PPT | 10~15 页 | `docs/presentation/`（PPT 大纲、实测截图 figs/） | 大纲与截图素材齐备，PPT 成品待制作 |
 | 演示视频 | — | `docs/presentation/`（拍摄要点） | 拍摄要点齐备，视频待录制 |

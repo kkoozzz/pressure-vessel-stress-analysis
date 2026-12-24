@@ -31,26 +31,25 @@ src/
 3. 不提交 `build/`、`out/`、`.exe`、`.dll`、`.obj`、`.pdb` 等编译产物（见 `.gitignore`）。
 4. 合并方式：各自分支只动自己目录 → 开 PR → 7 号 review 并跑总装构建 → 合并。
 
-## 总装构建（V1.0 实测通过）
+## 总装构建（实测通过）
 
-环境：Windows 11 + MSVC 14.29.30133（v142，VS2022 自带旧工具集）+ Qt 5.14.2 msvc2017_64 + CMake/Ninja。
+环境：Windows 11 + Qt 5.14.2 msvc2017_64 + CMake/Ninja。工具集口径：**实测 VS2026 / MSVC 14.52 可构建**（V2.0 开发机）；VS2022 / MSVC 14.29 与 14.44 亦验证通过；工具集 ≥14.29 的 v14x 均可，须保持 v14x 运行库。
 
 > **路径注意（Qt5 moc 中文路径缺陷）**：模块 `PVSolver` 使用 `AUTOMOC`，Qt 5.14 的 moc 生成文件会把中文目录
-> 写成 `??????` 导致 C1083。若把本目录放在含中文的路径下，构建前先把 `src` 复制（或建立目录联接）到
-> **纯 ASCII 路径**（如 `D:/pv_src`）再配置；构建产物放在源码之外的 `build/`，不提交。
-> 另：MSVC 14.50+ 移除了 Qt 5.14 `qvector.h` 依赖的 `stdext::make_checked_array_iterator`，请用 14.29 工具集
-> （`vcvars64.bat -vcvars_ver=14.29`）。
+> 写成 `??????` 导致 C1083。仓库路径含中文时，构建前用 `subst X: <仓库路径>` 映射出纯 ASCII 路径（或复制到 `D:/pv_src`）再配置；
+> 临时构建目录放 `X:\_build_tmp`，不提交。
+> 若用 14.50+ 工具集遇到 Qt 5.14 `qvector.h` 依赖的 `stdext::make_checked_array_iterator` 报错，可回退 14.29 工具集（`vcvars64.bat -vcvars_ver=14.29`）。
 
 ```powershell
-# 1) 复制到 ASCII 路径（示例）
-xcopy /E /I "src" D:\pv_src
+# 1) 映射 ASCII 路径（示例）
+subst X: D:\path\to\repo
 
 # 2) 配置 + 构建（环境变量按本机修改）
-cmake -S D:/pv_src -B build -G Ninja -DCMAKE_BUILD_TYPE=Release ^
+cmake -S X:/src -B X:/_build_tmp -G Ninja -DCMAKE_BUILD_TYPE=Release ^
       -DCMAKE_PREFIX_PATH="D:/Qt5142/5.14.2/msvc2017_64" ^
       -DOCC_DIR="D:/FastCAETools/Win64/OCC" ^
       -DHDF5_ROOT_DIR="D:/FastCAETools/Win64/hdf5"
-cmake --build build
+cmake --build X:/_build_tmp
 ```
 
 - 产物统一输出到 `build/bin/`（exe）与 `build/lib/`（静态库）。
@@ -82,7 +81,7 @@ C++ 合计 **366** 项（PVValidation 32 + PVGeometry 152 + FITK 14 + PVPostView
 | PVGeometry | 3 号 | ✅ 已合入 | 直管/弯头/三通/多弯头/弯头+支管组合建模（v0.4）+ FITK 组件接入（v0.5）+ BDF 网格视图（v0.5.1）+ gmsh C3D10 + 导入；Q-10 h 口径与网格质量检查，152 项 + FITK 14 项测试 |
 | PVCase（PVUI） | 2 号 / 7 号联调 | ✅ V1.0 已联调 | 2 号 FastCAE 单页工作台；已链接 PVFluid（Python 桥）、PVGeometry、PVSolver、PVPostView、PVProject，详见 `docs/release/V1.0_版本说明.md` |
 | PVSolver / OperatorsModel | 4 号 | ✅ 已合入 | Python 求解链 + Qt 进程封装，真实 DN500 算例跑通，7 项 QtTest |
-| PVFluid | 5 号 | ✅ 已迁入并合入 | Python 纯标准库，逐段压力/汽蚀/外压，69 项 unittest |
+| PVFluid | 5 号 | ✅ 已迁入并合入 | Python 纯标准库，逐段压力/汽蚀/外压，77 项 unittest |
 | PVPostView | 6 号 | ✅ 已合入 | FRD/CSV 读取、云图、路径线性化、曲线，87 项测试 |
 | PVProject | 7 号 | ✅ 已合入 | HDF5 六组 + CSV/报告导出，61 项测试 |
 
