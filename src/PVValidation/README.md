@@ -59,5 +59,5 @@ D:\PVBuild\Release\PVValidationTests.exe
 
 ## 5. 已知限制
 
-- 未实现输入法全角字符（全角数字 `０．８`）归一化，评审问题 R-004 待整改。
+- 全角数字（`０．８`）归一化不在本模块内做：由界面入口 `PVCase/PipeWizardDialog.cpp::normalizeNumberText()` 先转半角再交本模块校验（评审 R-004 / 缺陷 B-004，2026-12-24 复核已关闭；自动化用例 T-011b 待补）。
 - 超时判定目前依赖调用方的 `timedOut` 标志，进程级监控由 5 号在 `QProcess` 侧实现。

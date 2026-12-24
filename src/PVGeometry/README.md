@@ -9,7 +9,7 @@
 | 对外接口 | `build(D,t,L,bends)`、`buildBentPipe/buildTee/buildPipePath/buildPipeWithTee/buildBentTee`、`suggestParams(D,t,L,h)`、`mesh(params)`、`meshByGmsh(params)`、`importGeometry/importMeshInp/importMeshBdf`、`assessMeshQuality` |
 | FastCAE 接入 | `FITK/`：`PVGeometryFITKComponent`、`OperatorPVGeometryBuild`（FITK 组件 + 动作操作器，动作名 `actionPVGeometryBuild`） |
 | 模型样例 | `05_软件开发成果/Models/`（`.stp` / `.msh` / `.inp`，Git LFS） |
-| 自测记录 | `05_软件开发成果/TestCases/PVGeometry/unit-test-run.txt`、`TestCases/T-002_网格质量_1223.txt` |
+| 自测记录 | `tests/PVGeometry/unit-test-run.txt`、`tests/T-002_网格质量_1223.txt` |
 
 ## 1. 版本能力
 
@@ -61,19 +61,19 @@ cd E:\PVGeometryBuild\run
 
 ## 4. 实测记录（2026-12-23 复测，MSVC 14.44 / CMake 4.3.1 / OCC 7.x / gmsh 4.5.4 / ccx 2.24）
 
-**152/152 断言全 PASS**（`PVGeometryTests.exe`，原始输出见 `TestCases/PVGeometry/unit-test-run.txt`）：
+**152/152 断言全 PASS**（`PVGeometryTests.exe`，原始输出见 `tests/PVGeometry/unit-test-run.txt`）：
 
 - 直管 T-001（D=1000,t=10,L=3000）：48×3×10 → 2112 节点 / 1440 单元；外径误差 ≤0.1%、体积 −0.29%、全部单元中心 Jacobian>0；`hMm=10/3=3.333mm`（=t/Nr，Q-10）；质量检查通过（最大长宽比 90.00 ≤200，退化单元 0）。
 - T-002 / **Q-10 边界**：直管 `suggestParams(508,10,50000,20)` 返回 `valid=false`（h=20>t/2=5）；`h=5mm` → `radialLayers=2`、环/轴向自动推导、≤50000 单元、C3D8 生成成功且 `hMm=5`；`h=2.5mm` → `radialLayers=4`；`mesh()` 拒绝直管 h=20（PV-E001）与径向实际高度 5mm > 目标 h=2mm。
-- **弯头 gmsh T-002**（D=100,t=5,L1=150,90°,Rb=150,L2=150，**h=20mm 特征尺寸**）：C3D10 **6609 节点 / 3273 单元**；体积与解析偏差 <3%；最大长宽比 4.833、最大 Skewness 0.8503、最小 Jacobian 205.5、退化单元 0 → 质量通过。加密对比 h=10mm：12106 单元、长宽比 2.648、Skewness 0.6992 → 通过（详见 `TestCases/T-002_网格质量_1223.txt`）。
+- **弯头 gmsh T-002**（D=100,t=5,L1=150,90°,Rb=150,L2=150，**h=20mm 特征尺寸**）：C3D10 **6609 节点 / 3273 单元**；体积与解析偏差 <3%；最大长宽比 4.833、最大 Skewness 0.8503、最小 Jacobian 205.5、退化单元 0 → 质量通过。加密对比 h=10mm：12106 单元、长宽比 2.648、Skewness 0.6992 → 通过（详见 `tests/T-002_网格质量_1223.txt`）。
 - 弯头一阶 C3D4（h=10）：12106 单元，质量通过（长宽比 2.648、Skewness 0.6992）。
 - 非法输入：角度 30°、Rb=0.8D 拒绝；1.2D 告警；弯头模型误用 `mesh()` 被拒（提示用 `meshByGmsh`）。
 - 三通（D=100,t=5,L1=150,L2=150,branchZ=150,Db=100,tb=5,Lb=100,h=22）：C3D10；`inner_faces/left_end/right_end/branch_end` 非空；包围盒 x[−50,100] y[−50,50] z[0,300] 精确；网格体积与 OCC 实体偏差 <4%；`exportModelInp` 含 `branch_end`；`pipe_tee_model_demo.inp` 经 4 号 adapter + ccx 2.24 实跑成功。
 - 多弯头路径（D=100,t=5；120→90°→100→45°→120，h=20）：C3D10；OCC 实体体积与解析 <0.5%；网格体积偏差 <4%；导出/回读一致；非法路径均被拒。
 - FR-02 导入：直管 C3D8 回读 2112/1440、480 内壁面、192+192 端节点集；弯头 C3D10 回读与导出前一致；STEP 体积 <0.1%；BDF 单四面体、IGES 盒面积 2200 精确；缺失文件被拒。
-- **v0.5 STEP 导出与 FastCAE 接入**：直管 `exportGeometryStep()` 输出 STEP 回读 solids=1、体积与解析偏差 <0.01%；`-DPV_FASTCAE_SOURCE_DIR=E:/APPRadioss` 配置后 `PVGeometryFITK`（FITK 组件/操作器）用真实 FastCAE/FITK 头文件编译通过（`PVGeometryFITK.vcxproj -> PVGeometryFITK.lib`），详见 `TestCases/T-001_FastCAE接入_1223.txt`。
-- **v0.5.1 FastCAE 网格视图**：`exportMeshBdf()` 导出固定 8 列 BDF（`BEGIN BULK/GRID/CTETRA|CHEXA/ENDDATA`）；FastCAE AppRadioss `Import Mesh` 实测导入组合网格（12720 节点/6336 单元 → `Part-1` 表面网格显示），截图 `fastcae_mesh_showcase.png`；详见 `TestCases/T-001_FastCAE接入_1223.txt`。
-- **v0.4 弯头+支管组合**（`buildBentTee(100,5,200,90°,150,150, teeS=80, Db=60,tb=5,Lb=100)`）：OCC 实体 solids=1 有效；gmsh C3D10（h=15mm 特征尺寸）**12720 节点/6336 单元**，包围盒 x[−50,300] y[−50,50] z[0,400] 精确；`inner_faces/left_end/right_end/branch_end` 全非空；最大长宽比 3.519、Skewness 0.8245、最小 Jacobian 142.5、退化单元 0 → 质量通过；网格体积与 OCC 实体偏差 <5%；导出 `pipe_combined_model_demo.inp` 含 `branch_end` 与 `inner_wall`；多弯头路径+第二直管段开孔亦通过参数校验（详见 `TestCases/T-002_组合建模_1223.txt`）。
+- **v0.5 STEP 导出与 FastCAE 接入**：直管 `exportGeometryStep()` 输出 STEP 回读 solids=1、体积与解析偏差 <0.01%；`-DPV_FASTCAE_SOURCE_DIR=E:/APPRadioss` 配置后 `PVGeometryFITK`（FITK 组件/操作器）用真实 FastCAE/FITK 头文件编译通过（`PVGeometryFITK.vcxproj -> PVGeometryFITK.lib`），详见 `tests/T-001_FastCAE接入_1223.txt`。
+- **v0.5.1 FastCAE 网格视图**：`exportMeshBdf()` 导出固定 8 列 BDF（`BEGIN BULK/GRID/CTETRA|CHEXA/ENDDATA`）；FastCAE AppRadioss `Import Mesh` 实测导入组合网格（12720 节点/6336 单元 → `Part-1` 表面网格显示），截图 `fastcae_mesh_showcase.png`；详见 `tests/T-001_FastCAE接入_1223.txt`。
+- **v0.4 弯头+支管组合**（`buildBentTee(100,5,200,90°,150,150, teeS=80, Db=60,tb=5,Lb=100)`）：OCC 实体 solids=1 有效；gmsh C3D10（h=15mm 特征尺寸）**12720 节点/6336 单元**，包围盒 x[−50,300] y[−50,50] z[0,400] 精确；`inner_faces/left_end/right_end/branch_end` 全非空；最大长宽比 3.519、Skewness 0.8245、最小 Jacobian 142.5、退化单元 0 → 质量通过；网格体积与 OCC 实体偏差 <5%；导出 `pipe_combined_model_demo.inp` 含 `branch_end` 与 `inner_wall`；多弯头路径+第二直管段开孔亦通过参数校验（详见 `tests/T-002_组合建模_1223.txt`）。
 
 **与 4 号 adapter 联调**（`feature/solve-calculix`，`ccx.exe` 2.24）：直管模型片段 `Models/pipe_D508_t10_L3000.inp` 实跑成功；中截面内壁 σθ 100.33 / 95.34 MPa（Lamé 99.64 / 95.64，偏差 ≤0.6%），max|u| = 0.197 mm。注：4 号原型解析 bug 见 PR #5 评论（与本网格无关）。
 
@@ -86,7 +86,7 @@ cd E:\PVGeometryBuild\run
 | C3D10 / C3D4（gmsh 四面体） | 顶点 Jacobian `6V > 0`，无翻转/退化单元 | 顶点边 max/min ≤ **10** | `1 − 3r/R` ≤ **0.90**（0=正四面体） | `r=3V/S` 内切球半径，`R` 外接球半径 | 
 | C3D8（结构化直管） | 中心 Jacobian > 0，6 分四面体体积和 > 0 | 12 条边 max/min ≤ **200** | 不适用（记 0） | 长管轴向/径向比可到 90（T-001 网格），故阈值放宽 |
 
-判定：所有单元无退化/翻转，且超阈值问题数 = 0 → `passed=true`；否则 issues 列出首项原因。阈值与判定记录：`TestCases/T-002_网格质量_1223.txt`。
+判定：所有单元无退化/翻转，且超阈值问题数 = 0 → `passed=true`；否则 issues 列出首项原因。阈值与判定记录：`tests/T-002_网格质量_1223.txt`。
 
 ## 6. FastCAE / FITK 二次开发接入（3 号）
 
@@ -123,7 +123,7 @@ cmake -S ... -DPV_FASTCAE_SOURCE_DIR=<FastCAE 应用根目录，如 E:/APPRadios
 componentList << new PVFITK::PVGeometryFITKComponent;
 ```
 
-验证：`-DPV_FASTCAE_SOURCE_DIR=E:/APPRadioss` 时 `PVGeometryFITK` 用真实 FastCAE/FITK 头文件编译通过；`PVGeometryFITKMeshTests` 运行测试 **14/14 PASS**（真实直管 C3D8→FITK Hex8 2112/1440、gmsh 弯头 C3D10→FITK Tet10 数量/类型一致、节点/单元 ID 与连接保留；详见 `TestCases/T-001_FastCAE接入_1223.txt`）。未设置该变量时仅构建独立模块与 150 项测试，不影响原有构建。
+验证：`-DPV_FASTCAE_SOURCE_DIR=E:/APPRadioss` 时 `PVGeometryFITK` 用真实 FastCAE/FITK 头文件编译通过；`PVGeometryFITKMeshTests` 运行测试 **10/10 PASS**（真实直管 C3D8→FITK Hex8 2112/1440、gmsh 弯头 C3D10→FITK Tet10 数量/类型一致、节点/单元 ID 与连接保留；详见 `tests/T-001_FastCAE接入_1223.txt`）。未设置该变量时仅构建独立模块与 152 项测试，不影响原有构建。
 
 ## 7. gmsh 运行时分发约定（3 号，2026-12-23 议定）
 

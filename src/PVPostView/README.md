@@ -23,7 +23,7 @@
 | `PVPostWindow.h/.cpp` | 后处理主窗口：左侧“显示设置（VTK 三维表面云图）+ 路径线性化截面 + 导出”，右侧 4 个标签页（**三维云图 FR-07 / VTK**、挠度沿管轴 FR-09、压降沿程 FR-09、路径线性化 FR-08）；新增“打开网格文件 (.msh / .inp 四面体)”、视角下拉、网格边线复选框；加载结果后自动查找同目录网格或回退自动四面体网格 |
 | `main.cpp` | 独立演示程序 `PVPostViewDemo`：GUI 模式、`--mesh/--view`、`--export-dir` 离屏 VTK 导出、`--shot` 窗口截图 |
 | `tests/main.cpp` | 100 项断言：功能（FRD/CSV/线性化/曲线/网格/自动四面体/VTK 场景）、数值、异常（PV-E007）、导出回读、回归 |
-| `tests/data/dn500.frd`、`result_dn500.csv` | 真实 CalculiX 结果证据：取自 4 号分支 `feature/solve-calculix` 的 `TestCases/CalculiX/evidence/p39945/`（DN500 直管，2112 节点 = 48 周向 × 4 径向层 × 11 个 z 截面） |
+| `tests/data/dn500.frd`、`result_dn500.csv` | 真实 CalculiX 结果证据：取自 4 号分支 `feature/solve-calculix` 的 `tests/CalculiX/evidence/p39945/`（DN500 直管，2112 节点 = 48 周向 × 4 径向层 × 11 个 z 截面） |
 | `tests/data/dn500_tet.msh` | **新增**：由同一 2112 节点生成的 Gmsh v2.2 四面体网格（8640 个 4 节点四面体，320 KB），用于验证通用 `.msh` 读取与三维表面云图 |
 
 ## 2. 功能与需求对应

@@ -25,7 +25,7 @@ Python 需要 3.10 或更高版本，仅使用标准库，实测版本为 3.14.6
 & "tests/CalculiX/run_dn500.ps1" -PythonExecutable python
 ```
 
-输入采用[DN500 配置](../../tests/CalculiX/dn500_closed_end.json)，运行产物位于被 Git 忽略的 `TestCases/CalculiX/runs`。每次求解创建新子目录，保留 `.inp/.frd/.dat`、`ccx.log`、节点 CSV 与汇总 JSON。原始日志和结果默认保留。`keep_files=False` 仅清理适配器自行创建的临时结果根目录，不删除调用方提供的目录。
+输入采用[DN500 配置](../../tests/CalculiX/dn500_closed_end.json)，运行产物位于被 Git 忽略的 `tests/CalculiX/runs`。每次求解创建新子目录，保留 `.inp/.frd/.dat`、`ccx.log`、节点 CSV 与汇总 JSON。原始日志和结果默认保留。`keep_files=False` 仅清理适配器自行创建的临时结果根目录，不删除调用方提供的目录。
 
 ```powershell
 python "src/OperatorsModel/calculix_solver.py" `
