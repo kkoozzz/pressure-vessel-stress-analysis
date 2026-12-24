@@ -19,6 +19,11 @@ namespace PV {
 
 namespace {
 
+// 界面 FluidCaseInput 暂无介质温度与管壁粗糙度输入项：介质物性表（PVUiTypes.h）按 20 ℃ 取值，
+// 粗糙度沿用接口规范默认 0.045 mm。二者必须与物性表口径一致，集中在此声明，避免散落魔数。
+constexpr double kDefaultTemperatureC = 20.0;
+constexpr double kDefaultRoughnessMm = 0.045;
+
 QString resolvePythonExecutable()
 {
     const QString env = qEnvironmentVariable("PV_PYTHON_EXECUTABLE");
@@ -54,12 +59,34 @@ QString resolveBridgeScript()
 
 QString fluidLiquidIdForMedium(const QString &mediumName)
 {
-    if (mediumName == QStringLiteral("水"))
-        return QStringLiteral("water");
-    if (mediumName == QStringLiteral("柴油"))
-        return QStringLiteral("diesel_0");
-    if (mediumName == QStringLiteral("乙二醇"))
-        return QStringLiteral("glycol_50");
+    // 界面介质名 → 5 号液体库 liquid_id。界面下拉当前只有 水/海水/柴油/原油/乙二醇 五项，
+    // 其中海水、原油在液体库中暂无物性数据（B-009），故意不映射，由调用方回退到界面预览；
+    // 液压油/汽油/导热油已在液体库中，先建好映射，界面补选项后即可直接走正式计算。
+    struct Entry {
+        const char *name;
+        const char *id;
+    };
+    static const Entry table[] = {
+        {"水", "water"},
+        {"淡水", "water"},
+        {"柴油", "diesel_0"},
+        {"乙二醇", "glycol_50"},
+        {"液压油", "hydraulic_oil_hl46"},
+        {"汽油", "gasoline_92"},
+        {"导热油", "heat_transfer_oil"},
+    };
+    for (const Entry &e : table) {
+        if (mediumName == QString::fromUtf8(e.name))
+            return QString::fromUtf8(e.id);
+    }
+    // 也接受直接传入液体库 id（如 "water"），便于联调脚本/测试绕过中文介质名。
+    static const char *const ids[] = {
+        "water", "glycol_50", "hydraulic_oil_hl46", "diesel_0", "gasoline_92", "heat_transfer_oil",
+    };
+    for (const char *id : ids) {
+        if (mediumName == QString::fromUtf8(id))
+            return mediumName;
+    }
     return QString();
 }
 
@@ -87,11 +114,11 @@ FluidBackendResult computeFluidPressure(const PipeGeometry &geometry,
     QJsonObject in;
     in.insert(QStringLiteral("case_id"), QStringLiteral("UI-CASE"));
     in.insert(QStringLiteral("liquid_id"), liquidId);
-    in.insert(QStringLiteral("temperature_c"), 20.0);
+    in.insert(QStringLiteral("temperature_c"), kDefaultTemperatureC);
     in.insert(QStringLiteral("diameter_mm"), Di);
     in.insert(QStringLiteral("length_m"), geometry.L / 1000.0);
     in.insert(QStringLiteral("flow_m3_h"), fluid.Q);
-    in.insert(QStringLiteral("roughness_mm"), 0.045);
+    in.insert(QStringLiteral("roughness_mm"), kDefaultRoughnessMm);
     in.insert(QStringLiteral("p_ext_kpa"), fluid.pExtKPa);
     in.insert(QStringLiteral("zeta"), double(fluid.elbowCount) * fluid.elbowZeta + fluid.otherZeta);
     switch (fluid.sourceType) {
@@ -228,6 +255,15 @@ FluidBackendResult computeFluidPressure(const PipeGeometry &geometry,
     }
     if (p.cavitationRisk && p.warnings.isEmpty())
         p.warnings << QStringLiteral("PV-E009 汽蚀校核不通过");
+    // 界面的“出口相对入口高差 Δz”只在预览公式（PVFluidPreview）里计入 ρgΔz；PVFluid 求解器当前
+    // 按水平管处理（PressureCase.z_m 仅记录、不参与压力计算），正式路径会静默忽略 Δz。此处显式
+    // 告知，避免结果表显示的高差与正式结果口径不一致（求解器标高项待后续在 PVFluid 侧补齐）。
+    if (std::fabs(fluid.deltaZ) > 1.0e-9) {
+        p.warnings << QStringLiteral(
+            "界面高差 Δz=%1 m 未参与 PVFluid 求解：正式结果按水平管（Δz=0）计算；"
+            "如需计入高差，请把 Δz 从泵扬程/高位槽液位中扣除后重新计算")
+            .arg(QString::number(fluid.deltaZ, 'f', 2));
+    }
     return out;
 }
 

@@ -22,6 +22,8 @@ QString fluidLiquidIdForMedium(const QString &mediumName);
 
 // 通过 QProcess 调用 python pvfluid_bridge.py 执行 5 号 PressureSolver::solve。
 // 介质不在 5 号液体库时（海水/原油）回退到界面预览实现，official=false。
+// 注意：PVFluid 求解器按水平管处理；fluid.deltaZ≠0 时正式结果不含 ρgΔz 位差项，
+// 此时 preview.warnings 会显式给出提示（界面温度/粗糙度暂固定 20 ℃ / 0.045 mm）。
 FluidBackendResult computeFluidPressure(const PipeGeometry &geometry,
                                         const FluidCaseInput &fluid);
 
