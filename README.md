@@ -63,7 +63,7 @@ cmake --build D:/pv_build
 - Python：`python -m unittest discover -s src/PVFluid/tests`
 - CalculiX：`tests/CalculiX/run_tests.py`
 
-V1.0 实测汇总：C++ 337 项 + PVFluid 69 项 + CalculiX 107 项 = **513 项全部通过**；`PVUI.exe --selftest` 全链路 exit=0（详见 [版本说明](docs/release/V1.0_版本说明.md) §4 与 [集成联调测试记录](tests/V1.0_集成联调测试记录_20261223.md)）。
+V1.0 实测汇总：自动化回归 435 项（C++ 366：PVValidation 32、PVGeometry 152、FITK 14、PVPostView 100、PVProject 61、PVSolver 7；PVFluid 69）+ CalculiX 107 项 = **542 项全部通过**；`PVUI.exe --selftest` 全链路 exit=0（详见 [版本说明](docs/release/V1.0_版本说明.md) §4 与 [集成联调测试记录](tests/V1.0_集成联调测试记录_20261223.md)）。
 单弯管基线（`release/v1.0`）：`dist/PV_UI_V1.2/selftest.bat` 离屏自测 exit=0，默认弯管算例 max|u|=0.0061 mm、max σ_vm=0.60 MPa（详见 [V1.2 弯管与流量耦合测试记录](tests/V1.2_弯管与流量耦合测试记录_20261223.md)）。
 
 ## 文档导航
