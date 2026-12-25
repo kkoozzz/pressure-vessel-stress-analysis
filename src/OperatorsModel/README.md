@@ -34,7 +34,7 @@ python "src/OperatorsModel/calculix_solver.py" `
   --output "tests/CalculiX/runs/summary.json"
 ```
 
-接入流体压力表时，显式传入 CSV 和同名 JSON 侧车文件。命令行的 `pressure_result` 接口当前只接受整表相同的净压；组件化的逐段压力通过配置 `load_cases[].pressure_profile` 传入（V2-P0-01，PVUI 已接入），求解器按面心沿管轴/单弯管中心线里程线性插值后逐面写入 `*DLOAD`。
+接入流体压力表时，显式传入 CSV 和同名 JSON 侧车文件。命令行的 `pressure_result` 接口当前只接受整表相同的净压；组件化的逐段压力通过配置 `load_cases[].pressure_profile` 传入（V2-P0-01，PVUI 已接入），求解器按面心沿主管中心线里程线性插值后逐面写入 `*DLOAD`。
 
 ```powershell
 python "src/OperatorsModel/calculix_solver.py" `
@@ -48,7 +48,13 @@ python "src/OperatorsModel/calculix_solver.py" `
 
 ## 输入与边界条件
 
-配置使用 N-mm-MPa，`internal_pressure_MPa` 表示作用于结构的净压 `p_abs - p_ext`。当前每个任务只接受一个启用工况；未提供 `pressure_profile` 时使用均匀、非负净压。`pressure_result.py` 可以读取 5 号生成的标准 `pressure_<job>.csv` 及同名 JSON 侧车文件。CSV 必须有 11 个字段，结构侧会校验 `p_abs_MPa = p_g_MPa + p_ext_MPa` 和 `dp_MPa = p_abs_MPa - p_ext_MPa`。文件缺失或损坏报告 `PV-E007`，契约或压力关系错误报告 `PV-E005`。逐段压力状态会明确标为 `uniform` 或 `nonuniform`。命令行的 `pressure_result` 遇到非均匀净压仍会报告“逐段压力映射尚未实现，拒绝静默平均”；V2 起 PVUI 通过 `load_cases[].pressure_profile.points[{s_m,p_g_MPa}]` 传递 5 号逐段压力，求解器按面心里程线性插值（直管/三通沿 Z，单弯管按入口直段+圆弧+出口直段），对 `inner_wall` 与端面逐面施加，未提供时回退单一净压。
+配置使用 N-mm-MPa，`internal_pressure_MPa` 表示作用于结构的净压 `p_abs - p_ext`。当前每个任务只接受一个启用工况；未提供 `pressure_profile` 时使用均匀、非负净压。`pressure_result.py` 可以读取 5 号生成的标准 `pressure_<job>.csv` 及同名 JSON 侧车文件。CSV 必须有 11 个字段，结构侧会校验 `p_abs_MPa = p_g_MPa + p_ext_MPa` 和 `dp_MPa = p_abs_MPa - p_ext_MPa`。文件缺失或损坏报告 `PV-E007`，契约或压力关系错误报告 `PV-E005`。逐段压力状态会明确标为 `uniform` 或 `nonuniform`。命令行的 `pressure_result` 遇到非均匀净压仍会报告“逐段压力映射尚未实现，拒绝静默平均”；V2 起 PVUI 通过 `load_cases[].pressure_profile.points[{s_m,p_g_MPa}]` 传递 5 号逐段压力，求解器按面心里程线性插值（直管及直管三通沿 Z，含弯头时按主管的直段与圆弧累计长度），对 `inner_wall` 与端面逐面施加，未提供时使用单一净压。
+
+### 求解压力与校核适用性
+
+- `pressure_profile` 和 `--pressure-result` 互斥，同时提供报 `PV-E005`。两者均未指定时使用配置净压。剖面的净压沿用现有非负截断规则，范围按处理后的输入点统计。
+- 输入卡首行注释 `** PV_PRESSURE_MPa <source> <min> <max>` 记录端推力换算前的净压。结果 JSON 的 `applied_pressure.source` 取 `configuration`、`pressure_result` 或 `pressure_profile`，`min_MPa` 和 `max_MPa` 为范围。均匀时 `uniform_MPa` 为该值，包含零压。校核使用作业记录，不修改原配置。
+- 非均匀剖面或无记录的历史输入卡（来源 `unknown`）返回 `uniform_MPa=null`。此时 `reference_check` 与 `theory_check` 的 `applicable=false`，不计算均压理论误差。先读适用性，再判断 `passed`。已识别的压力记录数值损坏报 `PV-E007`。
 
 `boundary_mode` 有两种取值。直管 `solid_pipe` 可以使用 `closed_end_reference`。弯头 `elbow` 和三通 `tee` 必须使用 `configured`，不能套用直管闭口端等效力。
 
@@ -88,4 +94,4 @@ Lamé 厚壁解作为闭口三维直管的主要数值基准，默认阈值 5%�
 
 CalculiX 下载入口为 [CalculiX 官网](https://www.calculix.de/)，Windows 包见 [Windows 构建站点](https://www.dhondt.de/)。保持程序与发行包运行库在同一目录，依赖版本和实测结果见验证报告。仓库不提交 `ccx.exe`、DLL、个人路径或构建产物，接收者须配置求解器。
 
-当前已完成 Python 求解链、Qt 进程链实测和 FastCAE 操作器对象编译。操作器注册、状态与结果回传用法见 [PVSolver 接入说明](../PVSolver/README.md)。整套 FastCAE 主界面链接运行、流体逐段压力接口、后处理界面以及团队正式评审和交叉测试尚未完成。
+当前已完成 Python 求解链、Qt 进程链实测和 FastCAE 操作器对象编译。操作器注册、状态与结果回传用法见 [PVSolver 接入说明](../PVSolver/README.md)。运行包逐面压力与理论校核的复测范围见[专项回归](../../03_软件测试报告/成员4-压力映射与理论校核回归-20261225.md)。

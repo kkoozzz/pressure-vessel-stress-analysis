@@ -2,7 +2,9 @@
 
 ## 已执行范围
 
-V1.0 交付基线含 107 项 Python 测试，其中 6 项调用真实 CalculiX。V2.0 开发阶段共 115 项通过，含 7 项真实调用，0 项跳过。完整逐项输出见 [python-tests.txt](evidence/python-tests.txt)，机器可读结果见 [test-results.json](evidence/test-results.json)。Qt 另有 5 个功能用例，QtTest 总数含初始化与清理为 7，见 [Qt 记录](evidence/qt-tests.txt)。
+压力修复后在 `dc6ea33` 上执行 **125 项，全部通过，0 项跳过**，其中 10 项实际调用 CalculiX 2.22。新增 [4 项受压面与里程测试](test_pressure_faces.py)和 [6 项压力来源与校核测试](test_pressure_result.py)，后者包括 REAL08～10。见[专项回归](../../03_软件测试报告/成员4-压力映射与理论校核回归-20261225.md)、[逐项清单](evidence/pressure-mapping-results.json)和[实测摘要](evidence/pressure-mapping-summary.json)。以下为前一阶段归档。
+
+V1.0 交付基线含 107 项 Python 测试，其中 6 项调用真实 CalculiX。V2.0 结果字段扩展阶段共 115 项通过，含 7 项真实调用，0 项跳过。完整逐项输出见 [python-tests.txt](evidence/python-tests.txt)，机器可读结果见 [test-results.json](evidence/test-results.json)。Qt 另有 5 个功能用例，QtTest 总数含初始化与清理为 7，见 [Qt 记录](evidence/qt-tests.txt)。
 
 原始的 [32 项测试记录](unit-test-run.txt)作为早期版本证据保留，其测试范围与当前版本不同。
 
@@ -20,9 +22,10 @@ V1.0 交付基线含 107 项 Python 测试，其中 6 项调用真实 CalculiX�
 python -m unittest discover -s "tests/CalculiX" -v
 ```
 
-完整执行时，在本机将 `CCX_EXECUTABLE` 设为安装包中的 `ccx.exe` 路径，再运行记录脚本。脚本不会把该路径写入共享 JSON。
+完整执行时，在本机将 `CCX_EXECUTABLE` 设为安装包中的 `ccx.exe` 路径，再运行记录脚本。该脚本更新 `evidence/python-tests.txt` 和 `evidence/test-results.json`。只验证时可设置相同的环境变量并执行上面的 unittest 命令。
 
 ```powershell
+$env:CCX_EXECUTABLE = (Resolve-Path 'dist/PV_UI_V1.2/runtime/CalculiX/ccx.exe').Path
 python "tests/CalculiX/run_tests.py"
 ```
 
