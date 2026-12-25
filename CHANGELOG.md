@@ -1,5 +1,12 @@
 # 变更记录
 
+## V2.0 开发线收尾 — 2026-12-25（合并 2 号 `0188032`/`8192016`、重编最终包、打 `v2.0` tag）
+
+- 集成：`feature/member7-b017-b021-b023` 合并 `origin/develop` `8192016`（2 号参考校核提示修正 `0188032` 及文档、4 号逐面压力修正 `b3f75a8`/`dc6ea33`、1 号校验扩展）；代码无冲突，文档冲突（RV-03、缺陷清单-B、测试报告 V2.0、质量改进报告、`dist` 与 `PVCase` README、`PVUI.exe`）按双方内容并存处理。
+- 运行包：启用 FastCAE/FITK 宿主重编 `dist/PV_UI_V1.2/PVUI.exe`（1,163,264 字节，SHA256 `6266c1b81ef5e9bef06e80ec75a7ce53d42478ea9c3dc10e7b2f22818b114c6b`）；默认离屏自测 exit 0（2.74 MPa / 0.2340 mm，日志显示“参考校核=不适用（非均匀压力分布，不适用均压圆筒理论解）”，31 截面 σ_m=1.26 MPa、σ_m+σ_b=1.55 MPa），三通 `PV_SELFTEST_TEE=1` exit 0（21859 节点、0.45 MPa）。
+- 版本：在 `develop` 最终提交上打注释标签 `v2.0` 并推送；`VERSION` 更新为 `PVStress 2.0`；`main`、`release/v1.0` 未动。
+- 文档：`课程要求符合性检查` 同步最终包哈希并关闭 G-11；测试报告 §19、质量改进报告 §19、RV-03、`dist` 与 `PVCase` README、`docs/README`、最终交付交接清单、项目计划、成员 2/7 记录同步。
+
 ## V2.0 开发线更新 — 2026-12-25（同步 develop 最终集成、gmsh 启动加固与最终包重建）
 
 - 集成：`feature/member7-b017-b021-b023` 合并 `origin/develop` `47464ef`（1 号 PVValidation 校验扩展与 T-011b、2 号界面参数扫描修复 / E006/E007 提示 / 临时目录按进程 PID 隔离 / RV-03 整改 `c6bd286` 及多份记录）；代码自动合并，`PipeWizardDialog` 中 2 号界面扫描（`m_sweep*`）与 7 号 `--batch`（`m_batch*`）并存；冲突仅 3 份文档与 `PVUI.exe`，文档取 `develop` 最新版并删除 `docs/README.md` 重复索引段。

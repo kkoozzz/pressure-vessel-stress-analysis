@@ -133,12 +133,13 @@
 - 参数扫描模态框：`Q=3000→3300` 2/2 成功，结束后恢复 `Q=3000`、`17.806 kPa`、11040 节点/8704 单元，再次求解得 2.70 MPa / 0.2293 mm。
 - T-011：清空弹性模量 E 后提示结果失效并禁用“运行求解”，点击“计算压力”弹 `[PV-E002]`，未进入求解。
 - T-012：`[PV-E004]`（缺 ccx）、`[PV-E006]`（适配器 exit 3）、`[PV-E007]`（适配器 exit 0 不写结果 JSON）三条界面路径均弹对应错误码与中文原因/处理提示，主界面保留失败横幅且按钮可用。
-- 最终包 `PVUI.exe` SHA256 `1da87bde2602f2a7bc790e3b39407efc452650e1556794b1ea0c6077cae3541e`（1,161,728 字节；启用 FastCAE/FITK 宿主构建；含 RV-03 代码评审整改 `c6bd286`、1 号 PVValidation 校验扩展、2 号界面修复与 7 号 gmsh 启动加固：`CreateProcessW` 启动并重定向输出到 `gmsh_run.log`、失败附真实退出码与 gmsh 输出末 3 行）。
+- 最终包 `PVUI.exe` SHA256 `6266c1b81ef5e9bef06e80ec75a7ce53d42478ea9c3dc10e7b2f22818b114c6b`（1,163,264 字节；启用 FastCAE/FITK 宿主构建；含 RV-03 代码评审整改 `c6bd286`、1 号 PVValidation 校验扩展、2 号参考校核提示修正 `0188032` 与 7 号 gmsh 启动加固：`CreateProcessW` 启动并重定向输出到 `gmsh_run.log`、失败附真实退出码与 gmsh 输出末 3 行；4 号逐面压力修正同步更新运行包内 `runtime/OperatorsModel/calculix_solver.py`、`calculix_mesh.py`）。
 
 ## 📝 更新记录
 
+- **参考校核提示修正（2026-12-25，`0188032`）**　按结果 JSON 的 `reference_check.note` 区分显示不适用原因：非均匀压力、缺少压力记录、其他边界/模型不满足 Lamé 条件；重编 `PVUI.exe` 后默认、`INDEP`、`SWEEP`、`OPEN` 均 exit 0，默认结果保持 2.74 MPa / 0.2340 mm，该提交时点包 SHA256 `4BBDEC24…8CFE1B`（最终包见下条）。
 - **求解器压力修正（2026-12-25）**　`b3f75a8` 按受载面中心和主管里程插值，`dc6ea33` 按输入卡采用的净压校核。同步运行包 Python 脚本，沿用现有 PVUI.exe。以下数值按各次测试时的版本保留。
-- **gmsh 启动加固与最终包重建（2026-12-25）**：`PVModelBent.cpp` 的 gmsh 调用由 `_wspawnv` 改为 `CreateProcessW`，stdout/stderr 重定向到工作目录 `gmsh_run.log`（成功后删除），失败时消息含真实退出码与 gmsh 输出末 3 行；同时合并 `origin/develop` `47464ef`（1 号校验扩展、2 号界面修复与 RV-03 整改）并启用 FastCAE/FITK 宿主重编最终包（1,161,728 字节，SHA256 `1da87bde…`）。回归：`PVProjectTests` 76/76、`PVPostViewTests` 123/123、`PVGeometryTests` 163/163、`PVGeometryFITKMeshTests` 14/14，离屏自测默认/打开工程/三通/弯头+支管/网格无关性/参数扫描/批量导出 7 项 exit 0。记录见 `tests/V2.0_gmsh启动加固与最终包重建_20261225.md`。
+- **gmsh 启动加固与最终包重建（2026-12-25）**：`PVModelBent.cpp` 的 gmsh 调用由 `_wspawnv` 改为 `CreateProcessW`，stdout/stderr 重定向到工作目录 `gmsh_run.log`（成功后删除），失败时消息含真实退出码与 gmsh 输出末 3 行；同时合并 `origin/develop` `47464ef` 与 `8192016`（1 号校验扩展、2 号参考校核提示修正 `0188032`、4 号逐面压力修正与 RV-03 整改）并启用 FastCAE/FITK 宿主重编最终包（1,163,264 字节，SHA256 `6266c1b8…`）；合并后默认自测 2.74 MPa / 0.2340 mm、三通 0.45 MPa。回归：`PVProjectTests` 76/76、`PVPostViewTests` 123/123、`PVGeometryTests` 163/163、`PVGeometryFITKMeshTests` 14/14，离屏自测默认/打开工程/三通/弯头+支管/网格无关性/参数扫描/批量导出 7 项 exit 0。记录见 `tests/V2.0_gmsh启动加固与最终包重建_20261225.md`。
 - **RV-03 代码评审整改（2026-12-25，`c6bd286`）**：压力导出改用 5 号 `segment_rows` 的 `seg/x_m/z_m` 与逐段 `v/Re/lambda/dpf/dpm`（修正旧版 `seg` 从 1 起、`z_m=x×1000`、逐行重复总损失）；临时工作目录按进程 PID 隔离；304 密度按牌号写 `7.93e-9`；修正出口通外部环境告警误判；补齐 gmsh 解析缺失节点/边中节点保护。启用 FastCAE 宿主重建，`--selftest` exit 0、638 项自动化通过、0 SKIP；详见 `02_软件评审报告/评审记录-RV03-代码评审.md`。
 - **最终集成（2026-12-25，`6091ba1`）**：合并 7 号 B-017/B-021/B-023 补闭环分支，保留 2 号界面参数扫描与 7 号 `--batch` 两条入口；结果 CSV 17 列、报告 §5 分类利用率、`PVProjectTests` 76/76、`PVPostViewTests` 123/123；PVFluid 81/81、CalculiX 115/115；`PVUI.exe` 已由干净重建产物替换。最终证据见 `tests/V2.0_最终集成检查记录_20261225.md`。
 - **合并 3 号网格整改 + 同步 5 号 PVFluid（2026-12-25）**：单弯管默认改用结构化 C3D8 六面体（环向 32 × 径向 4 层、固支端渐变、圆弧≥24 段），网格无关性 h=100→50 全局差 0.85%、有效区 2.19% 通过；C3D10 中节点线性化修复 `nonpositive jacobian`；`runtime/PVFluid` 已与 `src/PVFluid` 同步（v2.2，PVFluid 单测 77/77）；`PVUI.exe` 已用合并源码重编。
