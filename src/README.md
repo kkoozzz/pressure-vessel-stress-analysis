@@ -26,7 +26,7 @@ src/
 ## 提交规则
 
 1. **只改自己的模块目录**，不要改别人目录和顶层 `CMakeLists.txt`；需要改顶层或接口时找 7 号。
-2. 模块之间**不要互相 include 内部实现**，一律按 `docs/design/接口规范.md` 的数据结构/文件交换：
+2. 模块之间**不要互相 include 内部实现**，一律按 `01_软件需求与设计说明书/接口规范.md` 的数据结构/文件交换：
    HDF5 六组 `/geometry /mesh /material /fluidcase /pressure /result` + `pressure_<job>.csv` / `result_<job>.csv`。
 3. 不提交 `build/`、`out/`、`.exe`、`.dll`、`.obj`、`.pdb` 等编译产物（见 `.gitignore`）。
 4. 合并方式：各自分支只动自己目录 → 开 PR → 7 号 review 并跑总装构建 → 合并。
@@ -79,7 +79,7 @@ C++ 合计 **366** 项（PVValidation 32 + PVGeometry 152 + FITK 14 + PVPostView
 |---|---|---|---|
 | PVValidation | 1 号 | ✅ 已合入 | 错误码 / 校验 / 日志 / SolverGuard，32 项测试 |
 | PVGeometry | 3 号 | ✅ 已合入 | 直管/弯头/三通/多弯头/弯头+支管组合建模（v0.4）+ FITK 组件接入（v0.5）+ BDF 网格视图（v0.5.1）+ gmsh C3D10 + 导入；Q-10 h 口径与网格质量检查，152 项 + FITK 14 项测试 |
-| PVCase（PVUI） | 2 号 / 7 号联调 | ✅ V1.0 已联调 | 2 号 FastCAE 单页工作台；已链接 PVFluid（Python 桥）、PVGeometry、PVSolver、PVPostView、PVProject，详见 `docs/release/V1.0_版本说明.md` |
+| PVCase（PVUI） | 2 号 / 7 号联调 | ✅ V1.0 已联调 | 2 号 FastCAE 单页工作台；已链接 PVFluid（Python 桥）、PVGeometry、PVSolver、PVPostView、PVProject，详见 `05_软件开发成果/Version_V1.0/V1.0_版本说明.md` |
 | PVSolver / OperatorsModel | 4 号 | ✅ 已合入 | Python 求解链 + Qt 进程封装，真实 DN500 算例跑通，7 项 QtTest |
 | PVFluid | 5 号 | ✅ 已迁入并合入 | Python 纯标准库，逐段压力/汽蚀/外压，77 项 unittest |
 | PVPostView | 6 号 | ✅ 已合入 | FRD/CSV 读取、云图、路径线性化、曲线，87 项测试 |
@@ -91,10 +91,10 @@ C++ 合计 **366** 项（PVValidation 32 + PVGeometry 152 + FITK 14 + PVPostView
 - `PVPostView` 在顶层模块表中排在 `PVCase` 之前（PVUI 需链接 PVPostView）；`PVCase/CMakeLists.txt` 现在
   `target_link_libraries(PVUI ... PVModelBuilder PVSolver PVPostView PVProject)`，不再支持脱离顶层单独构建。
 - 运行 PVUI 联调功能需要系统 Python 3.10+，可选环境变量：`PV_PYTHON_EXECUTABLE`、`PV_FLUID_BRIDGE`、
-  `PV_ADAPTER_SCRIPT`、`CCX_EXECUTABLE`、`PV_GMSH_EXE`（默认值见 `docs/release/V1.0_版本说明.md` §3）。
+  `PV_ADAPTER_SCRIPT`、`CCX_EXECUTABLE`、`PV_GMSH_EXE`（默认值见 `05_软件开发成果/Version_V1.0/V1.0_版本说明.md` §3）。
 - 无界面自测：`QT_QPA_PLATFORM=offscreen PVUI.exe --selftest`（走完 5→3→4→6→7 全链路，exit=0 为通过）。
 - `PVProject` 的命名空间由 `PV` 改为 `PVProj`（避免与 `PVGeometry`/`PVPostView` 的 `PV::MeshData`、
   `PV::PressureRow` 同名冲突导致整机链接后启动段错误，详见 7 号工作记录 P-01）。
 - 界面联调测试记录：`tests/V1.0_集成联调测试记录_20261223.md`。
 - 中央三维模型/网格视图（`PVCase/PVModelView.*`）：显示 3 号直管 C3D8 网格边界表面（可旋转/缩放/复位），支持“径向放大显示”开关。
-- 仓库清理：移除根目录临时建模文件（`pipe_*_work/`、`*_demo.inp`、`tet_box.bdf`）与旧 `成品_可运行版/` 骨架包；版本目录只保留 `docs/release/`。
+- 仓库清理：移除根目录临时建模文件（`pipe_*_work/`、`*_demo.inp`、`tet_box.bdf`）与旧 `成品_可运行版/` 骨架包；版本目录只保留 `05_软件开发成果/Version_V1.0/`。

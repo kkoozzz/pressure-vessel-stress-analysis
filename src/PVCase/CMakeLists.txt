@@ -16,7 +16,7 @@ set(PVVALIDATION_DIR ${CMAKE_CURRENT_SOURCE_DIR}/../PVValidation)
 
 # V1.1 起 PVUI 作为整机入口，链接 3/4/6/7 号模块；依赖由顶层总装脚本按依赖顺序先 add_subdirectory。
 if(NOT TARGET PVModelBuilder OR NOT TARGET PVSolver OR NOT TARGET PVPostView OR NOT TARGET PVProject)
-    message(FATAL_ERROR "PVUI 依赖 PVModelBuilder/PVSolver/PVPostView/PVProject，请从 05_软件开发成果/SourceCode/CMakeLists.txt 顶层总装构建")
+    message(FATAL_ERROR "PVUI 依赖 PVModelBuilder/PVSolver/PVPostView/PVProject，请从 src/CMakeLists.txt 顶层总装构建")
 endif()
 
 add_executable(PVUI

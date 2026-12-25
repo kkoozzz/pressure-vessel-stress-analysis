@@ -1,6 +1,6 @@
 # CalculiX 求解与结果接口
 
-成员 4 的交付包含输入卡生成、CalculiX 调用、结果解析、异常处理、节点数据导出和直管理论验证。DN500 真实网格算例已运行通过，详细数据见[数值验证报告](../../docs/test/成员4-求解器验证报告.md)。
+成员 4 的交付包含输入卡生成、CalculiX 调用、结果解析、异常处理、节点数据导出和直管理论验证。DN500 真实网格算例已运行通过，详细数据见[数值验证报告](../../../../03_软件测试报告/成员4-求解器验证报告.md)。
 
 ## 文件分工
 
@@ -25,7 +25,7 @@ Python 需要 3.10 或更高版本，仅使用标准库，实测版本为 3.14.6
 & "tests/CalculiX/run_dn500.ps1" -PythonExecutable python
 ```
 
-输入采用[DN500 配置](../../tests/CalculiX/dn500_closed_end.json)，运行产物位于被 Git 忽略的 `tests/CalculiX/runs`。每次求解创建新子目录，保留 `.inp/.frd/.dat`、`ccx.log`、节点 CSV 与汇总 JSON。原始日志和结果默认保留。`keep_files=False` 仅清理适配器自行创建的临时结果根目录，不删除调用方提供的目录。
+输入采用[DN500 配置](../../../../tests/CalculiX/dn500_closed_end.json)，运行产物位于被 Git 忽略的 `tests/CalculiX/runs`。每次求解创建新子目录，保留 `.inp/.frd/.dat`、`ccx.log`、节点 CSV 与汇总 JSON。原始日志和结果默认保留。`keep_files=False` 仅清理适配器自行创建的临时结果根目录，不删除调用方提供的目录。
 
 ```powershell
 python "src/OperatorsModel/calculix_solver.py" `
@@ -88,4 +88,4 @@ Lamé 厚壁解作为闭口三维直管的主要数值基准，默认阈值 5%�
 
 CalculiX 下载入口为 [CalculiX 官网](https://www.calculix.de/)，Windows 包见 [Windows 构建站点](https://www.dhondt.de/)。保持程序与发行包运行库在同一目录，依赖版本和实测结果见验证报告。仓库不提交 `ccx.exe`、DLL、个人路径或构建产物，接收者须配置求解器。
 
-当前已完成 Python 求解链、Qt 进程链实测和 FastCAE 操作器对象编译。操作器注册、状态与结果回传用法见 [PVSolver 接入说明](../PVSolver/README.md)。整套 FastCAE 主界面链接运行、流体逐段压力接口、后处理界面以及团队正式评审和交叉测试尚未完成。
+当前已完成 Python 求解链、Qt 进程链实测和 FastCAE 操作器对象编译。操作器注册、状态与结果回传用法见 [PVSolver 接入说明](../../../../src/PVSolver/README.md)。整套 FastCAE 主界面链接运行、流体逐段压力接口、后处理界面以及团队正式评审和交叉测试尚未完成。
