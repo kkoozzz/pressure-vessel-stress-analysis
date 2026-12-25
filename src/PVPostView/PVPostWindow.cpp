@@ -18,6 +18,7 @@
 #include <QMessageBox>
 #include <QPushButton>
 #include <QScrollArea>
+#include <QSignalBlocker>
 #include <QTabWidget>
 #include <QVBoxLayout>
 
@@ -90,8 +91,10 @@ void PVPostWindow::buildUi()
     displayForm->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
     displayForm->setLabelAlignment(Qt::AlignLeft | Qt::AlignVCenter);
     m_componentCombo = new QComboBox();
-    m_componentCombo->addItems({QStringLiteral("等效应力 σ_eq"), QStringLiteral("环向应力 σ_θ"),
-                                QStringLiteral("轴向应力 σ_z"), QStringLiteral("合位移 |u|")});
+    m_componentCombo->addItem(QStringLiteral("等效应力 σ_eq"), int(StressComponent::SigmaEq));
+    m_componentCombo->addItem(QStringLiteral("环向应力 σ_θ"), int(StressComponent::SigmaTheta));
+    m_componentCombo->addItem(QStringLiteral("轴向应力 σ_z"), int(StressComponent::SigmaZ));
+    m_componentCombo->addItem(QStringLiteral("合位移 |u|"), int(StressComponent::Displacement));
     m_surfaceCombo = new QComboBox();
     m_surfaceCombo->addItems({QStringLiteral("等轴测视角"), QStringLiteral("轴向俯视"),
                               QStringLiteral("径向侧视")});
@@ -293,8 +296,11 @@ void PVPostWindow::setEmbeddedMode(bool embedded)
 void PVPostWindow::setDisplay(int componentIndex, int viewIndex, int paletteIndex)
 {
     m_updating = true;
-    if (m_componentCombo && componentIndex >= 0 && componentIndex < m_componentCombo->count())
-        m_componentCombo->setCurrentIndex(componentIndex);
+    if (m_componentCombo) {
+        const int item = m_componentCombo->findData(componentIndex);
+        if (item >= 0)
+            m_componentCombo->setCurrentIndex(item);
+    }
     if (m_surfaceCombo && viewIndex >= 0 && viewIndex < m_surfaceCombo->count())
         m_surfaceCombo->setCurrentIndex(viewIndex);
     if (m_paletteCombo && paletteIndex >= 0 && paletteIndex < m_paletteCombo->count())
@@ -303,15 +309,35 @@ void PVPostWindow::setDisplay(int componentIndex, int viewIndex, int paletteInde
     onContourSettingChanged();
 }
 
+void PVPostWindow::setHoopStressVisible(bool visible)
+{
+    if (!m_componentCombo || m_showHoopStress == visible)
+        return;
+    const int keep = m_componentCombo->currentData().toInt();
+    m_showHoopStress = visible;
+    const QSignalBlocker blocker(m_componentCombo);
+    m_componentCombo->clear();
+    m_componentCombo->addItem(QStringLiteral("等效应力 σ_eq"), int(StressComponent::SigmaEq));
+    if (visible)
+        m_componentCombo->addItem(QStringLiteral("环向应力 σ_θ"), int(StressComponent::SigmaTheta));
+    m_componentCombo->addItem(QStringLiteral("轴向应力 σ_z"), int(StressComponent::SigmaZ));
+    m_componentCombo->addItem(QStringLiteral("合位移 |u|"), int(StressComponent::Displacement));
+    int item = m_componentCombo->findData(keep);
+    if (item < 0)
+        item = m_componentCombo->findData(int(StressComponent::SigmaEq));
+    m_componentCombo->setCurrentIndex(std::max(0, item));
+    m_updating = false;
+    onContourSettingChanged();
+}
+
 StressComponent PVPostWindow::currentComponent() const
 {
-    const int idx = std::max(0, std::min(3, m_componentCombo->currentIndex()));
-    return static_cast<StressComponent>(idx);
+    return static_cast<StressComponent>(m_componentCombo->currentData().toInt());
 }
 
 double PVPostWindow::currentComponentIndex() const
 {
-    return double(m_componentCombo->currentIndex());
+    return double(m_componentCombo->currentData().toInt());
 }
 
 double PVPostWindow::sectionZ() const
@@ -509,13 +535,22 @@ void PVPostWindow::refreshSummary()
         m_summaryLabel->setText(QStringLiteral("请打开结果文件"));
         return;
     }
-    m_summaryLabel->setText(
-        QStringLiteral("最大等效应力 σ_eq = %1 MPa　|　最大环向应力 σ_θ = %2 MPa　|　"
-                       "最大轴向应力 σ_z = %3 MPa　|　最大合位移 |u| = %4 mm")
-            .arg(m_result.maxSigmaEq, 0, 'f', 3)
-            .arg(m_result.maxSigmaTheta, 0, 'f', 3)
-            .arg(m_result.maxSigmaZ, 0, 'f', 3)
-            .arg(m_result.maxDisplacement, 0, 'f', 4));
+    if (m_showHoopStress) {
+        m_summaryLabel->setText(
+            QStringLiteral("最大等效应力 σ_eq = %1 MPa　|　最大环向应力 σ_θ = %2 MPa　|　"
+                           "最大轴向应力 σ_z = %3 MPa　|　最大合位移 |u| = %4 mm")
+                .arg(m_result.maxSigmaEq, 0, 'f', 3)
+                .arg(m_result.maxSigmaTheta, 0, 'f', 3)
+                .arg(m_result.maxSigmaZ, 0, 'f', 3)
+                .arg(m_result.maxDisplacement, 0, 'f', 4));
+    } else {
+        m_summaryLabel->setText(
+            QStringLiteral("最大等效应力 σ_eq = %1 MPa　|　最大轴向应力 σ_z = %2 MPa　|　"
+                           "最大合位移 |u| = %3 mm")
+                .arg(m_result.maxSigmaEq, 0, 'f', 3)
+                .arg(m_result.maxSigmaZ, 0, 'f', 3)
+                .arg(m_result.maxDisplacement, 0, 'f', 4));
+    }
 }
 
 void PVPostWindow::onContourSettingChanged()

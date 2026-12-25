@@ -34,6 +34,7 @@ public:
     void showResult(const PostResultSet &result);
     void setCurrentTab(int index);                 // 0 云图 1 挠度 2 压降 3 线性化
     void setDisplay(int componentIndex, int viewIndex, int paletteIndex); // 预置云图显示设置
+    void setHoopStressVisible(bool visible);       // 弯管/三通无局部环向应力时隐藏该分量与汇总
     void setEmbeddedMode(bool embedded);           // 嵌入 PVUI 工作台时隐藏文件栏，只保留结果查看
 
     const PostResultSet &resultSet() const { return m_result; }
@@ -92,6 +93,7 @@ private:
     QString m_meshPath;
     QVector<PressureRow> m_pressureRows;
     QString m_pressurePath;
+    bool m_showHoopStress = true;
     bool m_updating = false;
 };
 

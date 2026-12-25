@@ -2882,6 +2882,9 @@ void PipeWizardDialog::onOpenPost()
         lay->addWidget(m_postWindow, 1);
         connect(backBtn, &QPushButton::clicked, this, [this]() { closePostView(); });
     }
+    // 弯管/三通尚无局部环向应力（CSV 用 0 占位），界面直接隐藏该分量与汇总，避免误读为 0 MPa。
+    const bool showHoopStress = !(m_bendEnabled->isChecked() || m_hasBranch->isChecked());
+    m_postWindow->setHoopStressVisible(showHoopStress);
     if (!m_postWindow->loadResultFile(m_resultCsvPath)) {
         appendLog(QStringLiteral("6 号后处理：加载结果文件失败 %1").arg(m_resultCsvPath));
         QMessageBox::warning(this, QStringLiteral("后处理加载失败"), m_resultCsvPath);
