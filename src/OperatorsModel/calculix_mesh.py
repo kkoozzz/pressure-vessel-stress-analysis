@@ -125,6 +125,31 @@ HEX_FACES = ((0, 1, 2, 3), (4, 7, 6, 5), (0, 4, 5, 1),
              (1, 5, 6, 2), (2, 6, 7, 3), (3, 7, 4, 0))
 
 
+# Local corners followed by the three edge nodes in CalculiX C3D10 order.
+TET_FACES = ((0, 1, 2, 4, 5, 6), (0, 1, 3, 4, 8, 7),
+             (1, 2, 3, 5, 9, 8), (0, 2, 3, 6, 7, 9))
+
+
+def face_center(mesh: Mesh, element: int, face: int) -> tuple[float, float, float]:
+    """Evaluate the face geometry at its parametric centre (S1-based)."""
+    kind, nodes = mesh.elements[element]
+    if kind in ('C3D8', 'C3D8R'):
+        positions = HEX_FACES[face - 1]
+        weights = (.25,) * 4
+    elif kind == 'C3D4':
+        positions = TET_FACES[face - 1][:3]
+        weights = (1/3,) * 3
+    elif kind == 'C3D10':
+        positions = TET_FACES[face - 1]
+        # Quadratic triangle shape functions at barycentric (1/3, 1/3, 1/3).
+        weights = (-1/9,) * 3 + (4/9,) * 3
+    else:
+        raise MeshError(f'Unsupported pressure element {kind}')
+    points = [mesh.nodes[nodes[i]] for i in positions]
+    return tuple(sum(w * point[axis] for w, point in zip(weights, points))
+                 for axis in range(3))
+
+
 def closed_end_reference(mesh: Mesh, model: dict) -> tuple[list[str], list[tuple[int, int]]]:
     """Return radial-free supports and annular end faces for the Z-axis benchmark.
 

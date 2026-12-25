@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Any, Sequence
 
 from parameter_settings import ParameterSettings, validate_config
-from calculix_mesh import MeshError, closed_end_reference, identifier, read_mesh
+from calculix_mesh import Mesh, MeshError, closed_end_reference, face_center, identifier, read_mesh
 from calculix_results import CalculiXError, CalculiXResultError, ParsedResults, parse_calculix_results
 from pipe_solver import PipePressureSolver
 from pressure_result import PressureResultCorruptError, PressureResultInputError, read_pressure_result
@@ -30,31 +30,46 @@ class CalculiXExecutionError(CalculiXError):
 
 
 def _station_m(model: dict, x: float, y: float, z: float) -> float:
-    """沿管中心线里程（m）：直管/三通沿 Z，单弯管按入口直段+圆弧+出口直段。"""
-    model_type = str(model.get('model_type', 'solid_pipe'))
-    if model_type == 'elbow' and int(model.get('bend_count', 1) or 1) == 1:
-        l1 = float(model.get('straight_length_mm', 0.0) or 0.0)
-        rb = float(model.get('bend_radius_mm', 0.0) or 0.0)
-        th = math.radians(float(model.get('bend_angle_deg', 90.0) or 0.0))
-        l2 = l1
-        if l1 > 0.0 and rb > 0.0 and th > 0.0:
-            ex = rb * (1.0 - math.cos(th))
-            ez = l1 + rb * math.sin(th)
-            dx, dz = math.sin(th), math.cos(th)
-            tproj = (x - ex) * dx + (z - ez) * dz
-            if tproj > 0.0:
-                s_mm = l1 + rb * th + max(0.0, min(l2, tproj))
-            elif z <= l1:
-                s_mm = max(0.0, z)
-            else:
-                phi = math.atan2(z - l1, rb - x)
-                phi = min(max(phi, 0.0), th)
-                s_mm = l1 + rb * phi
-            return s_mm / 1000.0
-    return max(0.0, z) / 1000.0
+    """Project onto the closest straight or circular part of PVUI's XZ path."""
+    if model.get('model_type') not in ('elbow', 'tee') or not model.get('bend_radius_mm'):
+        return max(0., z) / 1000.
+    end = float(model.get('straight_length_mm') or 0.)
+    radius = float(model['bend_radius_mm'])
+    angle = math.radians(float(model.get('bend_angle_deg', 90.)))
+    count = int(model.get('bend_count', 1))
+    gap = float(model.get('bend_spacing_mm') or 0.)
+    if (count not in (1, 2, 3) or not all(map(math.isfinite, (end, radius, angle, gap)))
+            or min(end, radius, angle) <= 0 or angle > math.pi or (count > 1 and gap <= 0)):
+        raise CalculiXInputError('Invalid pressure mapping path geometry')
+
+    # Same planar layout as PVGeometry/PVModelPath.cpp. The Y distance
+    # is common to every candidate and does not change the nearest point.
+    px = pz = phi = station = 0.
+    best = (math.inf, 0.)
+    for i in range(count + 1):
+        length = end if i in (0, count) else gap
+        dx, dz = math.sin(phi), math.cos(phi)
+        along = min(length, max(0., (x-px)*dx + (z-pz)*dz))
+        distance = math.hypot(x-px-along*dx, z-pz-along*dz)
+        best = min(best, (distance, station + along))
+        px, pz = px + length*dx, pz + length*dz
+        station += length
+        if i == count:
+            break
+        cx, cz = px + radius*dz, pz - radius*dx
+        delta = (math.atan2(z-cz, cx-x) - phi) % math.tau
+        # Adjacent straights already include both arc endpoints.
+        if delta <= angle:
+            distance = abs(math.hypot(x-cx, z-cz) - radius)
+            best = min(best, (distance, station + radius*delta))
+        phi += angle
+        station += radius*angle
+        px, pz = cx - radius*math.cos(phi), cz + radius*math.sin(phi)
+    # Snap round-off in exported end-plane coordinates to the exact station.
+    return (station if abs(best[1] - station) < 1e-6 else best[1]) / 1000.
 
 
-def _build_pressure_profile(case: dict, model: dict, mesh: Any):
+def _build_pressure_profile(case: dict, model: dict, mesh: Mesh):
     raw = case.get('pressure_profile')
     if not isinstance(raw, dict):
         return None
@@ -79,18 +94,12 @@ def _build_pressure_profile(case: dict, model: dict, mesh: Any):
     pts.sort(key=lambda t: t[0])
     if len(pts) == 1:
         const_p = pts[0][1]
-        return lambda element: const_p
+        return lambda element, face: const_p
     stations = [p[0] for p in pts]
     values = [p[1] for p in pts]
 
-    def pressure_for(element: int) -> float:
-        nodes = mesh.elements[element][1]
-        cx = cy = cz = 0.0
-        for nid in nodes:
-            nx, ny, nz = mesh.nodes[nid][0], mesh.nodes[nid][1], mesh.nodes[nid][2]
-            cx += nx; cy += ny; cz += nz
-        inv = 1.0 / max(1, len(nodes))
-        s = _station_m(model, cx * inv, cy * inv, cz * inv)
+    def pressure_for(element: int, face: int) -> float:
+        s = _station_m(model, *face_center(mesh, element, face))
         if s <= stations[0]:
             return values[0]
         if s >= stations[-1]:
@@ -411,8 +420,8 @@ class CalculiXAdapter:
                                                        if not line.strip().startswith('**'))+'\n',encoding='ascii')
             p = self._pressure_MPa()  # Net pressure, NOT absolute pressure.
             profile_pressure = _build_pressure_profile(case, model, mesh)
-            def face_pressure(element: int) -> float:
-                return profile_pressure(element) if profile_pressure is not None else p
+            def face_pressure(element: int, face: int) -> float:
+                return profile_pressure(element, face) if profile_pressure is not None else p
             lines = ['*HEADING','PV CalculiX static linear pressure job',f'*INCLUDE, INPUT={mesh_name}',
                      '*MATERIAL, NAME=PIPE_MATERIAL','*ELASTIC',
                      f"{float(material['elastic_modulus_MPa']):.12g}, {float(material['poisson_ratio']):.12g}",
@@ -430,17 +439,17 @@ class CalculiXAdapter:
                         continue
                     lines += [f'** Closed-end outward traction on annulus {surface}']
                     for element,face in mesh.surfaces[surface]:
-                        traction = -face_pressure(element) * end_factors[surface]
+                        traction = -face_pressure(element, face) * end_factors[surface]
                         if not math.isfinite(traction):
                             raise CalculiXInputError('Non-finite end-cap traction')
                         lines.append(f'{element}, P{face}, {traction:.12g}')
                     continue
-                lines += [f'{element}, P{face}, {face_pressure(element):.12g}' for element,face in mesh.surfaces[surface]]
+                lines += [f'{element}, P{face}, {face_pressure(element, face):.12g}' for element,face in mesh.surfaces[surface]]
             if ends:
                 ro, ri = float(model['outer_diameter_mm'])/2, float(model['outer_diameter_mm'])/2-float(model['wall_thickness_mm'])
                 lines += ['** Closed-end equivalent tensile traction, outward at both annuli']
                 for element,face in ends:
-                    end_pressure = face_pressure(element)*ri*ri/(ro*ro-ri*ri)
+                    end_pressure = face_pressure(element, face)*ri*ri/(ro*ro-ri*ri)
                     lines.append(f'{element}, P{face}, {-end_pressure:.12g}')
             lines += ['*NODE FILE','U','RF','*EL FILE','S','*NODE PRINT, NSET=PV_ALL_NODES','U',
                       '*EL PRINT, ELSET=ALL_ELEMENTS','S','*END STEP']
