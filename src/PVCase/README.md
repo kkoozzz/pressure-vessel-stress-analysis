@@ -26,7 +26,7 @@
 | 导出报告 | 弹出文件夹选择框，由用户自选目录导出 HDF5 工程文件 + 压力/结果 CSV + Markdown 校核报告 + `_ui_state.json` |
 | 交互约束 | 主窗口可最小化/最大化/缩放；全角数字入口归一化（`normalizeNumberText()`，R-004）；**界面没有“管内压力/内压”输入框**，压力只能由流体工况派生 |
 
-默认算例（90° 单弯管）：D=508 mm、t=10 mm、L=5000 mm、Rb=762 mm、h=100 mm、Q=3000 m³/h、出口接外部环境；实测总压降 17.806 kPa，网格 2047 节点 / 6066 单元（C3D4），`max σ_vm = 1.91 MPa`，`max |u| = 0.1821 mm`。
+默认算例（90° 单弯管）：D=508 mm、t=10 mm、L=5000 mm、Rb=762 mm、h=100 mm、Q=3000 m³/h、出口接外部环境；实测总压降 17.806 kPa，网格为 3 号结构化 C3D8 六面体（壁厚径向 4 层）11040 节点 / 8704 单元，`max σ_vm = 2.70 MPa`，`max |u| = 0.2293 mm`；h=100→50 网格无关性通过（全局差 0.85%、有效区 2.19%）。
 
 ## 2. 文件说明
 
@@ -66,14 +66,14 @@ $env:QT_QPA_PLATFORM = "offscreen"
 
 1. **校验（1 号 PVValidation）**：界面先做全角归一化，再调用 `Validator::validateNumber / validateGeometry / validateMaterial`（补弯头/支管规则），错误以 `PV-E001`~`PV-E012` 提示。
 2. **流体（5 号 PVFluid）**：`PVFluidBridge` 把界面输入转 JSON，经 `runtime/Python/python.exe` 调 `PVFluid`，输出逐段压力、流速、Re、λ、汽蚀余量及 PV-E009/E010 告警。
-3. **建模与网格（3 号 PVGeometry）**：按几何类型走 `build` / `buildBentPipe` / `buildPipePath` / `buildTee` / `buildPipeWithTee`，必要时再经 gmsh 划 C3D4，并写入 FastCAE/FITK 网格与视图。
+3. **建模与网格（3 号 PVGeometry）**：按几何类型走 `build` / `buildBentPipe` / `buildPipePath` / `buildTee` / `buildPipeWithTee`；单弯管走结构化 C3D8 `meshBentHex()`，多弯头/三通/组合经 gmsh 划一阶 C3D4；并写入 FastCAE/FITK 网格与视图。
 4. **求解（4 号 PVSolver / OperatorsModel）**：生成 `pipe_ui_config.json`，由 `CalculiXProcess` 启动 `runtime/OperatorsModel/pipe_solver.py` + `runtime/CalculiX/ccx.exe`，解析 `result_<job>.csv`。
 5. **后处理（6 号 PVPostView）**：`PVPostWindow` 以页签形式嵌入，加载结果 CSV、网格与压力文件。
 6. **导出（7 号 PVProject）**：`PVProjectExport` 调 `PVProject` 输出 HDF5 工程文件、压力/结果 CSV 与 Markdown 校核报告。
 
 ## 5. 实测与截图
 
-- 默认单弯管全流程（`--selftest`，exit=0）：压力 17.806 kPa → 网格 2047 节点 / 6066 单元（质量通过）→ `max σ_vm = 1.91 MPa`、`max |u| = 0.1821 mm` → VTK 云图 2047 节点 → 导出 HDF5 + 2 CSV + 报告齐全。详见 `tests/V2.0_外部流体软件基准与默认阻力修正记录_20261224.md`。
+- 默认单弯管全流程（`--selftest`，exit=0）：压力 17.806 kPa → 结构化 C3D8 网格 11040 节点 / 8704 单元（质量通过 AR=48.09、退化 0）→ `max σ_vm = 2.70 MPa`、`max |u| = 0.2293 mm` → VTK 云图 11040 节点 → 导出 HDF5 + 2 CSV + 报告齐全；h=100→50 网格无关性通过（全局 0.85%/有效区 2.19%）。详见 `tests/V2.0_3号整改_C3D10与网格无关性_20261225.md`。
 - 界面截图：`06_课程设计成果汇报/figs/ui_工作台_单弯管.png`（单页工作台）、`ui_三维云图.png`（VTK 应力云图）。
 
 ## 6. 已知边界
