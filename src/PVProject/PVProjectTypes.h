@@ -189,6 +189,16 @@ struct ResultData {
     double codeUtilization = 0.0;
     bool codePassed = false;
 
+    // B-017：非直管（弯管/三通/组合）σ_θ 不适用；CSV 写 sigma_theta_status = not_applicable
+    bool hoopStressApplicable = true;
+
+    // B-021：壁厚线性化最不利截面（6 号 PVPostCalc::linearizeWorstSections）
+    // maxMembrane_MPa = max σ_m；maxMembraneBending_MPa = max(σ_m + |σ_b|)
+    bool membraneBendingAvailable = false;
+    int linearizationSections = 0;
+    double maxMembrane_MPa = 0.0;
+    double maxMembraneBending_MPa = 0.0;
+
     QVector<LinearizationPath> linearizations; // 可选（FR-08 / P1，归 V2.0）
 };
 

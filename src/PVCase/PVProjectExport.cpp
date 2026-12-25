@@ -157,6 +157,11 @@ ExportOutcome exportProject(const ExportRequest &req)
     d.result.maxDeflection_mm = req.maxDeflection_mm;
     d.result.conclusion = req.conclusion;
     d.result.warnings = req.warnings;
+    d.result.hoopStressApplicable = req.hoopStressApplicable;
+    d.result.membraneBendingAvailable = req.membraneBendingAvailable;
+    d.result.linearizationSections = req.linearizationSections;
+    d.result.maxMembrane_MPa = req.maxMembrane_MPa;
+    d.result.maxMembraneBending_MPa = req.maxMembraneBending_MPa;
 
     QHash<int, ExportResultNode> byId;
     for (const ExportResultNode &n : req.resultNodes)
@@ -170,6 +175,8 @@ ExportOutcome exportProject(const ExportRequest &req)
     d.result.sigma2.reserve(nNode);
     d.result.sigma3.reserve(nNode);
     d.result.reactionForce.reserve(nNode * 3);
+bool anyPrincipal = false;
+    bool anyReaction = false;
     for (int i = 0; i < nNode; ++i) {
         const int id = req.mesh.nodeIds.at(i);
         const ExportResultNode n = byId.value(id);
@@ -181,7 +188,17 @@ ExportOutcome exportProject(const ExportRequest &req)
         d.result.sigma2 << n.sigma2;
         d.result.sigma3 << n.sigma3;
         d.result.reactionForce << n.rfx << n.rfy << n.rfz;
+anyPrincipal = anyPrincipal || n.sigma1 != 0.0 || n.sigma2 != 0.0 || n.sigma3 != 0.0;
+        anyReaction = anyReaction || n.rfx != 0.0 || n.rfy != 0.0 || n.rfz != 0.0;
     }
+    // 旧结果文件没有主应力/反力列时按“无该字段”写 HDF5，避免把 0 占位写成有效值
+    if (!anyPrincipal) {
+        d.result.sigma1.clear();
+        d.result.sigma2.clear();
+        d.result.sigma3.clear();
+    }
+    if (!anyReaction)
+        d.result.reactionForce.clear();
 
     const QString base = QDir(req.outputDir).filePath(req.jobName);
     const QString h5Path = base + QStringLiteral("_project.h5");
