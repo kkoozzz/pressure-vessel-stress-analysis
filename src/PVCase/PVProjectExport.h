@@ -36,6 +36,8 @@ struct ExportResultNode {
     double sigmaEq = 0.0;
     double sigmaTheta = 0.0;
     double sigmaZ = 0.0;
+    double sigma1 = 0.0, sigma2 = 0.0, sigma3 = 0.0;
+    double rfx = 0.0, rfy = 0.0, rfz = 0.0;
 };
 
 struct ExportRequest {

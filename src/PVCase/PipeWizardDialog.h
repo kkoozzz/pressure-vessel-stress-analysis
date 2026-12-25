@@ -189,6 +189,7 @@ private:
     QPushButton *m_solveBtn = nullptr;
     QPushButton *m_postBtn = nullptr;
     QPushButton *m_exportBtn = nullptr;
+    QPushButton *m_sweepBtn = nullptr;
 
     // 联调状态
     CalculiXProcess *m_solver = nullptr;
@@ -239,6 +240,24 @@ private:
     bool m_selfTestDone = false;
     bool m_selfTestFailed = false;
     QString m_selfTestSummary;
+
+    // V2.0 B-023：参数扫描（批量计算 Q / t / 弯头角度 / Rb 并导出报告）
+    bool m_sweepActive = false;
+    bool m_sweepCaseFailed = false;
+    int m_sweepIndex = 0;
+    QString m_sweepParam;
+    QString m_sweepOutDir;
+    QString m_nextExportDir;
+    QVector<double> m_sweepValues;
+    QStringList m_sweepRows;
+    QString m_sweepBaseQ;
+    QString m_sweepBaseT;
+    QString m_sweepBaseAngle;
+    QString m_sweepBaseRb;
+    void onParameterSweep();
+    void startNextSweepCase();
+    void finishParameterSweep();
+    void startSelfTestSweep();
 };
 
 } // namespace PV

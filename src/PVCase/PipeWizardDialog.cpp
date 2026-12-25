@@ -10,7 +10,10 @@
 #include <QComboBox>
 #include <QCoreApplication>
 #include <QDateTime>
+#include <QDialog>
+#include <QDialogButtonBox>
 #include <QDir>
+#include <QDoubleSpinBox>
 #include <QFileDialog>
 #include <QEvent>
 #include <QFile>
@@ -29,6 +32,7 @@
 #include <QPushButton>
 #include <QScrollArea>
 #include <QSizePolicy>
+#include <QSpinBox>
 #include <QSplitter>
 #include <QTabWidget>
 #include <QTextEdit>
@@ -485,6 +489,9 @@ QLabel#metricSub { color:#6b7a8d; font-size:8pt; }
     m_exportBtn = new QPushButton(QStringLiteral("导出报告"), toolbar);
     m_exportBtn->setObjectName(QStringLiteral("toolBtn"));
     m_exportBtn->setToolTip(QStringLiteral("选择导出文件夹，生成工程文件（HDF5）、CSV 数据与 Markdown 校核报告"));
+    m_sweepBtn = new QPushButton(QStringLiteral("参数扫描"), toolbar);
+    m_sweepBtn->setObjectName(QStringLiteral("toolBtn"));
+    m_sweepBtn->setToolTip(QStringLiteral("对流量 Q / 壁厚 t / 弯头角度 / 曲率半径 Rb 批量计算并逐工况导出报告"));
     tb->addWidget(m_openBtn);
     tb->addWidget(m_previewBtn);
     tb->addWidget(m_meshBtn);
@@ -493,6 +500,7 @@ QLabel#metricSub { color:#6b7a8d; font-size:8pt; }
     tb->addWidget(m_solveBtn);
     tb->addWidget(m_postBtn);
     tb->addWidget(m_exportBtn);
+    tb->addWidget(m_sweepBtn);
     tb->addStretch(1);
     auto *unitHint = new QLabel(QStringLiteral("单位  mm / MPa / m³·h⁻¹"), toolbar);
     unitHint->setObjectName(QStringLiteral("statusText"));
@@ -633,6 +641,7 @@ QLabel#metricSub { color:#6b7a8d; font-size:8pt; }
     connect(m_solveBtn, &QPushButton::clicked, this, &PipeWizardDialog::onRunSolver);
     connect(m_postBtn, &QPushButton::clicked, this, &PipeWizardDialog::onOpenPost);
     connect(m_exportBtn, &QPushButton::clicked, this, &PipeWizardDialog::onExport);
+    connect(m_sweepBtn, &QPushButton::clicked, this, &PipeWizardDialog::onParameterSweep);
     connect(m_resetBtn, &QPushButton::clicked, this, &PipeWizardDialog::onReset);
     connect(m_previewBtn, &QPushButton::clicked, this, &PipeWizardDialog::onComputePreview);
 
@@ -1873,8 +1882,11 @@ void PipeWizardDialog::refreshHandoffView()
 void PipeWizardDialog::onComputePreview()
 {
     for (int step : {0, 1, 2}) {
-        if (!validateStep(step, true))
+        if (!validateStep(step, !m_sweepActive)) {
+            if (m_sweepActive)
+                m_sweepCaseFailed = true;
             return;
+        }
     }
     m_paramsDirty = false;
     refreshPreviewView();
@@ -2114,14 +2126,21 @@ void PipeWizardDialog::updateFlowButtons()
             ? QStringLiteral("选择导出文件夹，生成 7 号 HDF5 工程文件 + CSV + Markdown 校核报告")
             : QStringLiteral("需先完成“运行求解”；当前尚无可导出的结果"));
     }
+    if (m_sweepBtn) {
+        m_sweepBtn->setEnabled(haveResult && !m_paramsDirty && !m_solverBusy && !m_sweepActive);
+        m_sweepBtn->setText(m_sweepActive ? QStringLiteral("扫描中…") : QStringLiteral("参数扫描"));
+    }
 }
 
 void PipeWizardDialog::onBuildMesh()
 {
     if (m_solverBusy)
         return;
-    if (!validateStep(0, true))
+    if (!validateStep(0, !m_sweepActive)) {
+        if (m_sweepActive)
+            m_sweepCaseFailed = true;
         return;
+    }
     PipeGeometry g = geometryInput();
     ensureWorkDir();
 
@@ -2139,7 +2158,9 @@ void PipeWizardDialog::onBuildMesh()
     QString gmshExe;
     auto failMesh = [&](const QString &title, const QString &msg) {
         appendLog(QStringLiteral("%1：%2").arg(title, msg));
-        if (!m_selfTest)
+        if (m_sweepActive)
+            m_sweepCaseFailed = true;
+        else if (!m_selfTest)
             QMessageBox::warning(this, title, msg);
         else { m_selfTestFailed = true; m_selfTestDone = true; m_selfTestSummary = m_pipelineLog.join(QStringLiteral("\n")); }
     };
@@ -2780,6 +2801,32 @@ void PipeWizardDialog::onSolverFinished(const QJsonObject &result)
                               .arg(fmt(result.value(QStringLiteral("max_von_mises_stress_MPa")).toDouble(), 2),
                                    fmt(result.value(QStringLiteral("max_displacement_mm")).toDouble(), 4)));
     updateFlowButtons();
+    if (m_sweepActive) {
+        const double paramVal = m_sweepIndex < m_sweepValues.size() ? m_sweepValues.at(m_sweepIndex) : 0.0;
+        const double maxSigma = result.value(QStringLiteral("max_von_mises_stress_MPa")).toDouble();
+        const double maxDisp = result.value(QStringLiteral("max_displacement_mm")).toDouble();
+        const QString caseDir = m_nextExportDir;
+        m_sweepCaseFailed = false;
+        onExport();
+        const bool exported = !m_sweepCaseFailed && !caseDir.isEmpty()
+                              && QFileInfo::exists(QDir(caseDir).filePath(QStringLiteral("pipe_ui_report.md")));
+        m_sweepRows << QStringLiteral("%1,%2,%3,%4,%5,%6")
+                           .arg(m_sweepParam)
+                           .arg(paramVal, 0, 'g', 8)
+                           .arg(maxSigma, 0, 'g', 8)
+                           .arg(maxDisp, 0, 'g', 8)
+                           .arg(exported ? QStringLiteral("OK") : QStringLiteral("FAILED"))
+                           .arg(QDir::toNativeSeparators(caseDir));
+        appendLog(QStringLiteral("参数扫描 %1/%2：%3 = %4 → max σ_vm=%5 MPa，max|u|=%6 mm，报告=%7")
+                      .arg(m_sweepIndex + 1).arg(m_sweepValues.size())
+                      .arg(m_sweepParam).arg(paramVal, 0, 'g', 8)
+                      .arg(fmt(maxSigma, 3), fmt(maxDisp, 4))
+                      .arg(exported ? QStringLiteral("已导出") : QStringLiteral("导出失败")));
+        m_nextExportDir.clear();
+        ++m_sweepIndex;
+        QTimer::singleShot(0, this, [this]() { startNextSweepCase(); });
+        return;
+    }
     if (m_selfTest && qEnvironmentVariableIntValue("PV_SELFTEST_INDEP") == 1
         && !m_selfTestIndepStarted && !m_indepPending) {
         m_selfTestIndepStarted = true;
@@ -2842,6 +2889,10 @@ void PipeWizardDialog::onSolverFinished(const QJsonObject &result)
                 m_selfTestFailed = true;
             }
             onExport();
+            if (qEnvironmentVariableIntValue("PV_SELFTEST_SWEEP") == 1 && m_sweepRows.isEmpty() && !m_sweepActive) {
+                startSelfTestSweep();
+                return;
+            }
             if (qEnvironmentVariableIntValue("PV_SELFTEST_OPEN") == 1) {
                 const double beforeSigma = ps.maxSigmaEq;
                 const QString h5 = QDir(m_workDir).filePath(QStringLiteral("export/pipe_ui_project.h5"));
@@ -2875,6 +2926,16 @@ void PipeWizardDialog::onSolverFailed(const QString &code, const QString &messag
     m_solverBusy = false;
     updateFlowButtons();
     appendLog(QStringLiteral("4 号求解失败 [%1]：%2").arg(code, message));
+    if (m_sweepActive) {
+        m_sweepRows << QStringLiteral("%1,%2,,,FAILED,%3")
+                           .arg(m_sweepParam)
+                           .arg(m_sweepIndex < m_sweepValues.size() ? m_sweepValues.at(m_sweepIndex) : 0.0, 0, 'g', 8)
+                           .arg(QStringLiteral("%1: %2").arg(code, message).replace(QLatin1Char(','), QLatin1Char(';')));
+        m_nextExportDir.clear();
+        ++m_sweepIndex;
+        QTimer::singleShot(0, this, [this]() { startNextSweepCase(); });
+        return;
+    }
     if (m_selfTest) {
         m_selfTestFailed = true;
         m_selfTestSummary = m_pipelineLog.join(QStringLiteral("\n"));
@@ -3285,6 +3346,7 @@ void PipeWizardDialog::onExport()
     const PostStatus st = readResultFile(m_resultCsvPath, postSet);
     if (!st.ok()) {
         appendLog(QStringLiteral("7 号导出：结果文件解析失败 [%1] %2").arg(postErrorCode(st.error), st.message));
+        if (m_sweepActive) { m_sweepCaseFailed = true; return; }
         if (m_selfTest)
             m_selfTestFailed = true;
         else
@@ -3293,7 +3355,10 @@ void PipeWizardDialog::onExport()
     }
     ensureWorkDir();
     QString exportDir;
-    if (m_selfTest) {
+    if (!m_nextExportDir.isEmpty()) {
+        exportDir = m_nextExportDir;
+        QDir().mkpath(exportDir);
+    } else if (m_selfTest) {
         exportDir = QDir(m_workDir).filePath(QStringLiteral("export"));
     } else {
         const QString initialDir = m_lastExportDir.isEmpty()
@@ -3443,6 +3508,12 @@ void PipeWizardDialog::onExport()
         rn.sigmaEq = n.sigmaEq;
         rn.sigmaTheta = n.sigmaTheta;
         rn.sigmaZ = n.sigmaZ;
+        rn.sigma1 = n.sigma1;
+        rn.sigma2 = n.sigma2;
+        rn.sigma3 = n.sigma3;
+        rn.rfx = n.rfx;
+        rn.rfy = n.rfy;
+        rn.rfz = n.rfz;
         req.resultNodes.append(rn);
     }
 
@@ -3458,6 +3529,7 @@ void PipeWizardDialog::onExport()
     const PVApp::ExportOutcome outcome = PVApp::exportProject(req);
     if (!outcome.ok) {
         appendLog(QStringLiteral("7 号导出失败：%1").arg(outcome.error));
+        if (m_sweepActive) { m_sweepCaseFailed = true; return; }
         if (m_selfTest)
             m_selfTestFailed = true;
         else
@@ -3511,12 +3583,263 @@ void PipeWizardDialog::onExport()
         writtenFiles << contourDispPath;
     if (QFileInfo::exists(statePath))
         writtenFiles << statePath;
+    if (!m_nextExportDir.isEmpty()) {
+        appendLog(QStringLiteral("7 号 PVProject 导出完成（参数扫描）：%1").arg(req.outputDir));
+        for (const QString &file : writtenFiles)
+            appendLog(QStringLiteral("   ✔ %1").arg(file));
+        return;
+    }
     appendLog(QStringLiteral("7 号 PVProject 导出完成（%1）：").arg(req.outputDir));
     for (const QString &file : writtenFiles)
         appendLog(QStringLiteral("   ✔ %1").arg(file));
     if (!m_selfTest)
         QMessageBox::information(this, QStringLiteral("导出完成"),
                                  QStringLiteral("已生成：\n%1").arg(writtenFiles.join(QStringLiteral("\n"))));
+}
+
+void PipeWizardDialog::onParameterSweep()
+{
+    if (m_solverBusy || m_sweepActive)
+        return;
+    if (!m_solverDone || m_resultCsvPath.isEmpty()) {
+        QMessageBox::information(this, QStringLiteral("尚无结果"), QStringLiteral("请先完成“运行求解”，再启动参数扫描。"));
+        return;
+    }
+    const bool bendOn = m_bendEnabled && m_bendEnabled->isChecked();
+    QDialog dlg(this);
+    dlg.setWindowTitle(QStringLiteral("参数扫描 / 批量计算"));
+    auto *form = new QFormLayout(&dlg);
+    auto *paramCb = new QComboBox(&dlg);
+    paramCb->addItem(QStringLiteral("入口流量 Q (m³/h)"), QStringLiteral("Q_m3_h"));
+    paramCb->addItem(QStringLiteral("壁厚 t (mm)"), QStringLiteral("t_mm"));
+    paramCb->addItem(QStringLiteral("弯头角度 (°)"), QStringLiteral("bend_angle_deg"));
+    paramCb->addItem(QStringLiteral("曲率半径 Rb (mm)"), QStringLiteral("bend_Rb_mm"));
+    form->addRow(QStringLiteral("扫描参数"), paramCb);
+    auto *startSpin = new QDoubleSpinBox(&dlg);
+    auto *endSpin = new QDoubleSpinBox(&dlg);
+    auto *countSpin = new QSpinBox(&dlg);
+    countSpin->setRange(2, 8);
+    countSpin->setValue(5);
+    auto *outEdit = new QLineEdit(&dlg);
+    auto *browseBtn = new QPushButton(QStringLiteral("浏览…"), &dlg);
+    auto *outRow = new QHBoxLayout();
+    outRow->addWidget(outEdit, 1);
+    outRow->addWidget(browseBtn);
+    form->addRow(QStringLiteral("起始值"), startSpin);
+    form->addRow(QStringLiteral("结束值"), endSpin);
+    form->addRow(QStringLiteral("工况数（2~8）"), countSpin);
+    form->addRow(QStringLiteral("导出根目录"), outRow);
+
+    auto setupRanges = [&]() {
+        const QString p = paramCb->currentData().toString();
+        if (p == QStringLiteral("Q_m3_h")) {
+            startSpin->setDecimals(3); startSpin->setRange(0.1, 100000.0);
+            const double cur = m_Q->text().trimmed().toDouble();
+            const double base = cur > 0.0 ? cur : 10.0;
+            startSpin->setValue(base * 0.5); endSpin->setDecimals(3); endSpin->setRange(0.1, 100000.0); endSpin->setValue(base * 1.5);
+        } else if (p == QStringLiteral("t_mm")) {
+            startSpin->setDecimals(2); startSpin->setRange(0.5, 100.0);
+            const double cur = m_t->text().trimmed().toDouble();
+            const double base = cur > 1.0 ? cur : 6.0;
+            startSpin->setValue(std::max(1.0, base * 0.75)); endSpin->setDecimals(2); endSpin->setRange(0.5, 100.0); endSpin->setValue(base * 1.25);
+        } else if (p == QStringLiteral("bend_angle_deg")) {
+            startSpin->setDecimals(1); startSpin->setRange(5.0, 170.0);
+            const double cur = m_bendAngle->text().trimmed().toDouble();
+            const double base = cur > 0.0 ? cur : 90.0;
+            startSpin->setValue(std::max(5.0, base * 0.5)); endSpin->setDecimals(1); endSpin->setRange(5.0, 170.0); endSpin->setValue(std::min(170.0, base * 1.5));
+        } else {
+            startSpin->setDecimals(1); startSpin->setRange(20.0, 10000.0);
+            const double cur = m_bendRb->text().trimmed().toDouble();
+            const double base = cur > 0.0 ? cur : 762.0;
+            startSpin->setValue(std::max(20.0, base * 0.8)); endSpin->setDecimals(1); endSpin->setRange(20.0, 10000.0); endSpin->setValue(base * 1.2);
+        }
+    };
+    setupRanges();
+    connect(paramCb, QOverload<int>::of(&QComboBox::currentIndexChanged), &dlg, [&](int) { setupRanges(); });
+    auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dlg);
+    form->addRow(buttons);
+    connect(buttons, &QDialogButtonBox::accepted, &dlg, &QDialog::accept);
+    connect(buttons, &QDialogButtonBox::rejected, &dlg, &QDialog::reject);
+    QString defaultOut = QDir(m_workDir.isEmpty() ? QDir::tempPath() : m_workDir).filePath(QStringLiteral("sweep"));
+    outEdit->setText(QDir::toNativeSeparators(defaultOut));
+    connect(browseBtn, &QPushButton::clicked, &dlg, [&]() {
+        const QString d = QFileDialog::getExistingDirectory(&dlg, QStringLiteral("选择参数扫描导出根目录"), outEdit->text());
+        if (!d.isEmpty())
+            outEdit->setText(QDir::toNativeSeparators(d));
+    });
+    if (dlg.exec() != QDialog::Accepted)
+        return;
+    m_sweepParam = paramCb->currentData().toString();
+    if ((m_sweepParam == QStringLiteral("bend_angle_deg") || m_sweepParam == QStringLiteral("bend_Rb_mm")) && !bendOn) {
+        QMessageBox::warning(this, QStringLiteral("无法扫描弯头参数"), QStringLiteral("请先勾选“启用弯头”并重新计算后再扫描角度或 Rb。"));
+        return;
+    }
+    const double startVal = startSpin->value();
+    const double endVal = endSpin->value();
+    if (endVal <= startVal) {
+        QMessageBox::warning(this, QStringLiteral("扫描范围无效"), QStringLiteral("结束值必须大于起始值。"));
+        return;
+    }
+    m_sweepOutDir = QDir::fromNativeSeparators(outEdit->text().trimmed());
+    if (m_sweepOutDir.isEmpty()) {
+        QMessageBox::warning(this, QStringLiteral("导出目录为空"), QStringLiteral("请填写参数扫描导出根目录。"));
+        return;
+    }
+    if (!QDir().mkpath(m_sweepOutDir)) {
+        QMessageBox::warning(this, QStringLiteral("无法创建目录"), QStringLiteral("无法创建导出根目录：%1").arg(m_sweepOutDir));
+        return;
+    }
+    m_sweepBaseQ = m_Q->text();
+    m_sweepBaseT = m_t->text();
+    m_sweepBaseAngle = m_bendAngle->text();
+    m_sweepBaseRb = m_bendRb->text();
+    m_sweepValues.clear();
+    m_sweepRows.clear();
+    const int n = countSpin->value();
+    for (int i = 0; i < n; ++i)
+        m_sweepValues.append(startVal + (endVal - startVal) * double(i) / double(std::max(1, n - 1)));
+    m_sweepIndex = 0;
+    m_sweepActive = true;
+    m_sweepCaseFailed = false;
+    appendLog(QStringLiteral("参数扫描启动：参数=%1，%2→%3，共 %4 个工况，输出目录=%5")
+                  .arg(m_sweepParam).arg(startVal, 0, 'g', 8).arg(endVal, 0, 'g', 8).arg(n).arg(m_sweepOutDir));
+    updateFlowButtons();
+    QTimer::singleShot(0, this, [this]() { startNextSweepCase(); });
+}
+
+void PipeWizardDialog::startNextSweepCase()
+{
+    if (!m_sweepActive)
+        return;
+    if (m_sweepIndex >= m_sweepValues.size()) {
+        finishParameterSweep();
+        return;
+    }
+    const double val = m_sweepValues.at(m_sweepIndex);
+    m_sweepCaseFailed = false;
+    m_nextExportDir = QDir(m_sweepOutDir).filePath(QStringLiteral("case_%1").arg(m_sweepIndex + 1, 2, 10, QLatin1Char('0')));
+    m_meshReady = false;
+    m_solverDone = false;
+    m_hasPreview = false;
+    m_resultCsvPath.clear();
+    m_updatingUi = true;
+    if (m_sweepParam == QStringLiteral("Q_m3_h"))
+        m_Q->setText(QString::number(val, 'g', 8));
+    else if (m_sweepParam == QStringLiteral("t_mm"))
+        m_t->setText(QString::number(val, 'g', 8));
+    else if (m_sweepParam == QStringLiteral("bend_angle_deg"))
+        m_bendAngle->setText(QString::number(val, 'g', 8));
+    else if (m_sweepParam == QStringLiteral("bend_Rb_mm"))
+        m_bendRb->setText(QString::number(val, 'g', 8));
+    m_updatingUi = false;
+    updateGeometryControls();
+    appendLog(QStringLiteral("参数扫描 %1/%2：%3 = %4，开始计算").arg(m_sweepIndex + 1).arg(m_sweepValues.size())
+                  .arg(m_sweepParam).arg(val, 0, 'g', 8));
+    onComputePreview();
+    if (m_selfTest && !m_sweepCaseFailed)
+        onBuildMesh();
+    if (m_sweepCaseFailed || !m_meshReady) {
+        m_sweepRows << QStringLiteral("%1,%2,,,FAILED,%3")
+                           .arg(m_sweepParam).arg(val, 0, 'g', 8)
+                           .arg(QStringLiteral("网格/参数校验失败"));
+        appendLog(QStringLiteral("参数扫描 %1/%2：网格或参数校验失败，跳过").arg(m_sweepIndex + 1).arg(m_sweepValues.size()));
+        m_nextExportDir.clear();
+        ++m_sweepIndex;
+        QTimer::singleShot(0, this, [this]() { startNextSweepCase(); });
+        return;
+    }
+    onRunSolver();
+}
+
+void PipeWizardDialog::startSelfTestSweep()
+{
+    m_sweepBaseQ = m_Q->text();
+    m_sweepBaseT = m_t->text();
+    m_sweepBaseAngle = m_bendAngle->text();
+    m_sweepBaseRb = m_bendRb->text();
+    double baseQ = m_sweepBaseQ.trimmed().toDouble();
+    if (baseQ <= 0.0) baseQ = 10.0;
+    m_sweepParam = QStringLiteral("Q_m3_h");
+    m_sweepOutDir = QDir(m_workDir).filePath(QStringLiteral("sweep"));
+    QDir().mkpath(m_sweepOutDir);
+    m_sweepValues.clear();
+    m_sweepValues << baseQ << baseQ * 1.1;
+    m_sweepRows.clear();
+    m_sweepIndex = 0;
+    m_sweepActive = true;
+    m_sweepCaseFailed = false;
+    appendLog(QStringLiteral("自测：启动参数扫描（Q=%1→%2 m³/h，共 2 个工况）")
+                  .arg(fmt(m_sweepValues.first(), 4), fmt(m_sweepValues.last(), 4)));
+    QTimer::singleShot(0, this, [this]() { startNextSweepCase(); });
+}
+
+void PipeWizardDialog::finishParameterSweep()
+{
+    m_sweepActive = false;
+    m_nextExportDir.clear();
+    // 扫描过程改写了输入框，结束后恢复为扫描前的基准参数并让旧结果失效，避免“参数已变但云图还是上一工况”。
+    m_updatingUi = true;
+    if (!m_sweepBaseQ.isEmpty()) m_Q->setText(m_sweepBaseQ);
+    if (!m_sweepBaseT.isEmpty()) m_t->setText(m_sweepBaseT);
+    if (!m_sweepBaseAngle.isEmpty()) m_bendAngle->setText(m_sweepBaseAngle);
+    if (!m_sweepBaseRb.isEmpty()) m_bendRb->setText(m_sweepBaseRb);
+    m_updatingUi = false;
+    m_meshReady = false;
+    m_solverDone = false;
+    m_hasPreview = false;
+    m_paramsDirty = true;
+    updateGeometryControls();
+    updateFlowButtons();
+    const QString csvPath = QDir(m_sweepOutDir).filePath(QStringLiteral("sweep_summary.csv"));
+    QFile f(csvPath);
+    if (f.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+        f.write("\xEF\xBB\xBF");
+        f.write("parameter,value,max_sigma_eq_MPa,max_disp_mm,status,report_dir_or_error\n");
+        for (const QString &row : m_sweepRows)
+            f.write(row.toUtf8() + "\n");
+        f.close();
+    }
+    const QString mdPath = QDir(m_sweepOutDir).filePath(QStringLiteral("sweep_summary.md"));
+    QFile mf(mdPath);
+    if (mf.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+        QString md;
+        md += QStringLiteral("# 参数扫描汇总\n\n");
+        md += QStringLiteral("- 参数：`%1`\n- 工况数：%2\n- 导出根目录：`%3`\n\n")
+                  .arg(m_sweepParam).arg(m_sweepRows.size()).arg(m_sweepOutDir);
+        md += QStringLiteral("| 参数 | 值 | max σ_vm (MPa) | max\\|u\\| (mm) | 状态 | 报告/错误 |\n");
+        md += QStringLiteral("|---|---:|---:|---:|---|---|\n");
+        for (const QString &row : m_sweepRows) {
+            const QStringList c = row.split(QLatin1Char(','));
+            const QString rep = c.size() >= 6 ? c.mid(5).join(QLatin1Char(',')) : QString();
+            md += QStringLiteral("| %1 | %2 | %3 | %4 | %5 | %6 |\n")
+                      .arg(c.value(0), c.value(1), c.value(2), c.value(3), c.value(4), rep);
+        }
+        mf.write(md.toUtf8());
+        mf.close();
+    }
+    int okCount = 0, failCount = 0;
+    for (const QString &row : m_sweepRows) {
+        const QStringList c = row.split(QLatin1Char(','));
+        if (c.size() >= 5 && c.at(4) == QStringLiteral("OK")) ++okCount; else ++failCount;
+    }
+    appendLog(QStringLiteral("参数扫描完成：成功 %1 个，失败 %2 个；汇总=%3").arg(okCount).arg(failCount).arg(QDir::toNativeSeparators(csvPath)));
+    if (m_banner)
+        m_banner->setText(QStringLiteral("<b>参数扫描完成</b>　<span style='color:#1c7a3a;'>成功 %1 / %2 个工况，汇总见 %3；已恢复扫描前参数，请重新“运行求解”后再导出。</span>")
+                              .arg(okCount).arg(m_sweepRows.size()).arg(QDir::toNativeSeparators(csvPath)));
+    if (m_selfTest) {
+        if (okCount != m_sweepRows.size())
+            m_selfTestFailed = true;
+        m_selfTestSummary = m_pipelineLog.join(QStringLiteral("\n"));
+        m_selfTestDone = true;
+        return;
+    }
+    if (m_workspaceTabs)
+        m_workspaceTabs->setCurrentIndex(0);
+    if (!m_selfTest)
+        QMessageBox::information(this, QStringLiteral("参数扫描完成"),
+                                 QStringLiteral("已计算 %1 个工况（成功 %2，失败 %3）。\n已恢复扫描前参数，请重新“运行求解”后再导出。\n汇总文件：\n%4\n%5")
+                                     .arg(m_sweepRows.size()).arg(okCount).arg(failCount)
+                                     .arg(QDir::toNativeSeparators(csvPath), QDir::toNativeSeparators(mdPath)));
 }
 
 void PipeWizardDialog::runSelfTest()

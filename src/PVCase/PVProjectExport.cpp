@@ -166,6 +166,10 @@ ExportOutcome exportProject(const ExportRequest &req)
     d.result.sigmaEq.reserve(nNode);
     d.result.sigmaTheta.reserve(nNode);
     d.result.sigmaZ.reserve(nNode);
+    d.result.sigma1.reserve(nNode);
+    d.result.sigma2.reserve(nNode);
+    d.result.sigma3.reserve(nNode);
+    d.result.reactionForce.reserve(nNode * 3);
     for (int i = 0; i < nNode; ++i) {
         const int id = req.mesh.nodeIds.at(i);
         const ExportResultNode n = byId.value(id);
@@ -173,6 +177,10 @@ ExportOutcome exportProject(const ExportRequest &req)
         d.result.sigmaEq << n.sigmaEq;
         d.result.sigmaTheta << n.sigmaTheta;
         d.result.sigmaZ << n.sigmaZ;
+        d.result.sigma1 << n.sigma1;
+        d.result.sigma2 << n.sigma2;
+        d.result.sigma3 << n.sigma3;
+        d.result.reactionForce << n.rfx << n.rfy << n.rfz;
     }
 
     const QString base = QDir(req.outputDir).filePath(req.jobName);
