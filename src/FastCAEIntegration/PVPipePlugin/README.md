@@ -37,7 +37,7 @@ Plugins=D:/pv_plugin/PVPipePlugin.dll
 ```
 
 3. 启动 `AppRadioss.exe`，主界面菜单栏应出现“压力管道分析”。
-4. 首次点击“打开压力管道分析工作台”时，选择 `成品_可运行版\PVUI.exe`（或设置环境变量 `PV_PRESSURE_UI_EXE` 指向该文件），后续会记住路径。
+4. 首次点击“打开压力管道分析工作台”时，选择 `dist\PV_UI_V1.2\PVUI.exe`（或设置环境变量 `PV_PRESSURE_UI_EXE` 指向该文件），后续会记住路径。
 
 ## 验证记录
 
