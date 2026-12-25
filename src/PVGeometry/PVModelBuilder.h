@@ -93,6 +93,11 @@ public:
     BuildResult buildBentTee(double D, double t, double L1, double angleDeg, double Rb, double L2,
                              double teeS, double Db, double tb, double Lb);
 
+    // 单弯头结构化六面体网格（C3D8，沿中心线扫掠）：壁厚径向默认 4 层（t/Nr ≤ t/2，满足 Q-10），
+    // 环向/轴向按特征尺寸 params.h 划分（h 为沿中心线的轴向/环向目标边长）。用于界面默认单弯管与
+    // V2.0 网格无关性对照（h=100→50 两套网格相对差 ≤5%）。不依赖 gmsh，仅需已 buildBentPipe。
+    BuildResult meshBentHex(const MeshParams& params, MeshData& out) const;
+
     // 用 OCC 生成弯头实体（STEP）并调用 gmsh.exe 划分网格（四面体 C3D10/C3D4），
     // 自动分类内壁面（inner_faces）与进/出口端面集（left_end/right_end）。
     // workDir：中间文件目录（需已存在或自动创建）；gmshExe：gmsh.exe 路径；

@@ -233,6 +233,64 @@ int main() {
         MeshData bm;
         CHECK(!bb.mesh(p3, bm).ok, "v0.2 structured mesh() rejects bent model (use meshByGmsh)");
 
+        // ---------- V2.0 整改：单弯头结构化六面体 C3D8（壁厚径向多层，界面默认单弯管） ----------
+        {
+            MeshParams mh; mh.h = 20.0;
+            MeshData hm;
+            BuildResult rh = bb.meshBentHex(mh, hm);
+            CHECK(rh.ok, "V2.0 meshBentHex(C3D8 structured, h=20) ok :: " + rh.message);
+            CHECK(rh.ok && hm.elementType == "C3D8" && hm.nodesPerElement == 8 && !hm.secondOrder,
+                  "V2.0 bent hex element type C3D8");
+            CHECK(rh.ok && hm.radialLayers >= 2 && (5.0 / hm.radialLayers) <= 2.5 + 1e-12 && hm.hFeatureSize,
+                  "V2.0 bent hex radial layers >=2 with t/Nr <= t/2 (Q-10)");
+            CHECK(rh.ok && hm.nodeCount() == hm.circumDiv * (hm.radialLayers + 1) * (hm.axialDiv + 1)
+                      && hm.elementCount() == hm.circumDiv * hm.radialLayers * hm.axialDiv,
+                  "V2.0 bent hex node/element counts consistent with Nt/Nr/Ns");
+            CHECK(rh.ok && !hm.innerFaces.empty() && !hm.leftEndNodes.empty() && !hm.rightEndNodes.empty(),
+                  "V2.0 bent hex inner_faces/left_end/right_end non-empty");
+            {
+                double xmin = 1e9, xmax = -1e9, ymin = 1e9, ymax = -1e9, zmin = 1e9, zmax = -1e9;
+                for (int i = 0; i < hm.nodeCount(); ++i) {
+                    const double x = hm.nodes[i * 3], y = hm.nodes[i * 3 + 1], z = hm.nodes[i * 3 + 2];
+                    xmin = std::min(xmin, x); xmax = std::max(xmax, x); ymin = std::min(ymin, y); ymax = std::max(ymax, y);
+                    zmin = std::min(zmin, z); zmax = std::max(zmax, z);
+                }
+                CHECK(std::fabs(xmin + 50.0) < 1e-6 && std::fabs(xmax - 300.0) < 1e-6
+                      && std::fabs(ymin + 50.0) < 1e-6 && std::fabs(ymax - 50.0) < 1e-6
+                      && std::fabs(zmin) < 1e-6 && std::fabs(zmax - 350.0) < 1e-6,
+                      "V2.0 bent hex bbox matches analytic [0,350]x[-50,50]x[-50,300]");
+            }
+            {
+                MeshQualityReport qh;
+                BuildResult qhr = PVModelBuilder::assessMeshQuality(hm, qh);
+                CHECK(qhr.ok && qh.passed && qh.degenerate == 0,
+                      "V2.0 bent hex mesh quality passed (C3D8 thresholds README §5)");
+                std::printf("  [quality bent hex h=20] elements=%d nodes=%d Nt=%d Nr=%d Ns=%d AR=%.3f minJac=%.4g\n",
+                            qh.elementCount, hm.nodeCount(), hm.circumDiv, hm.radialLayers, hm.axialDiv,
+                            qh.maxAspectRatio, qh.minJacobian);
+            }
+            const bool expH = bb.exportModelInp(hm, "pipe_bend_hex_demo.inp");
+            CHECK(expH, "V2.0 bent hex exportModelInp (pipe_bend_hex_demo.inp) ok");
+            {
+                std::ifstream in("pipe_bend_hex_demo.inp");
+                std::stringstream ss; ss << in.rdbuf();
+                const std::string txt = ss.str();
+                CHECK(txt.find("*ELEMENT, TYPE=C3D8, ELSET=ALL_ELEMENTS") != std::string::npos
+                      && txt.find("*SURFACE, TYPE=ELEMENT, NAME=inner_wall") != std::string::npos
+                      && txt.find(", S3") != std::string::npos,
+                      "V2.0 bent hex inp has TYPE=C3D8 + inner_wall S3 + end surfaces");
+                MeshData himp; BuildResult hri = bb.importMeshInp("pipe_bend_hex_demo.inp", himp);
+                CHECK(hri.ok && himp.elementType == "C3D8" && himp.elementCount() == hm.elementCount()
+                      && himp.nodeCount() == hm.nodeCount()
+                      && himp.innerFaces == hm.innerFaces && himp.leftEndNodes == hm.leftEndNodes
+                      && himp.rightEndNodes == hm.rightEndNodes,
+                      "V2.0 bent hex importMeshInp roundtrip matches");
+            }
+            MeshParams mh2; mh2.h = 10.0; MeshData hm2;
+            BuildResult rh2 = bb.meshBentHex(mh2, hm2);
+            CHECK(rh2.ok && hm2.elementCount() > hm.elementCount(), "V2.0 bent hex h=10 has more elements than h=20");
+        }
+
         const char* envGmsh = std::getenv("PV_GMSH_EXE");
         const std::string gmshExe = envGmsh ? std::string(envGmsh)
             : std::string("E:/APPRadioss/FITK_Component/FITKGmshExeDriver/gmsh/gmsh.exe");
@@ -315,10 +373,10 @@ int main() {
                 }
                 CHECK(faceOk, "v0.2 inner_faces element/face ids valid (face 1..4)");
 
-                // C3D10 中节点次序校验：5(1-2) 6(2-3) 7(3-1) 8(1-4) 9(2-4) 10(3-4)
+                // C3D10 中节点次序校验：5(1-2) 6(2-3) 7(3-1) 8(1-4) 9(2-4) 10(3-4)，且位于直边中点（CalculiX e_c3d 要求）
                 static const int ed[6][2] = {{0, 1}, {1, 2}, {2, 0}, {0, 3}, {1, 3}, {2, 3}};
                 bool midOk = true;
-                for (int e = 0; e < bm.elementCount() && e < 5; ++e) {
+                for (int e = 0; e < bm.elementCount() && midOk; ++e) {
                     const int* nd = &bm.elements[size_t(e) * bm.nodesPerElement];
                     for (int k = 0; k < 6; ++k) {
                         const int a = nd[ed[k][0]], b = nd[ed[k][1]], m = nd[4 + k];
@@ -326,10 +384,10 @@ int main() {
                         const double dx = px(m, 0) - mx, dy = px(m, 1) - my, dz = px(m, 2) - mz;
                         const double ex = px(b, 0) - px(a, 0), ey = px(b, 1) - px(a, 1), ez = px(b, 2) - px(a, 2);
                         const double L2 = ex * ex + ey * ey + ez * ez;
-                        if ((dx * dx + dy * dy + dz * dz) > 0.12 * 0.12 * L2) midOk = false;  // 曲面上边中节点偏离直线中点允许 <=12% 边长
+                        if ((dx * dx + dy * dy + dz * dz) > 1e-18 * L2) midOk = false;  // 直边中点（线性化后应为 0）
                     }
                 }
-                CHECK(midOk, "v0.2 C3D10 midside node order matches Abaqus (5:1-2 ... 10:3-4)");
+                CHECK(midOk, "v0.2 C3D10 midside node order matches Abaqus (5:1-2 ... 10:3-4) at straight edge midpoints");
 
                 const bool expB = bb.exportModelInp(bm, "pipe_bend_model_demo.inp");
                 CHECK(expB, "v0.2 export bent model .inp (pipe_bend_model_demo.inp)");

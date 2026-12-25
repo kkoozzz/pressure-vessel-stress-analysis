@@ -368,6 +368,14 @@ BuildResult PVModelBuilder::meshByGmsh(const MeshParams& params, MeshData& out, 
                             }
                             used[bestk] = true;
                             ordered.push_back(mid[bestk]);
+                            // 线性化中节点：gmsh -order 2 会把边中节点投影到 OCC 曲面上，粗网格时偏离直边中点
+                            // 可达 7.5mm（壁厚 10mm 的 DN500 弯头），CalculiX e_c3d 按直边二次单元检查 Jacobian，
+                            // 会报 "nonpositive jacobian"（子四面体体积转负）。这里把中节点坐标改回直边中点，
+                            // 与一阶网格使用同一组顶点/面三角形几何，CalculiX C3D10 可正常求解。
+                            const int mi = idIndex[mid[bestk]] * 3;
+                            nodes[mi + 0] = 0.5 * (a[0] + b[0]);
+                            nodes[mi + 1] = 0.5 * (a[1] + b[1]);
+                            nodes[mi + 2] = 0.5 * (a[2] + b[2]);
                         }
                         nd = ordered;
                     }
