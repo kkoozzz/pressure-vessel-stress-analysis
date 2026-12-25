@@ -1,6 +1,5 @@
-# PVGeometryFITKMeshTests execution record - 2026-12-24 (V1.0 baseline, v0.5.1)
+# PVGeometryFITKMeshTests execution record - 2026-12-25 (V2.0 3号整改回归)
 # env: MSVC 14.44 (v143) / FastCAE/FITK libs (E:/APPRadioss/output/bin) / Qt 5.14.2 / OCC / gmsh 4.5.4
-# run: PATH=E:/APPRadioss/output/bin;C:/Qt/5.14.2/msvc2017_64/bin;E:/APPRadioss/Tools/Win64/OCC/bin
 # test: PV::MeshData -> Interface::FITKUnstructuredMesh (C3D8->Hex8, C3D4->Tet4, C3D10->Tet10)
 PASS  source straight C3D8 mesh 2112 nodes / 1440 elems
 PASS  toFITKMesh(C3D8 straight) ok :: 
