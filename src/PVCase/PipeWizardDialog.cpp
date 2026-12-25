@@ -2956,6 +2956,12 @@ void PipeWizardDialog::onSolverFailed(const QString &code, const QString &messag
         hint = QStringLiteral("\n\n原因：未找到 Python 或 CalculiX 求解器（ccx.exe）。\n"
                               "处理：确认可运行版目录下 runtime/Python/python.exe 与 runtime/CalculiX/ccx.exe 存在；"
                               "也可用环境变量 CCX_EXECUTABLE 指向 ccx.exe。");
+    else if (code == QLatin1String("PV-E006"))
+        hint = QStringLiteral("\n\n原因：求解进程启动后异常退出、被取消或超时（看门狗触发）。\n"
+                              "处理：查看“计算日志”与求解工作目录下的 bridge_*.log，确认网格与边界条件后重新点击“运行求解”。");
+    else if (code == QLatin1String("PV-E007"))
+        hint = QStringLiteral("\n\n原因：求解进程已结束，但结果 JSON 缺失、格式损坏，或引用到的结果文件（.frd / .csv）不存在。\n"
+                              "处理：查看“计算日志”与求解工作目录，排除磁盘空间或路径占用问题后重新求解；若反复出现请检查求解适配器脚本。");
     m_banner->setText(QStringLiteral("<b>求解失败</b>　<span style='color:#c0392b;'>[%1] %2</span>")
                           .arg(code, message.toHtmlEscaped()));
     QMessageBox::warning(this, QStringLiteral("CalculiX 求解失败"),
