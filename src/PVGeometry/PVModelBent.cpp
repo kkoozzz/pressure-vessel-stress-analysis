@@ -348,6 +348,12 @@ BuildResult PVModelBuilder::meshByGmsh(const MeshParams& params, MeshData& out, 
                     if (type != wantType) continue;
                     std::vector<int> nd(stride);
                     for (int k = 0; k < stride; ++k) ss >> nd[k];
+                    for (int k = 0; k < stride; ++k) {
+                        if (idIndex.find(nd[k]) == idIndex.end()) {
+                            r.message = "gmsh 输出单元引用了不存在的节点（msh2 文件不完整）";
+                            return r;
+                        }
+                    }
                     if (params.secondOrder) {
                         // 按 Abaqus C3D10 约定重排中节点：5(1-2) 6(2-3) 7(3-1) 8(1-4) 9(2-4) 10(3-4)
                         const int edges[6][2] = {{0, 1}, {1, 2}, {2, 0}, {0, 3}, {1, 3}, {2, 3}};
@@ -365,6 +371,10 @@ BuildResult PVModelBuilder::meshByGmsh(const MeshParams& params, MeshData& out, 
                                 double dx = m[0] - 0.5 * (a[0] + b[0]), dy = m[1] - 0.5 * (a[1] + b[1]), dz = m[2] - 0.5 * (a[2] + b[2]);
                                 double d = dx * dx + dy * dy + dz * dz;
                                 if (d < bestd) { bestd = d; bestk = int(k); }
+                            }
+                            if (bestk < 0) {
+                                r.message = "gmsh 二次单元缺少边中节点（msh2 文件不完整）";
+                                return r;
                             }
                             used[bestk] = true;
                             ordered.push_back(mid[bestk]);
@@ -431,7 +441,6 @@ BuildResult PVModelBuilder::meshByGmsh(const MeshParams& params, MeshData& out, 
             const int e = kv.second.elem, face = kv.second.face;
             const int* nd = &elems[size_t(e) * stride];
             const auto p1 = P(nd[kFace[face - 1][0]]), p2 = P(nd[kFace[face - 1][1]]), p3 = P(nd[kFace[face - 1][2]]);
-            const double cx = (p1[0] + p2[0] + p3[0]) / 3.0, cy = (p1[1] + p2[1] + p3[1]) / 3.0, cz = (p1[2] + p2[2] + p3[2]) / 3.0;
             bool onInlet = true, onOutlet = true;
             for (const auto& p : {p1, p2, p3}) {
                 if (std::fabs(p[2]) > eps) onInlet = false;
@@ -474,7 +483,6 @@ BuildResult PVModelBuilder::meshByGmsh(const MeshParams& params, MeshData& out, 
             const int e = kv.second.elem, face = kv.second.face;
             const int* nd = &elems[size_t(e) * stride];
             const auto p1 = P(nd[kFace[face - 1][0]]), p2 = P(nd[kFace[face - 1][1]]), p3 = P(nd[kFace[face - 1][2]]);
-            const double cx = (p1[0] + p2[0] + p3[0]) / 3.0, cy = (p1[1] + p2[1] + p3[1]) / 3.0, cz = (p1[2] + p2[2] + p3[2]) / 3.0;
             bool onInlet = true, onOutlet = true;
             for (const auto& p : {p1, p2, p3}) {
                 if (std::fabs(p[2]) > eps || std::fabs(p[0]) > Ro + eps || std::fabs(p[1]) > Ro + eps) onInlet = false;
@@ -569,7 +577,6 @@ BuildResult PVModelBuilder::meshByGmsh(const MeshParams& params, MeshData& out, 
             const int e = kv.second.elem, face = kv.second.face;
             const int* nd = &elems[size_t(e) * stride];
             const auto p1 = P(nd[kFace[face - 1][0]]), p2 = P(nd[kFace[face - 1][1]]), p3 = P(nd[kFace[face - 1][2]]);
-            const double cx = (p1[0] + p2[0] + p3[0]) / 3.0, cy = (p1[1] + p2[1] + p3[1]) / 3.0, cz = (p1[2] + p2[2] + p3[2]) / 3.0;
             bool onInlet = true, onOutlet = true, onBranch = true;
             for (const auto& p : {p1, p2, p3}) {
                 if (std::fabs(p[2]) > eps) onInlet = false;

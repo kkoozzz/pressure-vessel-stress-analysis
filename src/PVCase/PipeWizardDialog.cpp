@@ -1510,12 +1510,8 @@ bool PipeWizardDialog::collectMaterial(MaterialInput *out, PV::CheckResult &chec
     if (okE && okNu) {
         PV::Validator validator;
         const PV::CheckResult m = validator.validateMaterial(E, nu);
-        // 避免与 validateNumber 重复报同一字段：仅追加 validateMaterial 的告警/未覆盖错误
+        // 避免与 validateNumber 重复报同一字段：validateMaterial 的 E/ν 规则与 readField 范围一致，不再按 ok 过滤
         for (const PV::Issue &issue : m.issues) {
-            if (issue.field == QStringLiteral("弹性模量") && !okE)
-                continue;
-            if (issue.field == QStringLiteral("泊松比") && !okNu)
-                continue;
             check.issues.append(issue);
         }
     }
@@ -2060,8 +2056,11 @@ QString PipeWizardDialog::ensureWorkDir()
     }
     if (!ascii)
         base = QStringLiteral("C:/PVSuite_UI");
-    QDir().mkpath(base);
-    m_workDir = QDir::cleanPath(base);
+    // 每个 PVUI 进程使用独立会话目录，避免多开实例或复用旧目录时互相覆盖配置/网格/结果
+    const QString session = QDir(base).filePath(
+        QStringLiteral("session_%1").arg(QCoreApplication::applicationPid()));
+    QDir().mkpath(session);
+    m_workDir = QDir::cleanPath(session);
     return m_workDir;
 }
 
@@ -3454,13 +3453,40 @@ if (!m_nextExportDir.isEmpty()) {
     if (cav.contains(QStringLiteral("location_x_m")))
         req.p_min_location_m = cav.value(QStringLiteral("location_x_m")).toDouble();
 
+    const QJsonArray segRows = m_fluidResult.raw.value(QStringLiteral("segment_rows")).toArray();
     const QJsonArray rows = m_fluidResult.raw.value(QStringLiteral("rows")).toArray();
-    if (!rows.isEmpty()) {
-        for (int i = 0; i < rows.size(); ++i) {
+    if (!segRows.isEmpty()) {
+        // 5 号规范逐段接口行：seg/x_m/z_m/各段 v、Re、lambda、dpf、dpm、p_abs、p_g、dp
+        for (const QJsonValue &v : segRows) {
+            const QJsonObject r = v.toObject();
+            PVApp::ExportPressureRow row;
+            row.seg = r.value(QStringLiteral("seg")).toInt();
+            row.x_m = r.value(QStringLiteral("x_m")).toDouble();
+            row.z_m = r.value(QStringLiteral("z_m")).toDouble();
+            row.v_mps = r.value(QStringLiteral("v_mps")).toDouble();
+            row.Re = r.value(QStringLiteral("Re")).toDouble();
+            row.lambda = r.value(QStringLiteral("lambda")).toDouble();
+            row.dpf_Pa = r.value(QStringLiteral("dpf_Pa")).toDouble();
+            row.dpm_Pa = r.value(QStringLiteral("dpm_Pa")).toDouble();
+            row.p_abs_MPa = r.value(QStringLiteral("p_abs_MPa")).toDouble();
+            row.p_g_MPa = r.value(QStringLiteral("p_g_MPa")).toDouble();
+            row.dp_MPa = r.value(QStringLiteral("dp_MPa")).toDouble();
+            req.pressureRows.append(row);
+        }
+    } else if (!rows.isEmpty()) {
+        // 兼容旧结果（只有内部 rows、无 segment_rows）：seg 从 0 起，标高按入口/出口线性插值
+        const int n = rows.size();
+        for (int i = 0; i < n; ++i) {
             const QJsonObject r = rows.at(i).toObject();
             PVApp::ExportPressureRow row;
-            row.seg = i + 1;
+            row.seg = i;
             row.x_m = r.value(QStringLiteral("x_m")).toDouble();
+            row.z_m = (g.L > 0.0) ? fc.deltaZ * row.x_m / (g.L / 1000.0) : 0.0;
+            row.v_mps = fr.v;
+            row.Re = fr.Re;
+            row.lambda = fr.lambda;
+            row.dpf_Pa = (i == 0 || n <= 1) ? 0.0 : req.delta_pf_Pa / double(n - 1);
+            row.dpm_Pa = (i == 0 || n <= 1) ? 0.0 : req.delta_pm_Pa / double(n - 1);
             row.p_abs_MPa = r.value(QStringLiteral("p_abs_mpa")).toDouble();
             row.p_g_MPa = r.value(QStringLiteral("p_g_mpa")).toDouble();
             row.dp_MPa = r.value(QStringLiteral("dp_mpa")).toDouble();
@@ -3468,14 +3494,26 @@ if (!m_nextExportDir.isEmpty()) {
         }
     } else {
         PVApp::ExportPressureRow in;
-        in.seg = 1;
+        in.seg = 0;
         in.x_m = 0.0;
+        in.z_m = 0.0;
+        in.v_mps = fr.v;
+        in.Re = fr.Re;
+        in.lambda = fr.lambda;
+        in.dpf_Pa = 0.0;
+        in.dpm_Pa = 0.0;
         in.p_abs_MPa = fr.pAbsIn;
         in.p_g_MPa = fr.pGaugeIn;
         in.dp_MPa = fr.pGaugeIn;
         PVApp::ExportPressureRow out;
-        out.seg = 2;
+        out.seg = 1;
         out.x_m = g.L / 1000.0;
+        out.z_m = fc.deltaZ;
+        out.v_mps = fr.v;
+        out.Re = fr.Re;
+        out.lambda = fr.lambda;
+        out.dpf_Pa = req.delta_pf_Pa;
+        out.dpm_Pa = req.delta_pm_Pa;
         out.p_abs_MPa = fr.pAbsOut;
         out.p_g_MPa = fr.pGaugeOut;
         out.dp_MPa = fr.pGaugeOut;

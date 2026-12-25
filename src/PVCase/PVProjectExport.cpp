@@ -96,7 +96,8 @@ ExportOutcome exportProject(const ExportRequest &req)
     d.material.name = req.materialName.isEmpty() ? QStringLiteral("自定义") : req.materialName;
     d.material.E_MPa = req.E_MPa;
     d.material.nu = req.nu;
-    d.material.density_t_mm3 = 7.85e-9; // 钢默认密度（界面未收集密度，按规范默认值写入）
+    // 界面牌号表：304 不锈钢取 7.93e-9 t/mm^3，其余碳钢/低合金钢及自定义默认 7.85e-9
+    d.material.density_t_mm3 = (req.materialName == QStringLiteral("304")) ? 7.93e-9 : 7.85e-9;
     d.material.allowable_MPa = req.allowable_MPa;
     d.material.allowableSource = req.allowableSource;
 
@@ -131,12 +132,12 @@ ExportOutcome exportProject(const ExportRequest &req)
         PVProj::PressureRow pr;
         pr.seg = row.seg;
         pr.x_m = row.x_m;
-        pr.z_m = row.x_m * 1000.0;
-        pr.v_mps = req.v_m_s;
-        pr.Re = req.Re;
-        pr.lambda = req.lambda;
-        pr.dpf_Pa = req.delta_pf_Pa;
-        pr.dpm_Pa = req.delta_pm_Pa;
+        pr.z_m = row.z_m;
+        pr.v_mps = row.v_mps > 0.0 ? row.v_mps : req.v_m_s;
+        pr.Re = row.Re > 0.0 ? row.Re : req.Re;
+        pr.lambda = row.lambda > 0.0 ? row.lambda : req.lambda;
+        pr.dpf_Pa = row.dpf_Pa;
+        pr.dpm_Pa = row.dpm_Pa;
         pr.p_abs_MPa = row.p_abs_MPa;
         pr.p_g_MPa = row.p_g_MPa;
         pr.dp_MPa = row.dp_MPa;

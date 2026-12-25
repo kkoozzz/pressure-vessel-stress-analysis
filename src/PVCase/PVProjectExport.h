@@ -25,6 +25,12 @@ struct ExportMesh {
 struct ExportPressureRow {
     int seg = 0;
     double x_m = 0.0;
+    double z_m = 0.0;       // 标高（m），严格对应接口规范 §4.3
+    double v_mps = 0.0;
+    double Re = 0.0;
+    double lambda = 0.0;
+    double dpf_Pa = 0.0;    // 本段沿程损失（Pa）
+    double dpm_Pa = 0.0;    // 本段局部损失（Pa）
     double p_abs_MPa = 0.0;
     double p_g_MPa = 0.0;
     double dp_MPa = 0.0;

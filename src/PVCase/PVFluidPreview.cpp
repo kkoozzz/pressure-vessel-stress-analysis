@@ -138,7 +138,11 @@ FluidPreviewResult PreviewFluidCalculator::compute(const PipeGeometry &g,
     const double pvMPa = f.pvKPa / 1000.0;
     r.cavitationMargin = r.pAbsMin - (pvMPa + kCavitationMargin);
     r.cavitationRisk = r.cavitationMargin < 0.0;
-    r.externalPressureWarn = (r.pGaugeIn <= 0.0) || (r.pGaugeOut <= 0.0);
+    // 出口接外部环境时出口表压=0 是正常开口边界，不能据此判外压告警；
+    // 仅在入口也出现负净压，或非开口出口工况下出口净压≤0 时告警（与 5 号桥接口径一致）。
+    const bool openOutlet = (f.sourceType == PressureSourceType::OutletToAmbient);
+    r.externalPressureWarn = openOutlet ? (r.pGaugeIn < 0.0)
+                                        : ((r.pGaugeIn <= 0.0) || (r.pGaugeOut <= 0.0));
 
     if (r.cavitationRisk) {
         r.warnings << QStringLiteral("[PV-E009] 汽蚀风险：最小绝压 %1 MPa 低于 饱和蒸气压+余量（%2 MPa），"
