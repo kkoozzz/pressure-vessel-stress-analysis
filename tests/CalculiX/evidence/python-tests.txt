@@ -1,3 +1,5 @@
+test_C3D10_mesh_fragment_contract (test_c3d10_elbow.C3D10ElbowTests.test_C3D10_mesh_fragment_contract) ... ok
+test_REAL07_C3D10_elbow_mesh_completes (test_c3d10_elbow.C3D10ElbowTests.test_REAL07_C3D10_elbow_mesh_completes) ... ok
 test_INP01_real_mesh_contract (test_calculix_solver.AdapterTests.test_INP01_real_mesh_contract) ... ok
 test_INP02_deck_has_safe_include_and_closed_end_load (test_calculix_solver.AdapterTests.test_INP02_deck_has_safe_include_and_closed_end_load) ... ok
 test_INP03_configured_displacement_is_honored (test_calculix_solver.AdapterTests.test_INP03_configured_displacement_is_honored) ... ok
@@ -107,6 +109,6 @@ test_non_numeric_value_is_rejected (test_pressure_result_contract.PressureResult
 test_pressure_relations_and_metadata_are_explicit (test_pressure_result_contract.PressureResultContractTests.test_pressure_relations_and_metadata_are_explicit) ... ok
 
 ----------------------------------------------------------------------
-Ran 107 tests in 3.409s
+Ran 109 tests in 4.812s
 
 OK
