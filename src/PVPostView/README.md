@@ -1,6 +1,6 @@
 # PVPostView —— 后处理、可视化与应力云图模块（FastCAE VTK 版）
 
-对应需求：`docs/requirements/需求规格-v1.0.md` **FR-07**（结果展示：环向/轴向/等效应力云图、分量切换、色标可调）、**FR-08**（路径线性化：沿壁厚薄膜/弯曲应力）、**FR-09**（曲线：挠度沿管轴、压降沿程，可导出 CSV）；异常场景沿用 **PV-E007**（结果缺失/损坏）。
+对应需求：`01_软件需求与设计说明书/需求规格-v1.0.md` **FR-07**（结果展示：环向/轴向/等效应力云图、分量切换、色标可调）、**FR-08**（路径线性化：沿壁厚薄膜/弯曲应力）、**FR-09**（曲线：挠度沿管轴、压降沿程，可导出 CSV）；异常场景沿用 **PV-E007**（结果缺失/损坏）。
 对应测试：**T-005**（环向应力云图着色正确、色标范围合理）、**T-013**（环向应力与解析解相对误差 ≤ 5%），模块级执行记录见 [异常与回归测试执行记录](../../tests/PVPostView/异常与回归测试执行记录.md)。
 负责人：6 号（后处理、可视化及应力云图展示；质量职责：异常测试、回归测试）。
 
@@ -81,7 +81,7 @@ DN500 真实结果（`dn500.frd` + `dn500_tet.msh`，VTK 离屏导出实测）�
 
 主界面（VTK 三维表面云图 · 合位移 \|u\| · 等轴测）：
 
-界面截图样例见 [screenshots/](../../tests/PVPostView/screenshots/)（当前仓库内为旧版 QPainter 二维截图；VTK 三维视图以实际运行界面为准）。
+界面截图样例见 [screenshots/](../../tests/PVPostView/screenshots)（当前仓库内为旧版 QPainter 二维截图；VTK 三维视图以实际运行界面为准）。
 
 | 轴向俯视 σ_θ 样例 | 径向侧视 σ_eq 样例 |
 |---|---|
@@ -91,7 +91,7 @@ DN500 真实结果（`dn500.frd` + `dn500_tet.msh`，VTK 离屏导出实测）�
 |---|---|
 | ![挠度沿管轴曲线](../../tests/PVPostView/screenshots/ui_deflection.png) | ![路径线性化](../../tests/PVPostView/screenshots/ui_linearization.png) |
 
-VTK 离屏导出（不经界面）与 CSV 见 [tests/PVPostView/exports/](../../tests/PVPostView/exports/)：
+VTK 离屏导出（不经界面）与 CSV 见 [tests/PVPostView/exports/](../../tests/PVPostView/exports)：
 
 | 样例 | 内容 | 数值 |
 |---|---|---|
@@ -102,14 +102,14 @@ VTK 离屏导出（不经界面）与 CSV 见 [tests/PVPostView/exports/](../../
 | `dn500_deflection.csv` | 挠度曲线 | 11 个截面：0.100244 → 0.290711 mm |
 | `dn500_linearization_sigma_theta.csv` | 中截面 σ_θ 线性化 | `σ_m=97.391, σ_b=−2.382` MPa |
 
-旧版 QPainter 二维展开/剖面云图归档不再随仓库提供，不再作为当前交付口径；现有截图见 [screenshots/](../../tests/PVPostView/screenshots/)。
+旧版 QPainter 二维展开/剖面云图归档不再随仓库提供，不再作为当前交付口径；现有截图见 [screenshots/](../../tests/PVPostView/screenshots)。
 
 ## 5. 构建与自测
 
 ```powershell
 # 1) 单独构建本模块（独立 build 目录，不污染仓库）
 #    需要 FastCAE 随附 VTK 9.4 目录（含 include/vtk-9.4、lib/cmake/vtk-9.4、bin）
-cmake -S "05_软件开发成果/SourceCode/PVPostView" -B D:/build_pvpostview_vtk `
+cmake -S "src/PVPostView" -B D:/build_pvpostview_vtk `
       -G "Visual Studio 17 2022" -A x64 `
       -DCMAKE_PREFIX_PATH=D:/Qt/5.15.2/msvc2019_64 `
       -DPVPOST_VTK_DIR="C:/Users/20626/Desktop/123/FastCAECodeBase/FITK_Apps/APPGeomOCC/Tools/Win64/VTK942"
@@ -175,7 +175,7 @@ D:\build_pvpostview_vtk\Release\PVPostViewDemo.exe "…\dn500.frd" --component d
 
 ## 8. 交付证据
 
-- 交付记录：[成员6-后处理与可视化提交记录](../../docs/records/成员6-后处理与可视化提交记录.md)
+- 交付记录：[成员6-后处理与可视化提交记录](../../05_软件开发成果/DevelopmentRecord/成员6-后处理与可视化提交记录.md)
 - 异常测试 / 回归测试执行记录：[异常与回归测试执行记录](../../tests/PVPostView/异常与回归测试执行记录.md)
 - 单元测试原始输出：[unit-test-run.txt](../../tests/PVPostView/unit-test-run.txt)（`PASS: 100 FAIL: 0 total: 100`）
-- 截图：[screenshots/](../../tests/PVPostView/screenshots/)；导出样例：[exports/](../../tests/PVPostView/exports/)
+- 截图：[screenshots/](../../tests/PVPostView/screenshots)；导出样例：[exports/](../../tests/PVPostView/exports)

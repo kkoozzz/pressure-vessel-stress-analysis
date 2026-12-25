@@ -6,7 +6,7 @@
 - `PVGeometry`：同步弯管内外壁判定、端面 `*SURFACE` 与 FITK 网格（`PVGeometryFITKMesh`），`fitk_mesh_test` 增补弯管用例。
 - `PVPostView`：切换 VTK 9.4 三维云图（`PVVtkScene`/`PVVtkWidget`/`PVMesh`），移除旧 `PVStress3DView`。
 - `OperatorsModel`：弯管 σ_θ 0.0 占位；`dist/PV_UI_V1.2` 更新 `PVUI.exe` 并随包 `runtime/gmsh/gmsh.exe`。
-- 资料：补 RV-02 复评记录与 `docs/test/软件测试报告-V2.0.md`，新增 `tests/V1.2_弯管与流量耦合测试记录_20261223.md`。
+- 资料：补 RV-02 复评记录与 `03_软件测试报告/软件测试报告-V2.0.md`，新增 `tests/V1.2_弯管与流量耦合测试记录_20261223.md`。
 - 实测：默认弯管离屏自测 exit=0，max|u|=0.0061 mm，max σ_vm=0.60 MPa。
 
 ## V1.0 — 2026-12-23（全模块集成基线）
@@ -19,4 +19,4 @@
 - 测试汇总：C++ 337 + PVFluid 69 + CalculiX 107 = **513 项全部通过**；`PVUI --selftest` exit=0。
 - 已知限制：界面网格默认直管 C3D8（P-05）、压力边界取入口净压单值（P-06）、屈服强度按 `1.5×[σ]` 估算（P-04）、海水/原油介质库缺项（B-009）。
 
-详细版本说明见 [docs/release/V1.0_版本说明.md](docs/release/V1.0_版本说明.md)。
+详细版本说明见 [05_软件开发成果/Version_V1.0/V1.0_版本说明.md](05_软件开发成果/Version_V1.0/V1.0_版本说明.md)。
