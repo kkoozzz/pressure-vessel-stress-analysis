@@ -1,6 +1,7 @@
 """Integration coverage for the committed quadratic elbow mesh."""
 from __future__ import annotations
 
+import csv
 import json
 import math
 import os
@@ -160,6 +161,11 @@ class C3D10ElbowTests(unittest.TestCase):
             self.assertTrue(math.isfinite(result.max_von_mises_stress_MPa))
             self.assertGreater(result.max_displacement_mm, 0.)
             self.assertGreater(result.max_von_mises_stress_MPa, 0.)
+            self.assertFalse(result.hoop_stress_applicable)
+            with Path(result.nodal_file).open(encoding='utf-8-sig', newline='') as stream:
+                row = next(csv.DictReader(stream))
+            self.assertEqual(row['sigma_theta_status'], 'not_applicable')
+            self.assertEqual(row['sigma_theta_MPa'], '0.0')
             log = Path(result.work_directory, 'ccx.log').read_text(encoding='utf-8')
             self.assertIn('Job finished', log)
             self.assertNotIn('nonpositive jacobian', log.lower())

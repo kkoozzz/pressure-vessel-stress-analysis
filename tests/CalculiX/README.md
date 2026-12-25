@@ -79,3 +79,5 @@ python "tests/CalculiX/run_benchmark.py" --pressure 3.9945 --evidence "tests/Cal
 ## C3D10 弯头真实求解回归
 
 `test_c3d10_elbow.py` 从仓库中的 `models/pipe_bend_D100_t5_90deg_h20.msh` 生成 CalculiX C3D10 片段，检查 6609 节点、3273 单元及压力边界面映射。设置 `CCX_EXECUTABLE` 后还会实际求解一次 20 mm 特征尺寸的弯头网格，并检查静力步完成与求解日志无 `nonpositive jacobian`。记录与当前网格无关性验收的范围说明见[成员 4 C3D10 与网格回归补充](../../docs/test/成员4-C3D10与网格回归补充-20261225.md)。
+
+弯头真实求解还断言节点 CSV 的 `sigma_theta_status=not_applicable`，防止将兼容字段中的 0.0 解释为实际环向应力。直管真实求解断言状态为 `available`。

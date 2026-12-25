@@ -109,6 +109,6 @@ test_non_numeric_value_is_rejected (test_pressure_result_contract.PressureResult
 test_pressure_relations_and_metadata_are_explicit (test_pressure_result_contract.PressureResultContractTests.test_pressure_relations_and_metadata_are_explicit) ... ok
 
 ----------------------------------------------------------------------
-Ran 109 tests in 4.812s
+Ran 109 tests in 4.903s
 
 OK
