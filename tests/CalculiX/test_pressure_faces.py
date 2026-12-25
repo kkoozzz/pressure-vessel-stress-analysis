@@ -7,7 +7,7 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'src' / 'OperatorsModel'))
 from calculix_mesh import Mesh
-from calculix_solver import CalculiXAdapter, _build_pressure_profile, _station_m
+from calculix_solver import CalculiXAdapter, _build_pressure_profile, _profile_points, _station_m
 
 CONFIG = Path(__file__).with_name('dn500_closed_end.json')
 
@@ -22,7 +22,7 @@ class PressureFaceTests(unittest.TestCase):
             with self.subTest(kind=kind):
                 mesh = Mesh(nodes={i: (0., 0., 0. if i < 5 else 3000.) for i in range(1, 9)},
                             elements={1: (kind, tuple(range(1, 9)))})
-                load = _build_pressure_profile({'pressure_profile': profile(4., 0.)}, {}, mesh)
+                load = _build_pressure_profile(_profile_points({'pressure_profile': profile(4., 0.)}), {}, mesh)
                 self.assertEqual([load(1, f) for f in range(1, 7)], [4., 0., 2., 2., 2., 2.])
 
     def test_tetra_face_numbers_and_quadratic_midpoints(self):
@@ -33,7 +33,7 @@ class PressureFaceTests(unittest.TestCase):
             with self.subTest(kind=kind):
                 nodes = {i: (0., 0., h) for i, h in enumerate(heights, 1)}
                 mesh = Mesh(nodes=nodes, elements={1: (kind, tuple(nodes))})
-                load = _build_pressure_profile({'pressure_profile': profile(0., 3.)}, {}, mesh)
+                load = _build_pressure_profile(_profile_points({'pressure_profile': profile(0., 3.)}), {}, mesh)
                 offset = .04 if kind == 'C3D10' else 0.
                 for f, expected in enumerate([.3+offset, .4+offset, .6, .5], 1):
                     self.assertAlmostEqual(load(1, f), expected)

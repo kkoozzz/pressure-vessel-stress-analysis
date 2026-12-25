@@ -2,6 +2,7 @@
 from __future__ import annotations
 import argparse
 import csv
+import copy
 import json
 import math
 import os
@@ -69,13 +70,13 @@ def _station_m(model: dict, x: float, y: float, z: float) -> float:
     return (station if abs(best[1] - station) < 1e-6 else best[1]) / 1000.
 
 
-def _build_pressure_profile(case: dict, model: dict, mesh: Mesh):
+def _profile_points(case: dict) -> list[tuple[float, float]]:
     raw = case.get('pressure_profile')
-    if not isinstance(raw, dict):
-        return None
-    pts_raw = raw.get('points')
-    if not isinstance(pts_raw, list) or not pts_raw:
-        return None
+    if raw is None:
+        return []
+    if not isinstance(raw, dict) or not isinstance(raw.get('points'), list) or not raw['points']:
+        raise CalculiXInputError('pressure_profile requires a non-empty points list')
+    pts_raw = raw['points']
     pts = []
     for item in pts_raw:
         if not isinstance(item, dict):
@@ -92,6 +93,10 @@ def _build_pressure_profile(case: dict, model: dict, mesh: Mesh):
             raise CalculiXInputError('pressure_profile values must be finite')
         pts.append((sf, max(0.0, pf)))
     pts.sort(key=lambda t: t[0])
+    return pts
+
+
+def _build_pressure_profile(pts: list[tuple[float, float]], model: dict, mesh: Mesh):
     if len(pts) == 1:
         const_p = pts[0][1]
         return lambda element, face: const_p
@@ -120,10 +125,33 @@ def _build_pressure_profile(case: dict, model: dict, mesh: Mesh):
     return pressure_for
 
 
+_PRESSURE_MARKER = '** PV_PRESSURE_MPa '
+
+
+def _read_applied_pressure(deck: Path) -> dict:
+    """Read the job's net pressure before end-cap area conversion, never a later CSV."""
+    unknown = dict(source='unknown', uniform_MPa=None, min_MPa=None, max_MPa=None)
+    if not deck.is_file():
+        return unknown
+    try:
+        with deck.open('rb') as stream:
+            line = stream.readline(256)
+        if not line.startswith(_PRESSURE_MARKER.encode()):
+            return unknown  # Legacy deck without a pressure record.
+        source, low, high = line.decode('ascii')[len(_PRESSURE_MARKER):].split()
+        low, high = float(low), float(high)
+        if (source not in ('configuration', 'pressure_result', 'pressure_profile')
+                or not 0 <= low <= high < math.inf or (source != 'pressure_profile' and low != high)):
+            raise ValueError('invalid pressure range or source')
+    except (OSError, ValueError) as exc:
+        raise CalculiXResultError('PV-E007 Invalid input deck pressure record') from exc
+    return dict(source=source, uniform_MPa=low if low == high else None, min_MPa=low, max_MPa=high)
+
+
 @dataclass(frozen=True)
 class TheoreticalCheck:
-    hoop_stress_theory_MPa: float
-    axial_stress_theory_MPa: float
+    hoop_stress_theory_MPa: float | None
+    axial_stress_theory_MPa: float | None
     hoop_stress_calculix_MPa: float | None
     axial_stress_calculix_MPa: float | None
     hoop_relative_error_percent: float | None
@@ -131,6 +159,7 @@ class TheoreticalCheck:
     tolerance_percent: float
     passed: bool
     note: str = ''
+    applicable: bool = False
 
 
 @dataclass(frozen=True)
@@ -152,6 +181,7 @@ class CalculiXResult:
     principal_stress_extrema_MPa: dict
     reaction_force_summary_N: dict
     code_check: dict
+    applied_pressure: dict
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -195,7 +225,7 @@ def verify_against_thin_wall(settings: ParameterSettings, hoop_calculix: float |
         note += ' Not applicable to this boundary mode, model, thickness or disabled check.'
     if eh is None or ea is None:
         note += ' Incomplete/non-finite stress values.'
-    return TheoreticalCheck(hoop,axial,hoop_calculix,axial_calculix,eh,ea,tolerance_percent,passed,note)
+    return TheoreticalCheck(hoop,axial,hoop_calculix,axial_calculix,eh,ea,tolerance_percent,passed,note,applicable)
 
 
 def verify_against_lame(settings: ParameterSettings, parsed: ParsedResults, tolerance: float = 5.) -> dict:
@@ -418,11 +448,23 @@ class CalculiXAdapter:
             mesh_name = f'{job_name}_mesh.inp'
             (directory/mesh_name).write_text('\n'.join(line for line in source.read_text(encoding='utf-8-sig').splitlines()
                                                        if not line.strip().startswith('**'))+'\n',encoding='ascii')
-            p = self._pressure_MPa()  # Net pressure, NOT absolute pressure.
-            profile_pressure = _build_pressure_profile(case, model, mesh)
-            def face_pressure(element: int, face: int) -> float:
-                return profile_pressure(element, face) if profile_pressure is not None else p
-            lines = ['*HEADING','PV CalculiX static linear pressure job',f'*INCLUDE, INPUT={mesh_name}',
+            points = _profile_points(case)
+            if points:
+                if self.pressure_result_csv is not None:
+                    raise CalculiXInputError('Cannot combine pressure_profile with --pressure-result')
+                pressure_source = 'pressure_profile'
+                values = [p for _, p in points]
+                low, high = min(values), max(values)
+                face_pressure = _build_pressure_profile(points, model, mesh)
+            else:
+                pressure_source = 'pressure_result' if self.pressure_result_csv is not None else 'configuration'
+                low = high = self._pressure_MPa()
+
+                def face_pressure(element: int, face: int) -> float:
+                    return low
+
+            lines = [f'{_PRESSURE_MARKER}{pressure_source} {low} {high}',
+                     '*HEADING','PV CalculiX static linear pressure job',f'*INCLUDE, INPUT={mesh_name}',
                      '*MATERIAL, NAME=PIPE_MATERIAL','*ELASTIC',
                      f"{float(material['elastic_modulus_MPa']):.12g}, {float(material['poisson_ratio']):.12g}",
                      '*SOLID SECTION, ELSET=ALL_ELEMENTS, MATERIAL=PIPE_MATERIAL',',',
@@ -517,9 +559,20 @@ class CalculiXAdapter:
             raise CalculiXResultError('PV-E007 Missing reaction force result for one or more nodes')
         if parsed.time is None or abs(parsed.time-1.) > 1e-6:
             raise CalculiXResultError('PV-E007 Static step did not reach final time 1')
-        check = verify_against_thin_wall(self.settings,parsed.hoop_stress_MPa,parsed.axial_stress_MPa,
-                                        tolerance_percent=self.tolerance_percent)
-        reference = verify_against_lame(self.settings,parsed)
+        pressure = _read_applied_pressure(directory/f'{job_name}.inp')
+        if pressure['uniform_MPa'] is None:
+            reason = ('Applied pressure unknown for legacy or missing deck.' if pressure['source'] == 'unknown'
+                      else 'Nonuniform pressure profile. Uniform cylinder solutions do not apply.')
+            check = TheoreticalCheck(None, None, parsed.hoop_stress_MPa, parsed.axial_stress_MPa,
+                                     None, None, self.tolerance_percent, False, reason, False)
+            reference = dict(method='Lame closed ends', applicable=False, passed=False,
+                             tolerance_percent=5., metrics=[], note=reason)
+        else:
+            effective = copy.deepcopy(self.settings)
+            effective.active_load_case()['internal_pressure_MPa'] = pressure['uniform_MPa']
+            check = verify_against_thin_wall(effective, parsed.hoop_stress_MPa, parsed.axial_stress_MPa,
+                                             tolerance_percent=self.tolerance_percent)
+            reference = verify_against_lame(effective, parsed)
         working = float(parsed.max_von_mises_stress_MPa)
         code_check = build_code_check(self.settings, working)
         nodal = directory/f'result_{job_name}.csv'
@@ -556,7 +609,7 @@ class CalculiXAdapter:
         return CalculiXResult(job_name,str(directory),str(dat),str(frd),parsed.max_displacement_mm,
                               parsed.max_von_mises_stress_MPa,parsed.hoop_stress_MPa,theta_applicable,
                               parsed.axial_stress_MPa,check,reference,parsed.section,str(nodal),parsed.time,
-                              principal_extrema,reaction_summary,code_check)
+                              principal_extrema,reaction_summary,code_check,pressure)
 
 
 def main(argv: Sequence[str] | None = None) -> int:
