@@ -57,11 +57,13 @@ cmake --build X:/_build_tmp
 
 ## V1.0 总装结果（2026-12-23）
 
+> 本节为 V1.0 时点快照（当时 PVValidation 32 项）；V2.0 最终口径见根 `README.md` 与 `tests/V2.0_最终集成检查记录_20261225.md`，1 号扩展后 PVValidation 为 59/59（C++ 421、自动化 617）。
+
 6 个 C++ 模块全部纳入（`[PV] 纳入模块` 6 项，0 error），产出 7 个可执行文件：
 
 | 可执行文件 | 来源 | 测试结果 |
 |---|---|---|
-| `PVValidationTests.exe` | PVValidation | 32 / 32 通过 |
+| `PVValidationTests.exe` | PVValidation | 59 / 59 通过（2026-12-25 1 号补流体/弯头/支管校验、PV-E009/E010 与 T-011b 后；`tests/PVValidation/unit-test-run.txt`） |
 | `PVGeometryTests.exe` | PVGeometry（需 OCC DLL + `PV_GMSH_EXE`，多弯头/三通/组合网格调 gmsh） | 163 / 163 通过（v0.6：直管+弯头/三通/多弯头+组合建模+FITK 接入+BDF 视图导出+单弯头结构化 C3D8） |
 | `PVGeometryFITKMeshTests.exe` | PVGeometry FITK 网格转换（需 `PV_FASTCAE_SOURCE_DIR`） | 14 / 14 通过（C3D8→Hex8、C3D4→Tet4、C3D10→Tet10） |
 | `PVProjectTests.exe` | PVProject（需 HDF5 DLL） | 61 / 61 通过 |
@@ -77,7 +79,7 @@ C++ 合计 **377** 项（PVValidation 32 + PVGeometry 163 + FITK 14 + PVPostView
 
 | 模块目录 | 负责人 | 状态 | 说明 |
 |---|---|---|---|
-| PVValidation | 1 号 | ✅ 已合入 | 错误码 / 校验 / 日志 / SolverGuard，32 项测试 |
+| PVValidation | 1 号 | ✅ 已合入 | 错误码 E001~E010 / 校验（数字/几何/材料/网格/弯头/流体/支管）/ 日志 / SolverGuard，59 项测试（含 T-011b 全角归一化） |
 | PVGeometry | 3 号 | ✅ 已合入 | 直管/弯头/三通/多弯头/弯头+支管组合建模（v0.4）+ FITK 组件接入（v0.5）+ BDF 网格视图（v0.5.1）+ gmsh C3D10 线性化修复与单弯头结构化 C3D8（v0.6）+ 导入；Q-10 h 口径与网格质量检查，163 项 + FITK 14 项测试 |
 | PVCase（PVUI） | 2 号 / 7 号联调 | ✅ V1.0 已联调 | 2 号 FastCAE 单页工作台；已链接 PVFluid（Python 桥）、PVGeometry、PVSolver、PVPostView、PVProject，详见 `05_软件开发成果/Version_V1.0/V1.0_版本说明.md` |
 | PVSolver / OperatorsModel | 4 号 | ✅ 已合入 | Python 求解链 + Qt 进程封装，真实 DN500 算例跑通，7 项 QtTest |

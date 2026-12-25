@@ -16,6 +16,15 @@ public:
     CheckResult validateMaterial(double E, double nu) const;
     CheckResult validateMesh(double h, double t, int radialLayers) const;
     CheckResult validateElbow(double Rb, double D) const;
+    CheckResult validateFluid(double temperatureC, double roughnessMm, double deltaZ,
+                              double Q, double pExtKPa, double tempMinC,
+                              double tempMaxC) const;
+    CheckResult validateBend(double angleDeg, double Rb, double D, int count,
+                             double spacingMm, double totalLengthMm) const;
+    CheckResult validateBranch(double Db, double tb, double Lb, double zb,
+                               double D, double L) const;
+    static CheckResult warnings(double pAbsMinMPa, double pVMPa,
+                                bool hasNegativeNetSegment, double pExtMPa);
 
     static CheckResult precheck(bool hasMaterial, bool hasMesh, bool hasLoad,
                                 bool hasSolverPath);
