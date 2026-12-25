@@ -2787,7 +2787,18 @@ void PipeWizardDialog::onSolverFinished(const QJsonObject &result)
     const QString hoopText = hoopVal.isDouble() ? fmt(hoopVal.toDouble(), 2) + QStringLiteral(" MPa")
                                                  : QStringLiteral("—（弯管不定义直管 σ_θ）");
     const QString refText = !ref.value(QStringLiteral("applicable")).toBool()
-        ? QStringLiteral("不适用（弯管 configured 工况）")
+        ? [&ref]() {
+              const QString note = ref.value(QStringLiteral("note")).toString();
+              if (note.contains(QStringLiteral("Nonuniform pressure"), Qt::CaseInsensitive))
+                  return QStringLiteral("不适用（非均匀压力分布，不适用均压圆筒理论解）");
+              if (note.contains(QStringLiteral("Applied pressure unknown"), Qt::CaseInsensitive))
+                  return QStringLiteral("不适用（缺少当前作业的压力记录）");
+              if (note.contains(QStringLiteral("Not applicable to this boundary mode"), Qt::CaseInsensitive))
+                  return QStringLiteral("不适用（当前边界或模型不满足 Lamé 闭口直管条件）");
+              if (!note.isEmpty())
+                  return QStringLiteral("不适用（%1）").arg(note);
+              return QStringLiteral("不适用（当前边界或模型不满足 Lamé 闭口直管条件）");
+          }()
         : (ref.value(QStringLiteral("passed")).toBool() ? QStringLiteral("通过") : QStringLiteral("未通过"));
     appendLog(QStringLiteral("4 号求解完成：max|u|=%1 mm，max σ_vm=%2 MPa，σ_θ=%3，参考校核=%4")
                   .arg(fmt(result.value(QStringLiteral("max_displacement_mm")).toDouble(), 4),
