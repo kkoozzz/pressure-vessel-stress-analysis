@@ -1,5 +1,22 @@
 # 变更记录
 
+## V2.0 开发线更新 — 2026-12-25（2 号 B-023 参数扫描、导出桥补全）
+
+- `PVCase`：`PVUI` 工具栏新增“参数扫描”（Q / t / 弯头角度 / Rb，2~8 工况线性扫描，逐工况导出到 `case_NN/` 并生成 `sweep_summary.csv/.md`，支持 `PV_SELFTEST_SWEEP=1` 离屏自测）；`PVProjectExport` 导出桥透传 σ1/σ2/σ3 与 RF_x/y/z 到 `ResultData`。
+- 文档：`tests/V2.0_B-023_参数扫描与结果桥接记录_20261225.md`，缺陷台账记 25 / 23 / 2（92.00%）。
+- 后续 7 号分支 rebase 到 `ccb1aa6` 时与 7 号 `--batch` 批量导出、导出桥字段合并为一份实现（详见下方条目）。
+
+## V2.0 开发线更新 — 2026-12-25（B-017/B-021/B-023 补闭环、接口规范 v0.8、批量导出）
+
+- 集成：分支 `feature/member7-b017-b021-b023` 已 rebase 到 `origin/develop` `ccb1aa6`（含 2 号 B-023），`PipeWizardDialog` 中 2 号界面扫描（`m_sweep*`）与 7 号 CLI 批量（`m_batch*`）并存，导出桥 σ1/σ2/σ3/RF 保留一份实现；整合后缺陷口径 25 / 25 / 0。
+- `OperatorsModel`：`calculix_solver.py` 结果 CSV 增 `sigma_theta_status` 列（直管 `available`，弯管/三通/组合 `not_applicable`）；`dist` 运行包同步 `calculix_solver.py`、`calculix_results.py`、`analysis_config.json`。
+- `PVPostView`：`PVFrdReader` 兼容 `sigma_theta_status`/`sigma_theta_applicable`；`PVPostCalc` 新增 `linearizeWorstSections`（至多 48 截面，输出 σ_m 与 σ_m+σ_b 最不利值）。
+- `PVProject`：`ResultData`/HDF5 `/result` 新增 `hoop_stress_applicable`、`membrane_bending_available`、`linearization_sections`、`max_membrane_MPa`、`max_membrane_bending_MPa`；结果 CSV 定稿 17 列（补 `sigma_theta_status`、`sigma_1/2/3`、`RF_x/y/z`）；报告 §4.4 输出真实反力、§5 输出薄膜+弯曲分类利用率与依据/范围说明。
+- `PVCase`：新增 `PVUI.exe --batch <spec.json>` 批量导出（`base`+`scan` 笛卡尔积、`max_cases`、逐工况导出、`batch_summary.csv/.md`、退出码 0/2/3）；`main.cpp` 解析 `--batch`。
+- 测试：`PVProjectTests` 76/76（17 列 CSV 断言、`rich` 用例）、`PVPostViewTests` 123/123（K01/K02 适用性、K03 线性化）；离屏自测五模式（默认/打开工程/三通/网格无关性/参数扫描 `PV_SELFTEST_SWEEP=1`）exit 0；批量导出三组实测通过。
+- 规范与记录：接口规范升 **v0.8**（`/result` 新字段、σ_θ 状态列、结果 CSV 17 列、§5.6 批量接口、Q-14 确认、Q-18）；缺陷清单 B-017/B-021/B-023 关闭，口径 25 登记 / 25 关闭 / 0 开放（100%）；新增 `tests/V2.0_B017_B021_B023闭环与接口规范v0.8_20261225.md`。
+- 运行包：`dist/PV_UI_V1.2/PVUI.exe` 整合 2 号 B-023 后重编替换（18:24，1 049 088 字节，SHA256 `4a4c2bf0…`）。
+
 ## V2.0 开发线更新 — 2026-12-25（报告 v2.0、基础利用率与测试修复）
 
 - `PVProject`：报告升 2.0（7 节：逐段压力表、云图嵌入、网格质量表、利用率结论表、导出文件清单；非直管 σ_θ 写“不适用”；约束反力表占位）；`/mesh` 新增 `quality_*` 属性并在旧工程读回时回退为未记录。

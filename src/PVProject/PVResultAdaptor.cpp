@@ -29,6 +29,11 @@ bool PVResultAdaptor::writeData(H5::Group &group, ProjectIoResult &res)
     writeDoubleAttr(group, "code_allowable_MPa", d.codeAllowable_MPa);
     writeDoubleAttr(group, "code_utilization", d.codeUtilization);
     writeDoubleAttr(group, "code_passed", d.codePassed ? 1.0 : 0.0);
+    writeDoubleAttr(group, "hoop_stress_applicable", d.hoopStressApplicable ? 1.0 : 0.0);
+    writeDoubleAttr(group, "membrane_bending_available", d.membraneBendingAvailable ? 1.0 : 0.0);
+    writeDoubleAttr(group, "linearization_sections", double(d.linearizationSections));
+    writeDoubleAttr(group, "max_membrane_MPa", d.maxMembrane_MPa);
+    writeDoubleAttr(group, "max_membrane_bending_MPa", d.maxMembraneBending_MPa);
 
     const bool hasStep = !d.displacement.isEmpty() || !d.sigmaEq.isEmpty()
                          || !d.sigmaTheta.isEmpty() || !d.sigmaZ.isEmpty()
@@ -100,6 +105,17 @@ bool PVResultAdaptor::readData(const H5::Group &group, ProjectIoResult &res)
     double codePassed = 0.0;
     if (readDoubleAttr(group, "code_passed", &codePassed))
         d.codePassed = codePassed > 0.5;
+    double hoopApplicable = 1.0;
+    readDoubleAttr(group, "hoop_stress_applicable", &hoopApplicable);
+    d.hoopStressApplicable = hoopApplicable > 0.5;
+    double membraneBending = 0.0;
+    readDoubleAttr(group, "membrane_bending_available", &membraneBending);
+    d.membraneBendingAvailable = membraneBending > 0.5;
+    double linSections = 0.0;
+    readDoubleAttr(group, "linearization_sections", &linSections);
+    d.linearizationSections = int(linSections + 0.5);
+    readDoubleAttr(group, "max_membrane_MPa", &d.maxMembrane_MPa);
+    readDoubleAttr(group, "max_membrane_bending_MPa", &d.maxMembraneBending_MPa);
 
     bool warnOk = false;
     const QString warnings = readStringAttr(group, "warnings", &warnOk);

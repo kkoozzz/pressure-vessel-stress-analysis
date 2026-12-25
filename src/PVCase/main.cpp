@@ -84,9 +84,16 @@ int main(int argc, char *argv[])
     app.setStyle(QStyleFactory::create(QStringLiteral("Fusion")));
 
     const bool selfTest = argc > 1 && QString::fromLocal8Bit(argv[1]) == QStringLiteral("--selftest");
+    // B-023 参数扫描批量导出：PVUI.exe --batch scan.json
+    QString batchSpec;
+    for (int i = 1; i + 1 < argc; ++i) {
+        if (QString::fromLocal8Bit(argv[i]) == QStringLiteral("--batch"))
+            batchSpec = QString::fromLocal8Bit(argv[i + 1]);
+    }
+    const bool batchMode = !batchSpec.isEmpty();
 
 #ifdef PV_WITH_FASTCAE
-    if (selfTest) {
+    if (selfTest || batchMode) {
         // 离屏自测（powershell：$env:QT_QPA_PLATFORM="offscreen"; PVUI.exe --selftest）
         // FITKApplication::exec() 先执行 init()，由生成器创建 g_mainDialog 后再进入事件循环。
         QTimer::singleShot(0, &app, [&]() {
@@ -98,7 +105,10 @@ int main(int argc, char *argv[])
                 return;
             }
             const QByteArray shot = qgetenv("PV_SELFTEST_SHOT");
-            dlg->runSelfTest();
+            if (batchMode)
+                dlg->runBatch(batchSpec);
+            else
+                dlg->runSelfTest();
             auto *poll = new QTimer(&app);
             QObject::connect(poll, &QTimer::timeout, [&, dlg, shot]() {
                 if (dlg->selfTestFinished()) {
@@ -116,16 +126,19 @@ int main(int argc, char *argv[])
                 }
             });
             poll->start(100);
-            QTimer::singleShot(180000, &app, [&]() { app.exit(3); });
+            QTimer::singleShot(batchMode ? 3600000 : 180000, &app, [&]() { app.exit(3); });
         });
         return app.exec();
     }
 
     return app.exec();
 #else
-    if (selfTest) {
+    if (selfTest || batchMode) {
         const QByteArray shot = qgetenv("PV_SELFTEST_SHOT");
-        dlg.runSelfTest();
+        if (batchMode)
+            dlg.runBatch(batchSpec);
+        else
+            dlg.runSelfTest();
         auto *poll = new QTimer(&app);
         QObject::connect(poll, &QTimer::timeout, [&]() {
             if (dlg.selfTestFinished()) {
@@ -142,7 +155,7 @@ int main(int argc, char *argv[])
             }
         });
         poll->start(100);
-        QTimer::singleShot(180000, &app, [&]() { app.exit(3); });
+        QTimer::singleShot(batchMode ? 3600000 : 180000, &app, [&]() { app.exit(3); });
         return app.exec();
     }
 

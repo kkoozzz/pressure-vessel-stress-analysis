@@ -651,6 +651,49 @@ int main(int argc, char *argv[])
               QStringLiteral("J04 CSV 弯管: sigma_theta_applicable=0 时标记 σ_θ 不适用"));
     }
     {
+        // 4 号求解器 CSV 写法：sigma_theta_status = available / not_applicable（B-017 联调）
+        const QByteArray naCsv =
+            "node_id,x_mm,y_mm,z_mm,ux_mm,uy_mm,uz_mm,sigma_theta_MPa,sigma_theta_status,sigma_z_MPa,sigma_eq_MPa\n"
+            "1,10,0,0,0,0,0,0,not_applicable,40,80\n2,20,0,0,0,0,0,0,not_applicable,45,85\n";
+        PostResultSet rsNa;
+        const PostStatus sNa = readResultCsvFile(writeTemp(QStringLiteral("result_status_na.csv"), naCsv), rsNa);
+        check(sNa.ok() && !rsNa.sigmaThetaApplicable && !rsNa.nodes.at(0).sigmaThetaApplicable,
+              QStringLiteral("K01 CSV 兼容: sigma_theta_status=not_applicable 标记 σ_θ 不适用"));
+        const QByteArray okCsv =
+            "node_id,x_mm,y_mm,z_mm,ux_mm,uy_mm,uz_mm,sigma_theta_MPa,sigma_theta_status,sigma_z_MPa,sigma_eq_MPa\n"
+            "1,10,0,0,0,0,0,95,available,40,80\n2,20,0,0,0,0,0,90,available,45,85\n";
+        PostResultSet rsOk;
+        const PostStatus sOk = readResultCsvFile(writeTemp(QStringLiteral("result_status_ok.csv"), okCsv), rsOk);
+        check(sOk.ok() && rsOk.sigmaThetaApplicable && rsOk.nodes.at(0).sigmaThetaApplicable
+                  && approx(rsOk.nodes.at(0).sigmaTheta, 95.0, 1e-9),
+              QStringLiteral("K02 CSV 兼容: sigma_theta_status=available 保留 σ_θ 数值"));
+    }
+    {
+        // B-021 最不利截面线性化：3 个 z 截面，σ_eq 沿壁厚线性分布
+        PostResultSet rs;
+        int id = 1;
+        for (double z : {0.0, 100.0, 200.0}) {
+            const double outer = (z == 200.0) ? 160.0 : 120.0;
+            for (double r : {50.0, 60.0}) {
+                NodeResult n;
+                n.nodeId = id++;
+                n.x = r;
+                n.y = 0.0;
+                n.z = z;
+                n.sigmaEq = (r == 50.0) ? 100.0 : outer;
+                rs.nodes.append(n);
+                NodeResult mirrored = n;
+                mirrored.nodeId = id++;
+                mirrored.x = -r;
+                rs.nodes.append(mirrored);
+            }
+        }
+        const WorstSectionLinearization w = linearizeWorstSections(rs.nodes, StressComponent::SigmaEq);
+        check(w.valid && w.sections == 3 && approx(w.maxSigmaM, 130.0, 1e-6)
+                  && approx(w.maxSigmaMB, 160.0, 1e-6) && approx(w.atZSigmaMB, 200.0, 1e-9),
+              QStringLiteral("K03 最不利截面线性化: 取 σ_m 与 σ_m+|σ_b| 最大截面"));
+    }
+    {
         // 旧 10 列 CSV 回归：无新字段也能读，标记 hasPrincipal/hasReaction=false
         const QByteArray legacy =
             "node_id,x_mm,y_mm,z_mm,ux_mm,uy_mm,uz_mm,sigma_theta_MPa,sigma_z_MPa,sigma_eq_MPa\n"

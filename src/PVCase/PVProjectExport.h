@@ -36,8 +36,8 @@ struct ExportResultNode {
     double sigmaEq = 0.0;
     double sigmaTheta = 0.0;
     double sigmaZ = 0.0;
-    double sigma1 = 0.0, sigma2 = 0.0, sigma3 = 0.0;
-    double rfx = 0.0, rfy = 0.0, rfz = 0.0;
+    double sigma1 = 0.0, sigma2 = 0.0, sigma3 = 0.0; // 主应力（4 号 CSV 扩展列，旧结果缺省 0）
+    double rfx = 0.0, rfy = 0.0, rfz = 0.0;         // 支座反力 N（4 号 CSV 扩展列，旧结果缺省 0）
 };
 
 struct ExportRequest {
@@ -100,6 +100,15 @@ struct ExportRequest {
     QString conclusion;
     QStringList warnings;
     QVector<ExportResultNode> resultNodes;
+
+    // B-017：非直管结果 σ_θ 不适用（PVPostView 读 CSV 标记，导出写 not_applicable）
+    bool hoopStressApplicable = true;
+
+    // B-021：最不利截面壁厚线性化结果（6 号 PVPostCalc::linearizeWorstSections）
+    bool membraneBendingAvailable = false;
+    int linearizationSections = 0;
+    double maxMembrane_MPa = 0.0;
+    double maxMembraneBending_MPa = 0.0;
 };
 
 struct ExportOutcome {
