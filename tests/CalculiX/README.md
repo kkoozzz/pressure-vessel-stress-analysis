@@ -2,15 +2,15 @@
 
 ## 已执行范围
 
-当前包含 107 项 Python 测试，其中 6 项调用真实 CalculiX，其余覆盖参数、解析、边界、输入错误与异常回归。本次完整逐项输出见 [python-tests.txt](evidence/python-tests.txt)，机器可读结果见 [test-results.json](evidence/test-results.json)。Qt 另有 5 个功能用例，QtTest 总数含初始化与清理为 7，见 [Qt 记录](evidence/qt-tests.txt)。
+V1.0 交付基线含 107 项 Python 测试，其中 6 项调用真实 CalculiX。V2.0 开发阶段共 115 项通过，含 7 项真实调用，0 项跳过。完整逐项输出见 [python-tests.txt](evidence/python-tests.txt)，机器可读结果见 [test-results.json](evidence/test-results.json)。Qt 另有 5 个功能用例，QtTest 总数含初始化与清理为 7，见 [Qt 记录](evidence/qt-tests.txt)。
 
 原始的 [32 项测试记录](unit-test-run.txt)作为早期版本证据保留，其测试范围与当前版本不同。
 
-本分支另有 9 项 PressureResult 接口契约测试，夹具位于 contract/。夹具是合成数据，仅验证标准压力 CSV 的表头、字段关系、逐段编号、位置单调性和错误输入拒绝，不代表 5 号真实流体计算，也不替代流体到 CalculiX 的真实联调。
+上述总数包含 9 项 PressureResult 接口契约测试，夹具位于 contract/。夹具是合成数据，仅验证标准压力 CSV 的表头、字段关系、逐段编号、位置单调性和错误输入拒绝，不代表 5 号真实流体计算，也不替代流体到 CalculiX 的真实联调。
 
-另有 9 项结构侧读取测试，覆盖 11 字段、单位和压力关系校验、`PV-E005` 输入错误、`PV-E007` 缺失结果，以及均匀和非均匀压力状态。非均匀压力会明确拒绝并提示逐段映射尚未实现，测试不会把各段压力静默平均。
+总数还包含 9 项结构侧读取测试，覆盖 11 字段、单位和压力关系校验、`PV-E005` 输入错误、`PV-E007` 缺失结果，以及均匀和非均匀压力状态。`--pressure-result` 入口拒绝非均匀压力，不会对各段压力静默平均。界面的 `pressure_profile` 逐段映射属于另一条输入路径。
 
-弯头和三通相关输入回归为 `INP17`～`INP26` 共 10 项，检查参考模式拒绝、显式端面、异径闭口端推力及开口端处理等规则。它们使用合成端面集合，不代表真实三通网格。`REAL06` 使用真实直管网格比较配置模式与原参考模式的计算结果，验证等效端推力的符号和面积换算。真实弯头和三通的几何及边界计算仍待联合验收。
+弯头和三通相关输入回归为 `INP17`～`INP26` 共 10 项，检查参考模式拒绝、显式端面、异径闭口端推力及开口端处理等规则。它们使用合成端面集合，不代表真实三通网格。`REAL06` 使用真实直管网格比较配置模式与原参考模式的计算结果，验证等效端推力的符号和面积换算。`REAL07` 使用真实 C3D10 弯头网格，验证范围见文末。合成端面集合测试不覆盖真实三通整机验收。
 
 ## 运行方法
 
@@ -49,7 +49,7 @@ python "tests/CalculiX/run_benchmark.py" --baseline
 python "tests/CalculiX/run_benchmark.py" --pressure 3.9945 --evidence "tests/CalculiX/runs/p39945"
 ~~~
 
-[3.9945 MPa 归档](evidence/p39945)与 [4 MPa 归档](evidence)采用相同的文件名。核对输入卡中的 P6、端面负压、日志中的 Job finished 和 after.json 中的 section 即可复查两个工况。前者独立启动 ccx，压力取自团队基准，未运行流体模块。自定义压力须指定独立输出目录，避免覆盖原始 4 MPa 记录。归档使用 CalculiX 2.24，其他环境请以实际日志版本为准。
+[3.9945 MPa 归档](evidence/p39945)与 [4 MPa 归档](evidence)采用相同的文件名。核对输入卡中的 P6、端面负压、日志中的 Job finished 和 after.json 中的 section 即可复查两个工况。前者独立启动 ccx，压力取自团队基准，未运行流体模块。自定义压力须指定独立输出目录，避免覆盖原始 4 MPa 记录。两组早期归档使用 CalculiX 2.24。V2.0 复算使用运行包中的 CalculiX 2.22，两个工况的 Lamé 四项指标均与早期归档一致。
 
 ## 数据分类
 
@@ -58,6 +58,7 @@ python "tests/CalculiX/run_benchmark.py" --pressure 3.9945 --evidence "tests/Cal
 | `dn500_closed_end.json` | 可移植算例输入 |
 | `evidence/before.json` | 旧代码的真实运行摘要，以及用新解析器读取旧 FRD 的独立结果 |
 | `evidence/baseline.frd/.dat` | 旧边界条件的真实原始输出 |
+| `evidence/dn500-v2-summary.json` | `1c53ed2` 上 4 MPa 复算的节点表头、主应力、RF、利用率及理论校核摘要，已移除本机路径 |
 | `evidence/after.json` | 修复后结果、薄壁比较、Lamé 比较和实际取值位置 |
 | `evidence/dn500.frd/.dat/.sta` | 修复后原始输出，可供 6、7 号独立解析 |
 | `evidence/result_dn500.csv` | 全部 2112 节点结果及六分量张量 |
@@ -70,7 +71,7 @@ python "tests/CalculiX/run_benchmark.py" --pressure 3.9945 --evidence "tests/Cal
 ## 验收文档
 
 - [求解器验证报告与关键用例表](../../03_软件测试报告/成员4-求解器验证报告.md)
-- [78 项实际执行结果](../../03_软件测试报告/成员4-自动化测试执行表.md)
+- [直管联调阶段 78 项执行结果](../../03_软件测试报告/成员4-自动化测试执行表.md)
 - [质量改进记录](../../04_软件质量改进报告/成员4-求解器质量改进记录.md)
 - [Qt/FastCAE 编译与接口说明](../../src/PVSolver/README.md)
 
