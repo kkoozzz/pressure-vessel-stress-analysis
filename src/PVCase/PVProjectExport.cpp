@@ -59,7 +59,7 @@ ExportOutcome exportProject(const ExportRequest &req)
             fit.type = QStringLiteral("elbow");
             fit.angleDeg = req.bendAngleDeg;
             fit.Rb_mm = req.bendRb_mm;
-            fit.zeta = 0.3;
+            fit.zeta = req.elbowZeta;
             d.geometry.fittings.append(fit);
         }
     }
@@ -68,7 +68,7 @@ ExportOutcome exportProject(const ExportRequest &req)
         tee.type = QStringLiteral("tee");
         tee.angleDeg = 90.0;
         tee.Rb_mm = 0.0;
-        tee.zeta = 1.5;
+        tee.zeta = req.otherZeta;
         d.geometry.fittings.append(tee);
     }
 

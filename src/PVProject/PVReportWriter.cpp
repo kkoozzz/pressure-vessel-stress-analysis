@@ -15,6 +15,28 @@ QString fmt(double value)
     return QString::number(value, 'g', 6);
 }
 
+QString fixed(double value, int decimals)
+{
+    return QString::number(value, 'f', decimals);
+}
+
+// 压力来源：报告面向人阅读，内部枚举键（pump_head_H 等）译为与界面一致的描述；
+// “出口通外部环境”不带无物理意义的 sourceValue（界面禁用该输入，默认 408 不得写入报告）。
+QString pressureSourceText(const FluidCaseData &fc)
+{
+    if (fc.sourceType == QStringLiteral("pump_head_H"))
+        return QStringLiteral("泵扬程 H = %1 m").arg(fixed(fc.sourceValue, 2));
+    if (fc.sourceType == QStringLiteral("tank_level_h"))
+        return QStringLiteral("高位槽液位差 h = %1 m").arg(fixed(fc.sourceValue, 2));
+    if (fc.sourceType == QStringLiteral("inlet_pressure"))
+        return QStringLiteral("系统入口表压 = %1 MPa").arg(fixed(fc.sourceValue, 4));
+    if (fc.sourceType == QStringLiteral("outlet_to_ambient"))
+        return QStringLiteral("出口通外部环境（出口表压为 0）");
+    if (fc.sourceType.isEmpty())
+        return QStringLiteral("未指定");
+    return fc.sourceType;
+}
+
 bool writeTextFile(const QString &path, const QByteArray &content, QString *error)
 {
     QSaveFile file(path);
@@ -151,8 +173,10 @@ bool PVReportWriter::writeReport(const ProjectData &project, const QString &jobN
     if (!geo.fittings.isEmpty()) {
         md << QStringLiteral("| 管件 | type | angle_deg | Rb_mm | zeta |")
            << QStringLiteral("|---|---|---|---|---|");
-        for (const FittingRow &f : geo.fittings) {
-            md << QStringLiteral("| 1 | %1 | %2 | %3 | %4 |")
+        for (int i = 0; i < geo.fittings.size(); ++i) {
+            const FittingRow &f = geo.fittings.at(i);
+            md << QStringLiteral("| %1 | %2 | %3 | %4 | %5 |")
+                      .arg(i + 1)
                       .arg(f.type, fmt(f.angleDeg), fmt(f.Rb_mm), fmt(f.zeta));
         }
         md << QString();
@@ -168,15 +192,16 @@ bool PVReportWriter::writeReport(const ProjectData &project, const QString &jobN
     md << QStringLiteral("- 介质：%1，温度 T = %2 ℃").arg(fc.medium, fmt(fc.T));
     md << QStringLiteral("- 流量 Q = %1 m³/h，流速 v = %2 m/s").arg(fmt(fc.Q_m3_h), fmt(fc.v_m_s));
     md << QStringLiteral("- 外部环境压力 p_ext = %1 MPa").arg(fmt(fc.p_ext_MPa));
-    md << QStringLiteral("- 压力来源：%1 = %2").arg(fc.sourceType, fmt(fc.sourceValue));
+    md << QStringLiteral("- 压力来源：%1").arg(pressureSourceText(fc));
     md << QString();
 
     // 3 流体压力计算
     md << QStringLiteral("## 3. 流体压力计算") << QString();
     md << QStringLiteral("- 雷诺数 Re = %1，流态 %2，阻力系数 λ = %3")
               .arg(fmt(fc.Re), fc.regime, fmt(fc.lambda));
-    md << QStringLiteral("- 沿程损失 Δp_f = %1 Pa，局部损失 Δp_m = %2 Pa，总损失 %3 Pa")
-              .arg(fmt(fc.delta_pf_Pa), fmt(fc.delta_pm_Pa), fmt(fc.delta_p_total_Pa));
+    md << QStringLiteral("- 沿程损失 Δp_f = %1 Pa，局部损失 Δp_m = %2 Pa，总损失 %3 kPa（%4 Pa）")
+              .arg(fmt(fc.delta_pf_Pa), fmt(fc.delta_pm_Pa),
+                   fixed(fc.delta_p_total_Pa / 1000.0, 3), fmt(fc.delta_p_total_Pa));
     md << QStringLiteral("- 最低绝压 p_abs,min = %1 MPa（位置 x = %2 m）")
               .arg(fmt(fc.p_abs_min_MPa), fmt(fc.p_min_location_m));
     md << QStringLiteral("- 汽蚀判定：%1；汽蚀余量 %2 MPa")
@@ -223,7 +248,7 @@ bool PVReportWriter::writeReport(const ProjectData &project, const QString &jobN
         };
         md << QStringLiteral("| 结果量 | 最大值 (MPa) | 位置（节点号） |") << QStringLiteral("|---|---|---|");
         md << QStringLiteral("| σ_eq（von Mises） | %1 | %2 |")
-                  .arg(fmt(res.maxSigmaEq_MPa), nodeLabel(iEq));
+                  .arg(fixed(res.maxSigmaEq_MPa, 2), nodeLabel(iEq));
         md << QStringLiteral("| σ_θ（环向） | %1 | %2 |")
                   .arg(iTheta >= 0 ? fmt(res.sigmaTheta.at(iTheta)) : QStringLiteral("—"),
                        nodeLabel(iTheta));
@@ -243,7 +268,7 @@ bool PVReportWriter::writeReport(const ProjectData &project, const QString &jobN
         verdict = res.conclusion;
     }
     md << QStringLiteral("- 强度校核：σ_eq,max = %1 MPa，许用应力 [σ] = %2 MPa → **%3**")
-              .arg(fmt(res.maxSigmaEq_MPa), fmt(mat.allowable_MPa), verdict);
+              .arg(fixed(res.maxSigmaEq_MPa, 2), fmt(mat.allowable_MPa), verdict);
     if (!res.conclusion.isEmpty())
         md << QStringLiteral("- 求解器/校核结论：%1").arg(res.conclusion);
     md << QStringLiteral("- 汽蚀：%1")

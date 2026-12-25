@@ -51,6 +51,10 @@ struct ExportRequest {
     bool hasBranch = false;
     double branchDb = 0.0, branchTb = 0.0, branchLb = 0.0, branchZ = 0.0;
 
+    // 局部阻力系数（直接取界面输入，写入管件表）
+    double elbowZeta = 0.168; // 单个 90° 弯头 ζ
+    double otherZeta = 1.5;   // 其他管件局部阻力系数合计 Σζ
+
     // 材料
     QString materialName;
     double E_MPa = 0.0, nu = 0.3, allowable_MPa = 0.0;

@@ -3231,6 +3231,8 @@ void PipeWizardDialog::onExport()
     req.branchTb = g.branchTb;
     req.branchLb = g.branchLb;
     req.branchZ = g.branchZ;
+    req.elbowZeta = fc.elbowZeta;
+    req.otherZeta = fc.otherZeta;
     req.materialName = mat.grade;
     req.E_MPa = mat.E;
     req.nu = mat.nu;
