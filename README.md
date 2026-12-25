@@ -106,7 +106,7 @@ PVStress 是一个面向压力管道的 Windows 桌面分析工具：在同一�
 |---|---|---|
 | 外部流体软件基准 | `.\dist\PV_UI_V1.2\runtime\Python\python.exe tests\benchmarks\test_external_fluid_benchmarks.py` | PASS：直管压降相对 Pipe Flow Expert 误差 0.035%；单弯管 17.806 kPa 与 AFT/Crane 一致 |
 | 界面全链路自测 | `.\dist\PV_UI_V1.2\selftest.bat` | 默认算例 exit=0；另测三通、多弯头、弯头+支管等模式 |
-| 模块回归 | 见 [正确性回归测试记录](tests/V2.0_正确性回归测试记录_20261224.md)（各模块最新记录汇总） | C++ 373 项通过（PVValidation 32、PVGeometry 163、FITK 10 PASS + 1 SKIP、PVPostView 100、PVProject 61、PVSolver 7）+ PVFluid 77 项 = 自动化回归 450 项，另 CalculiX 107 项，合计 557 项通过；FITK 的 C3D10→Tet10 转换测试因代码硬编码 `E:/.../gmsh.exe` 未执行（SKIP） |
+| 模块回归 | 见 [正确性回归测试记录](tests/V2.0_正确性回归测试记录_20261224.md)（各模块最新记录汇总） | C++ 376 项通过（PVValidation 32、PVGeometry 163、FITK 10 PASS + 1 SKIP、PVPostView 100、PVProject 64、PVSolver 7）+ PVFluid 77 项 = 自动化回归 453 项，另 CalculiX 107 项，合计 560 项通过；FITK 的 C3D10→Tet10 转换测试因代码硬编码 `E:/.../gmsh.exe` 未执行（SKIP） |
 
 详细证据与未通过项见 [外部流体软件基准与默认阻力修正记录](tests/V2.0_外部流体软件基准与默认阻力修正记录_20261224.md) 和 [V2.0 正确性回归测试记录](tests/V2.0_正确性回归测试记录_20261224.md)。
 

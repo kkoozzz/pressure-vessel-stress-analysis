@@ -503,6 +503,21 @@ int main()
     check(mdText.contains(QStringLiteral("PV-E009")) == false
               && mdText.contains(QStringLiteral("薄壁假设")),
           QStringLiteral("无汽蚀时不出现 PV-E009，告警清单带求解告警"));
+    check(mdText.contains(QStringLiteral("压力来源：泵扬程 H = 407.00 m"))
+              && !mdText.contains(QStringLiteral("pump_head_H =")),
+          QStringLiteral("报告压力来源按界面中文描述输出，不拼接内部枚举键"));
+
+    // 出口接外部环境：不得打印内部键与无效的默认 sourceValue（B-024）
+    ProjectData outletData = loaded;
+    outletData.fluidCase.sourceType = QStringLiteral("outlet_to_ambient");
+    outletData.fluidCase.sourceValue = 408.0;
+    const QString outletReport = base + QStringLiteral("/outlet_report.md");
+    check(PVReportWriter::writeReport(outletData, QStringLiteral("outlet"), outletReport, &err),
+          QStringLiteral("出口接外部环境工况报告导出成功"));
+    const QString outletMd = QString::fromUtf8(readAll(outletReport));
+    check(outletMd.contains(QStringLiteral("压力来源：出口通外部环境（出口表压为 0）"))
+              && !outletMd.contains(QStringLiteral("outlet_to_ambient")),
+          QStringLiteral("出口接外部环境压力来源不显示内部键与无效数值 408"));
 
     // ---------- 10. 未求解/空数据报告不崩溃 ----------
     const QString minReport = base + QStringLiteral("/minimal_report.md");

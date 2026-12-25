@@ -5,7 +5,7 @@
 
 > **2026-12-25 执行状态复核**（依据 `tests/V2.0_回归复核记录_20261225.md`、`03_软件测试报告/软件测试报告-V2.0.md` §10 及合并 3 号整改后的复测）：
 > 19 条用例已全部执行——**17 条通过、2 条部分通过（T-011、T-012 的界面级异常交互未逐条回归）、0 阻塞**；原 T-015 网格无关性经 3 号整改后通过。
-> 自动化回归：C++ 373 项通过（PVValidation 32、PVGeometry 163、FITK 10 PASS + 1 SKIP、PVPostView 100、PVProject 61、PVSolver 7）+ PVFluid **77** 项 + CalculiX **107** 项 = **557 项**通过；FITK 的 C3D10→Tet10 转换因测试硬编码 `E:/.../gmsh.exe` 未执行（SKIP）；
+> 自动化回归：C++ 376 项通过（PVValidation 32、PVGeometry 163、FITK 10 PASS + 1 SKIP、PVPostView 100、PVProject 64、PVSolver 7）+ PVFluid **77** 项 + CalculiX **107** 项 = **560 项**通过；FITK 的 C3D10→Tet10 转换因测试硬编码 `E:/.../gmsh.exe` 未执行（SKIP）；
 > `PVUI.exe --selftest` 默认单弯管（exit 0，Δp=0.017806 MPa，结构化 C3D8 11040 节点/8704 单元，max σ_vm=2.70 MPa，max\|u\|=0.2293 mm）、网格无关性对照（h=100→50：2.70→2.72 MPa，全局差 0.85%、有效区 2.19%，通过）、打开工程往返、三通、海水介质均 exit 0。
 > 下表「实际结果」列为 2026-12-24~12-25 回填摘要，详细数值见测试报告与测试记录；V2.0 未闭环项见 `03_软件测试报告/缺陷清单-B.md` B-017、B-018、B-020～B-024（合并 3 号整改后口径）。
 
