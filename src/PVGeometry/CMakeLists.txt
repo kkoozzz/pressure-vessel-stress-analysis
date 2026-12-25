@@ -14,6 +14,7 @@ endif()
 add_library(PVModelBuilder STATIC
     PVModelBuilder.cpp
     PVModelBent.cpp
+    PVModelBentHex.cpp
     PVModelIO.cpp
     PVModelPath.cpp
 )

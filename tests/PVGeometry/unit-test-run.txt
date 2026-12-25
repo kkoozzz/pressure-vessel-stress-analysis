@@ -1,7 +1,8 @@
-# PVGeometryTests execution record - 2026-12-24 (V1.0 baseline, v0.5.1)
+# PVGeometryTests execution record - 2026-12-25 (V2.0 3号整改: C3D10 midside linearize + meshBentHex)
 # env: MSVC 14.44 (v143) / CMake 4.3.1 / OpenCASCADE (Tools/Win64/OCC) / gmsh 4.5.4 / ccx 2.24
-# run: add E:/APPRadioss/Tools/Win64/OCC/bin to PATH, then run E:/PVGeometryMainBuild/Release/PVGeometryTests.exe
-# Q-10: straight C3D8 h = radial element height (0<h<=t/2); bent/tee/path/combined gmsh h = feature size
+# run: PATH+=E:/APPRadioss/Tools/Win64/OCC/bin; E:/PVGeometryMainBuild/Release/PVGeometryTests.exe (cwd=E:/PVGeometryMainBuild/run)
+# Q-10: straight C3D8 h = radial element height (0<h<=t/2); bent hex C3D8 h = axial/circumferential feature size (radial t/Nr); gmsh h = feature size
+# V2.0: C3D10 midside nodes placed at straight edge midpoints (CalculiX e_c3d); meshBentHex structured C3D8 for single elbow (radial layers)
 PASS  T-001 build(D=1000,t=10,L=3000) ok
 PASS  T-001 no warnings for t<=D/20
 PASS  T-001 mesh ok (48x3x10)
@@ -67,6 +68,18 @@ PASS  v0.2 reject bend angle 30deg
 PASS  v0.2 reject Rb=0.8D (PV-E008)
 PASS  v0.2 warn short-radius bend Rb=1.2D
 PASS  v0.2 structured mesh() rejects bent model (use meshByGmsh)
+PASS  V2.0 meshBentHex(C3D8 structured, h=20) ok :: 单弯头结构化 C3D8 六面体网格生成成功（环向 32 × 径向 4 层 × 轴向 44 站，径向高度 1.25 mm）
+PASS  V2.0 bent hex element type C3D8
+PASS  V2.0 bent hex radial layers >=2 with t/Nr <= t/2 (Q-10)
+PASS  V2.0 bent hex node/element counts consistent with Nt/Nr/Ns
+PASS  V2.0 bent hex inner_faces/left_end/right_end non-empty
+PASS  V2.0 bent hex bbox matches analytic [0,350]x[-50,50]x[-50,300]
+PASS  V2.0 bent hex mesh quality passed (C3D8 thresholds README §5)
+  [quality bent hex h=20] elements=5632 nodes=7200 Nt=32 Nr=4 Ns=44 AR=16.000 minJac=6.43
+PASS  V2.0 bent hex exportModelInp (pipe_bend_hex_demo.inp) ok
+PASS  V2.0 bent hex inp has TYPE=C3D8 + inner_wall S3 + end surfaces
+PASS  V2.0 bent hex importMeshInp roundtrip matches
+PASS  V2.0 bent hex h=10 has more elements than h=20
 PASS  gmsh.exe found for bent-pipe mesh test
 
 *******************************************************************
@@ -104,7 +117,7 @@ PASS  v0.2 bent mesh bbox z in [0, 350]
 PASS  v0.2 all tet corner volumes positive (orientation ok)
 PASS  v0.2 bent mesh volume within 3% of analytic
 PASS  v0.2 inner_faces element/face ids valid (face 1..4)
-PASS  v0.2 C3D10 midside node order matches Abaqus (5:1-2 ... 10:3-4)
+PASS  v0.2 C3D10 midside node order matches Abaqus (5:1-2 ... 10:3-4) at straight edge midpoints
 PASS  v0.2 export bent model .inp (pipe_bend_model_demo.inp)
 PASS  bent model inp uses TYPE=C3D10 ELSET=ALL_ELEMENTS
 PASS  bent model inp has inner_wall surface with S1..S4
@@ -225,4 +238,4 @@ PASS  v0.4 export combined model .inp (pipe_combined_model_demo.inp)
 PASS  v0.4 combined model inp has branch_end + inner_wall
 
 ---- summary ----
-PASS: 152   FAIL: 0   total: 152
+PASS: 163   FAIL: 0   total: 163

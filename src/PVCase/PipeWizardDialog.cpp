@@ -1048,7 +1048,7 @@ void PipeWizardDialog::loadDefaults()
     m_bendSpacing->setText(QStringLiteral("400"));
     m_bendH->setText(QStringLiteral("100"));
     if (m_viewSubLabel)
-        m_viewSubLabel->setText(QStringLiteral("单弯管模型 · C3D4 实体单元"));
+        m_viewSubLabel->setText(QStringLiteral("单弯管模型 · C3D8 实体单元"));
     m_hasBranch->setChecked(false);
     m_branchDb->setText(QStringLiteral("108"));
     m_branchTb->setText(QStringLiteral("6"));
@@ -1157,7 +1157,7 @@ void PipeWizardDialog::updateGeometryControls()
             if (bendCount == 1) {
                 m_geoNote->setText(QStringLiteral(
                     "单弯管模式：总长 L 为中心线展开长度，L1 = L2 = (L − Rb×θ)/2；"
-                    "3 号 OCC 建模 + gmsh 划 C3D4 网格，4 号按 elbow/configured 工况求解。"));
+                    "3 号 OCC 建模 + 结构化 C3D8 六面体网格（壁厚径向 4 层），4 号按 elbow/configured 工况求解。"));
             } else {
                 m_geoNote->setText(QStringLiteral(
                     "%1 个弯头路径：L = 2×端直管 + (%2−1)×弯间直管 + %3×Rb×θ；"
@@ -1795,7 +1795,7 @@ void PipeWizardDialog::refreshHandoffView()
                                  : (g.bendCount > 1
                                         ? QStringLiteral("多弯头路径 %1 个弯头（θ=%2°、R_b=%3 mm、弯间 %4 mm，OCC + gmsh C3D4 网格）")
                                               .arg(g.bendCount).arg(fmt(g.bendAngleDeg, 0), fmt(g.bendRb, 1), fmt(g.bendSpacing, 1))
-                                        : QStringLiteral("单弯管 %1°、R_b=%2 mm（%3D），OCC 建模 + gmsh C3D4 网格")
+                                        : QStringLiteral("单弯管 %1°、R_b=%2 mm（%3D），OCC 建模 + 结构化 C3D8 六面体网格（壁厚径向 4 层）")
                                               .arg(fmt(g.bendAngleDeg, 0), fmt(g.bendRb, 1), fmt(g.bendRb / g.D, 2))))
                           : (g.hasBranch ? QStringLiteral("直管+支管三通（OCC 建模 + gmsh C3D4 网格）")
                                          : QStringLiteral("等直管 C3D8 结构化网格")));
@@ -1826,7 +1826,7 @@ void PipeWizardDialog::refreshHandoffView()
         lines << m_pipelineLog;
     lines << QString();
     lines << QStringLiteral("说明：界面输入 D/t/L 决定 3 号建模网格；压力边界取 4 号适配器 net pressure=入口净压 Δp；");
-    lines << QStringLiteral("      几何页勾选“含弯头（弯管）”或“含支管（三通）”后，3 号走 OCC+gmsh C3D4 网格，4 号按 elbow/tee configured 工况求解；二者同时勾选为弯头+支管组合；未勾选按等直管 C3D8。");
+    lines << QStringLiteral("      几何页勾选“含弯头（弯管）”或“含支管（三通）”后，3 号建模划网格（单弯管结构化 C3D8 六面体、壁厚径向 4 层；多弯头/三通/组合一阶 C3D4），4 号按 elbow/tee configured 工况求解；二者同时勾选为弯头+支管组合；未勾选按等直管 C3D8。");
     m_handoffText->setPlainText(lines.join(QStringLiteral("\n")));
 }
 
@@ -2124,16 +2124,18 @@ void PipeWizardDialog::onBuildMesh()
             fi.Rb = it.Rb;
             fastItems.append(fi);
         }
-        gmshExe = resolveGmshExe();
-        if (gmshExe.isEmpty()) {
-            failMesh(QStringLiteral("3 号弯管网格失败"),
-                     QStringLiteral("未找到 gmsh.exe。请确认可运行版存在 runtime/gmsh/gmsh.exe，"
-                                    "或设置环境变量 PV_GMSH_EXE 指向 gmsh.exe。"));
-            return;
+        if (combined || multiPath) {
+            gmshExe = resolveGmshExe();
+            if (gmshExe.isEmpty()) {
+                failMesh(QStringLiteral("3 号弯管网格失败"),
+                         QStringLiteral("未找到 gmsh.exe。请确认可运行版存在 runtime/gmsh/gmsh.exe，"
+                                        "或设置环境变量 PV_GMSH_EXE 指向 gmsh.exe。"));
+                return;
+            }
         }
         PV::MeshParams mp;
         mp.h = g.bendMeshH;
-        mp.secondOrder = false; // 长管弯头一阶 C3D4：控制网格规模，便于界面快速求解与云图预览
+        mp.secondOrder = false; // 多弯头/组合/三通一阶 C3D4；单弯管用结构化 C3D8（见下方分支）
         if (combined) {
             br = builder.buildPipeWithTee(g.D, g.t, pathLayout.items, g.branchZ,
                                           g.branchDb, g.branchTb, g.branchLb);
@@ -2167,9 +2169,9 @@ void PipeWizardDialog::onBuildMesh()
                 failMesh(QStringLiteral("3 号建模失败"), QString::fromStdString(br.message));
                 return;
             }
-            const QString sub = QDir(m_workDir).filePath(QStringLiteral("gmsh_bend"));
-            QDir().mkpath(sub);
-            br = builder.meshByGmsh(mp, mesh, sub.toStdString(), gmshExe.toStdString());
+            // 单弯管：结构化 C3D8 六面体（壁厚径向多层，h 为轴向/环向特征尺寸），不依赖 gmsh；
+            // V2.0 复核整改：原 gmsh 四面体 h=100→50 壁厚方向仅约 1 层单元，网格无关性未通过。
+            br = builder.meshBentHex(mp, mesh);
             if (!br.ok) {
                 failMesh(QStringLiteral("3 号弯管网格失败"), QString::fromStdString(br.message));
                 return;
@@ -2288,7 +2290,7 @@ void PipeWizardDialog::onBuildMesh()
     if (m_viewSubLabel) {
         const QString sub = combined ? QStringLiteral("弯头+支管组合模型 · C3D4 实体单元")
             : (multiPath ? QStringLiteral("多弯头路径模型 · C3D4 实体单元")
-                         : (hasBend ? QStringLiteral("单弯管模型 · C3D4 实体单元")
+                         : (hasBend ? QStringLiteral("单弯管模型 · %1 实体单元").arg(QString::fromStdString(mesh.elementType))
                                     : (hasBranch ? QStringLiteral("三通支管模型 · C3D4 实体单元")
                                                  : QStringLiteral("等直管模型 · C3D8 实体单元"))));
         m_viewSubLabel->setText(sub);
@@ -2337,7 +2339,7 @@ void PipeWizardDialog::onBuildMesh()
                       .arg(mesh.nodeCount()).arg(mesh.elementCount())
                       .arg(fmt(mesh.hMm, 3)));
     } else if (hasBend) {
-        appendLog(QStringLiteral("3 号 PVGeometry：弯管 buildBentPipe(D=%1,t=%2,L1=%3,%4°,Rb=%5,L2=%6) → gmsh %7 网格 %8 节点 / %9 单元，h=%10 mm（特征尺寸）")
+        appendLog(QStringLiteral("3 号 PVGeometry：弯管 buildBentPipe(D=%1,t=%2,L1=%3,%4°,Rb=%5,L2=%6) → 结构化六面体 %7 网格 %8 节点 / %9 单元，h=%10 mm（轴向/环向特征尺寸，壁厚径向多层）")
                       .arg(fmt(g.D, 1), fmt(g.t, 1), fmt(bd.L1, 1), fmt(g.bendAngleDeg, 0), fmt(g.bendRb, 1), fmt(bd.L2, 1))
                       .arg(QString::fromStdString(mesh.elementType))
                       .arg(mesh.nodeCount()).arg(mesh.elementCount())
