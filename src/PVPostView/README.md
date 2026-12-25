@@ -81,11 +81,11 @@ DN500 真实结果（`dn500.frd` + `dn500_tet.msh`，VTK 离屏导出实测）�
 
 主界面（VTK 三维表面云图 · 合位移 \|u\| · 等轴测）：
 
-界面截图样例见 [screenshots/](../../tests/PVPostView/screenshots)（当前仓库内为旧版 QPainter 二维截图；VTK 三维视图以实际运行界面为准）。
+![主界面 VTK 三维云图](../../tests/PVPostView/screenshots/ui_vtk_displacement_iso.png)
 
-| 轴向俯视 σ_θ 样例 | 径向侧视 σ_eq 样例 |
+| 轴向俯视 σ_θ（蓝–白–红） | 径向侧视 σ_eq（灰度） |
 |---|---|
-| ![轴向俯视环向应力](../../tests/PVPostView/screenshots/ui_contour_sigma_theta_section.png) | ![径向侧视等效应力](../../tests/PVPostView/screenshots/ui_contour_sigma_eq_outer.png) |
+| ![轴向俯视环向应力](../../tests/PVPostView/screenshots/ui_vtk_sigma_theta_axial.png) | ![径向侧视等效应力](../../tests/PVPostView/screenshots/ui_vtk_sigma_eq_radial.png) |
 
 | 挠度沿管轴（FR-09） | 路径线性化（FR-08） |
 |---|---|
@@ -102,7 +102,7 @@ VTK 离屏导出（不经界面）与 CSV 见 [tests/PVPostView/exports/](../../
 | `dn500_deflection.csv` | 挠度曲线 | 11 个截面：0.100244 → 0.290711 mm |
 | `dn500_linearization_sigma_theta.csv` | 中截面 σ_θ 线性化 | `σ_m=97.391, σ_b=−2.382` MPa |
 
-旧版 QPainter 二维展开/剖面云图归档不再随仓库提供，不再作为当前交付口径；现有截图见 [screenshots/](../../tests/PVPostView/screenshots)。
+旧版 QPainter 二维展开/剖面云图的截图与导出已归档到 [archive_qpainter_v1/](../../tests/PVPostView/archive_qpainter_v1/)，仅供对照，不再是当前交付口径。
 
 ## 5. 构建与自测
 
@@ -117,11 +117,11 @@ cmake --build D:/build_pvpostview_vtk --config Release --parallel 16
 
 # 2) 运行单元测试（需 Qt5Core.dll 与 VTK DLL 在 PATH；参数为测试数据目录）
 $env:Path = "D:\Qt\5.15.2\msvc2019_64\bin;C:\Users\20626\Desktop\123\FastCAECodeBase\FITK_Apps\APPGeomOCC\Tools\Win64\VTK942\bin;" + $env:Path
-D:\build_pvpostview_vtk\Release\PVPostViewTests.exe "05_软件开发成果\SourceCode\PVPostView\tests\data"
+D:\build_pvpostview_vtk\Release\PVPostViewTests.exe "src\PVPostView\tests\data"
 # 期望输出末行：PASS: 100 FAIL: 0 total: 100
 
 # 3) 打开图形界面演示（自动查找同目录 dn500_tet.msh，否则自动生成直管四面体网格）
-D:\build_pvpostview_vtk\Release\PVPostViewDemo.exe "05_软件开发成果\SourceCode\PVPostView\tests\data\dn500.frd"
+D:\build_pvpostview_vtk\Release\PVPostViewDemo.exe "src\PVPostView\tests\data\dn500.frd"
 
 # 4) 批量导出 VTK 三维云图 PNG / 曲线 CSV（不需要手动点界面）
 D:\build_pvpostview_vtk\Release\PVPostViewDemo.exe "…\dn500.frd" --export-dir D:/pvpost_vtk_out `
@@ -171,11 +171,11 @@ D:\build_pvpostview_vtk\Release\PVPostViewDemo.exe "…\dn500.frd" --component d
 - **压降曲线**：已接入 5 号 PVFluid 输出的真实 `pressure_<job>.csv`（默认算例 2047 节点）；单元测试仍保留构造数据的用例。
 - **多增量 / 多工况 `.frd`**：只取最后一个增量步；若 4 号输出多步结果需要切换步号，再扩展读取接口。
 - **弯头/三通几何的内外拱取值、二维展开**：旧版展开/剖面云图按轴对称直管假设，不适用于弯头；三维 VTK 表面云图对任意网格通用，但直管展开类图表未扩展到弯头。
-- **顶层总装 configure 依赖本机 HDF5 路径**：在 6 号本机执行 `cmake -S SourceCode` 时被 `PVProject` 的 `HDF5_ROOT_DIR` 检查拦截，未能复测总装；模块级独立构建与 100 项测试全部通过。
+- **顶层总装**：6 号本机只做模块独立构建与 100 项测试；顶层 `src/CMakeLists.txt` 总装由 7 号按真实 `HDF5_ROOT_DIR` 与 `PVPOST_VTK_DIR` 执行，详见 `src/README.md`。
 
 ## 8. 交付证据
 
 - 交付记录：[成员6-后处理与可视化提交记录](../../05_软件开发成果/DevelopmentRecord/成员6-后处理与可视化提交记录.md)
 - 异常测试 / 回归测试执行记录：[异常与回归测试执行记录](../../tests/PVPostView/异常与回归测试执行记录.md)
 - 单元测试原始输出：[unit-test-run.txt](../../tests/PVPostView/unit-test-run.txt)（`PASS: 100 FAIL: 0 total: 100`）
-- 截图：[screenshots/](../../tests/PVPostView/screenshots)；导出样例：[exports/](../../tests/PVPostView/exports)
+- 截图：[screenshots/](../../tests/PVPostView/screenshots)；导出样例：[exports/](../../tests/PVPostView/exports)；旧版 QPainter 证据：[archive_qpainter_v1/](../../tests/PVPostView/archive_qpainter_v1/)

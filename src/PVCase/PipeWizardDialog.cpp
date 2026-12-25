@@ -755,6 +755,39 @@ QWidget *PipeWizardDialog::buildGeometryPage()
         const int n = m_bendEnabled->isChecked() ? (m_bendCount->currentIndex() + 1) : 0;
         m_elbowCount->setText(QString::number(n));
     };
+    // 多弯头路径：切换弯头数量/角度/曲率半径/弯间直管时，如果当前 L 连“弯头弧长 + 弯间直管 + 两端 D/2”
+    // 都放不下，自动把 L 调到可行的最小整百值，避免用户被 L 不足卡死（例如单弯管改成 2×90° 时）。
+    const auto ensureMultiBendLength = [this]() {
+        if (m_updatingUi || !m_bendEnabled || !m_bendEnabled->isChecked() || !m_bendCount)
+            return;
+        const int count = m_bendCount->currentIndex() + 1;
+        if (count <= 1)
+            return;
+        auto val = [](QLineEdit *e, double fallback) {
+            if (!e)
+                return fallback;
+            bool ok = false;
+            const double v = normalizeNumberText(e->text()).toDouble(&ok);
+            return ok ? v : fallback;
+        };
+        const double D = val(m_D, 0.0), Rb = val(m_bendRb, 0.0), angle = val(m_bendAngle, 0.0),
+                     spacing = val(m_bendSpacing, 0.0), L = val(m_L, 0.0);
+        if (D <= 0.0 || Rb <= 0.0 || angle <= 0.0 || spacing <= 0.0)
+            return;
+        const double arc = Rb * qDegreesToRadians(angle);
+        const double minEnd = 0.5 * D;
+        const double need = count * arc + (count - 1) * spacing + 2.0 * minEnd;
+        if (L + 1e-6 >= need)
+            return;
+        const double newL = std::ceil(need / 100.0) * 100.0;
+        m_updatingUi = true;
+        m_L->setText(fmt(newL, 0));
+        m_updatingUi = false;
+        appendLog(QStringLiteral("已自动加大计算管长 L=%1 mm：%2 个 %3° 弯头弧长与 %4 段弯间直管共需 %5 mm，另需两端直管各 ≥ %6 mm（D/2）")
+                      .arg(fmt(newL, 0)).arg(count).arg(fmt(angle, 0))
+                      .arg(count - 1).arg(fmt(count * arc + (count - 1) * spacing, 1))
+                      .arg(fmt(minEnd, 1)));
+    };
     connect(m_hasBranch, &QCheckBox::toggled, this, [this, syncElbowCountFromGeometry](bool) {
         if (m_updatingUi)
             return;
@@ -762,20 +795,25 @@ QWidget *PipeWizardDialog::buildGeometryPage()
         ensureBranchPositionValid();
         syncElbowCountFromGeometry();
     });
-    connect(m_bendEnabled, &QCheckBox::toggled, this, [this, syncElbowCountFromGeometry](bool) {
+    connect(m_bendEnabled, &QCheckBox::toggled, this, [this, syncElbowCountFromGeometry, ensureMultiBendLength](bool) {
         if (m_updatingUi)
             return;
         updateGeometryControls();
+        ensureMultiBendLength();
         ensureBranchPositionValid();
         syncElbowCountFromGeometry();
     });
-    connect(m_bendCount, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this, syncElbowCountFromGeometry](int) {
+    connect(m_bendCount, QOverload<int>::of(&QComboBox::currentIndexChanged), this,
+            [this, syncElbowCountFromGeometry, ensureMultiBendLength](int) {
         if (m_updatingUi)
             return;
         updateGeometryControls();
+        ensureMultiBendLength();
         ensureBranchPositionValid();
         syncElbowCountFromGeometry();
     });
+    for (QLineEdit *edit : {m_D, m_L, m_bendAngle, m_bendRb, m_bendSpacing})
+        connect(edit, &QLineEdit::editingFinished, this, ensureMultiBendLength);
 
     m_geoStatus = new QLabel(QStringLiteral("尚未校验"), page);
     m_geoStatus->setWordWrap(true);
@@ -2084,7 +2122,7 @@ void PipeWizardDialog::onBuildMesh()
         return;
     if (!validateStep(0, true))
         return;
-    const PipeGeometry g = geometryInput();
+    PipeGeometry g = geometryInput();
     ensureWorkDir();
 
     PV::PVModelBuilder builder;
@@ -2136,6 +2174,29 @@ void PipeWizardDialog::onBuildMesh()
         PV::MeshParams mp;
         mp.h = g.bendMeshH;
         mp.secondOrder = false; // 多弯头/组合/三通一阶 C3D4；单弯管用结构化 C3D8（见下方分支）
+        double usedH = g.bendMeshH;
+        // 多弯头/弯头+支管用 gmsh 扫掠实体；壁厚只有 t 毫米，h 过大时四面体在薄壁上会
+        // 触发 PLC Error（segment-facet intersection）。自动减半重试，避免“90° 多弯头建不出来”。
+        auto meshWithGmshRetry = [&](const QString &subDir) {
+            PV::MeshParams attempt = mp;
+            PV::BuildResult result;
+            const double hFloor = 20.0;
+            for (int attemptNo = 0; attemptNo < 3; ++attemptNo) {
+                attempt.h = usedH;
+                result = builder.meshByGmsh(attempt, mesh, subDir.toStdString(), gmshExe.toStdString());
+                if (result.ok)
+                    break;
+                const QString msg = QString::fromStdString(result.message);
+                if (!msg.contains(QStringLiteral("gmsh")))
+                    break; // 几何/导出等非网格尺寸错误，不重试
+                const double nextH = std::max(hFloor, attempt.h * 0.5);
+                if (nextH >= attempt.h - 1e-6 || attemptNo == 2)
+                    break;
+                usedH = nextH;
+                appendLog(QStringLiteral("gmsh 网格失败，自动将特征尺寸 h 降为 %1 mm 后重试").arg(fmt(usedH, 1)));
+            }
+            return result;
+        };
         if (combined) {
             br = builder.buildPipeWithTee(g.D, g.t, pathLayout.items, g.branchZ,
                                           g.branchDb, g.branchTb, g.branchLb);
@@ -2145,7 +2206,7 @@ void PipeWizardDialog::onBuildMesh()
             }
             const QString sub = QDir(m_workDir).filePath(QStringLiteral("gmsh_combined"));
             QDir().mkpath(sub);
-            br = builder.meshByGmsh(mp, mesh, sub.toStdString(), gmshExe.toStdString());
+            br = meshWithGmshRetry(sub);
             if (!br.ok) {
                 failMesh(QStringLiteral("3 号弯头+支管组合网格失败"), QString::fromStdString(br.message));
                 return;
@@ -2158,7 +2219,7 @@ void PipeWizardDialog::onBuildMesh()
             }
             const QString sub = QDir(m_workDir).filePath(QStringLiteral("gmsh_path"));
             QDir().mkpath(sub);
-            br = builder.meshByGmsh(mp, mesh, sub.toStdString(), gmshExe.toStdString());
+            br = meshWithGmshRetry(sub);
             if (!br.ok) {
                 failMesh(QStringLiteral("3 号多弯头路径网格失败"), QString::fromStdString(br.message));
                 return;
@@ -2175,6 +2236,14 @@ void PipeWizardDialog::onBuildMesh()
             if (!br.ok) {
                 failMesh(QStringLiteral("3 号弯管网格失败"), QString::fromStdString(br.message));
                 return;
+            }
+        }
+        if (std::fabs(usedH - g.bendMeshH) > 1e-9) {
+            g.bendMeshH = usedH;
+            if (m_bendH) {
+                m_updatingUi = true;
+                m_bendH->setText(fmt(usedH, 0));
+                m_updatingUi = false;
             }
         }
     } else if (hasBranch) {
