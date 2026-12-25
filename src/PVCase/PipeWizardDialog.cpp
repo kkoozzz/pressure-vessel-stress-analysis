@@ -3810,6 +3810,7 @@ void PipeWizardDialog::finishParameterSweep()
     m_meshReady = false;
     m_solverDone = false;
     m_hasPreview = false;
+    m_resultCsvPath.clear();
     m_paramsDirty = true;
     updateGeometryControls();
     updateFlowButtons();
@@ -3846,23 +3847,30 @@ void PipeWizardDialog::finishParameterSweep()
         if (c.size() >= 5 && c.at(4) == QStringLiteral("OK")) ++okCount; else ++failCount;
     }
     appendLog(QStringLiteral("参数扫描完成：成功 %1 个，失败 %2 个；汇总=%3").arg(okCount).arg(failCount).arg(QDir::toNativeSeparators(csvPath)));
-    if (m_banner)
-        m_banner->setText(QStringLiteral("<b>参数扫描完成</b>　<span style='color:#1c7a3a;'>成功 %1 / %2 个工况，汇总见 %3；已恢复扫描前参数，请重新“运行求解”后再导出。</span>")
-                              .arg(okCount).arg(m_sweepRows.size()).arg(QDir::toNativeSeparators(csvPath)));
     if (m_selfTest) {
+        if (m_banner)
+            m_banner->setText(QStringLiteral("<b>参数扫描完成</b>　<span style='color:#1c7a3a;'>成功 %1 / %2 个工况，汇总见 %3；已恢复扫描前参数。</span>")
+                                  .arg(okCount).arg(m_sweepRows.size()).arg(QDir::toNativeSeparators(csvPath)));
         if (okCount != m_sweepRows.size())
             m_selfTestFailed = true;
         m_selfTestSummary = m_pipelineLog.join(QStringLiteral("\n"));
         m_selfTestDone = true;
         return;
     }
+    // 恢复基准参数后同步重算基准压力/网格，避免界面仍显示最后一个扫描工况的压力结果且“运行求解”不可用。
+    onComputePreview();
+    const QString restoredHint = m_meshReady
+        ? QStringLiteral("已恢复扫描前参数并重新计算基准压力与网格，请点击“运行求解”后再查看云图或导出。")
+        : QStringLiteral("已恢复扫描前参数，但基准网格重建未通过，请检查参数后重新计算压力/生成网格/运行求解。");
+    if (m_banner)
+        m_banner->setText(QStringLiteral("<b>参数扫描完成</b>　<span style='color:#1c7a3a;'>成功 %1 / %2 个工况，汇总见 %3；%4</span>")
+                              .arg(okCount).arg(m_sweepRows.size()).arg(QDir::toNativeSeparators(csvPath), restoredHint));
     if (m_workspaceTabs)
         m_workspaceTabs->setCurrentIndex(0);
-    if (!m_selfTest)
-        QMessageBox::information(this, QStringLiteral("参数扫描完成"),
-                                 QStringLiteral("已计算 %1 个工况（成功 %2，失败 %3）。\n已恢复扫描前参数，请重新“运行求解”后再导出。\n汇总文件：\n%4\n%5")
-                                     .arg(m_sweepRows.size()).arg(okCount).arg(failCount)
-                                     .arg(QDir::toNativeSeparators(csvPath), QDir::toNativeSeparators(mdPath)));
+    QMessageBox::information(this, QStringLiteral("参数扫描完成"),
+                             QStringLiteral("已计算 %1 个工况（成功 %2，失败 %3）。\n%4\n汇总文件：\n%5\n%6")
+                                 .arg(m_sweepRows.size()).arg(okCount).arg(failCount)
+                                 .arg(restoredHint, QDir::toNativeSeparators(csvPath), QDir::toNativeSeparators(mdPath)));
 }
 
 void PipeWizardDialog::runSelfTest()
