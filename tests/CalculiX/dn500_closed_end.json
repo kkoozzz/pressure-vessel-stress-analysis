@@ -7,7 +7,7 @@
     "unit_system": "N-mm-MPa"
   },
   "model": {
-    "model_file": "../../Models/CalculiX/pipe_dn500_508x10_L3000.inp",
+    "model_file": "../../models/CalculiX/pipe_dn500_508x10_L3000.inp",
     "model_type": "solid_pipe",
     "outer_diameter_mm": 508.0,
     "wall_thickness_mm": 10.0,

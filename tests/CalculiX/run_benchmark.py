@@ -97,7 +97,9 @@ def main():
         # Remove the baseline's absolute include path from its archived input.
         if args.baseline:
             p=args.evidence/(prefix+'.inp')
-            text=p.read_text(encoding='ascii').replace(str(temporary/'mesh.inp').replace('\\','/'),'../'+'../../Models/CalculiX/pipe_dn500_508x10_L3000.inp')
+            # Keep the old deck relocatable even for a custom evidence directory.
+            shutil.copyfile(mesh, args.evidence/'baseline_mesh.inp')
+            text=p.read_text(encoding='ascii').replace(mesh.as_posix(),'baseline_mesh.inp')
             p.write_text(text,encoding='ascii')
         if (run_directory/'ccx.log').exists():
             shutil.copyfile(run_directory/'ccx.log',args.evidence/(prefix+'-ccx.txt'))

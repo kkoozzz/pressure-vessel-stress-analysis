@@ -9,10 +9,16 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any, Sequence
+
+# Windows embedded Python uses a fixed ._pth that omits the script directory.
+# A source checkout must use its own sibling modules even with the bundled interpreter.
+if __name__ == '__main__' and sys.flags.isolated:
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from parameter_settings import ParameterSettings, validate_config
 from calculix_mesh import Mesh, MeshError, closed_end_reference, face_center, identifier, read_mesh
