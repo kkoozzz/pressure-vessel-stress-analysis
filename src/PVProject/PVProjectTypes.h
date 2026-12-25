@@ -161,6 +161,20 @@ struct ResultData {
     QVector<double> sigmaEq;      // N：von Mises
     QVector<double> sigmaTheta;   // N：环向应力
     QVector<double> sigmaZ;       // N：轴向应力
+    QVector<double> sigma1;       // N：第一主应力
+    QVector<double> sigma2;       // N：第二主应力
+    QVector<double> sigma3;       // N：第三主应力
+    QVector<double> reactionForce; // 3N：节点支座反力 RFx,RFy,RFz（N）
+
+    // B-021 持续载荷等效应力简化校核。codePassed 为 1/0，NaN 不写入文件。
+    QString codeStandard;
+    QString stressClassification;
+    QString codeFormula;
+    QString codeNote;
+    double codeWorkingStress_MPa = 0.0;
+    double codeAllowable_MPa = 0.0;
+    double codeUtilization = 0.0;
+    bool codePassed = false;
 
     QVector<LinearizationPath> linearizations; // 可选（FR-08 / P1，归 V2.0）
 };

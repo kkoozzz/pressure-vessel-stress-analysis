@@ -4,6 +4,8 @@
 #include <QSaveFile>
 #include <QStringList>
 #include <QtGlobal>
+#include <algorithm>
+#include <cmath>
 
 namespace PVProj {
 
@@ -94,7 +96,7 @@ bool PVReportWriter::writeResultCsv(const ProjectData &project, const QString &c
     const ResultData &res = project.result;
 
     QByteArray out("\xEF\xBB\xBF", 3);
-    out.append("node_id,x_mm,y_mm,z_mm,ux_mm,uy_mm,uz_mm,sigma_theta_MPa,sigma_z_MPa,sigma_eq_MPa\n");
+    out.append("node_id,x_mm,y_mm,z_mm,ux_mm,uy_mm,uz_mm,sigma_theta_MPa,sigma_z_MPa,sigma_eq_MPa,sigma_1_MPa,sigma_2_MPa,sigma_3_MPa,RF_x_N,RF_y_N,RF_z_N\n");
 
     const int n = mesh.nodeIds.size();
     auto coord = [&mesh](int idx) { return idx >= 0 && idx < mesh.nodes.size() ? mesh.nodes.at(idx) : 0.0; };
@@ -125,6 +127,18 @@ bool PVReportWriter::writeResultCsv(const ProjectData &project, const QString &c
         out.append(fmt(stress(res.sigmaZ, i)).toUtf8());
         out.append(',');
         out.append(fmt(stress(res.sigmaEq, i)).toUtf8());
+        out.append(',');
+        out.append(fmt(stress(res.sigma1, i)).toUtf8());
+        out.append(',');
+        out.append(fmt(stress(res.sigma2, i)).toUtf8());
+        out.append(',');
+        out.append(fmt(stress(res.sigma3, i)).toUtf8());
+        out.append(',');
+        out.append(fmt(stress(res.reactionForce, i * 3 + 0)).toUtf8());
+        out.append(',');
+        out.append(fmt(stress(res.reactionForce, i * 3 + 1)).toUtf8());
+        out.append(',');
+        out.append(fmt(stress(res.reactionForce, i * 3 + 2)).toUtf8());
         out.append('\n');
     }
     return writeTextFile(csvPath, out, error);
@@ -255,6 +269,26 @@ bool PVReportWriter::writeReport(const ProjectData &project, const QString &jobN
         md << QStringLiteral("| σ_z（轴向） | %1 | %2 |")
                   .arg(iZ >= 0 ? fmt(res.sigmaZ.at(iZ)) : QStringLiteral("—"), nodeLabel(iZ));
         md << QStringLiteral("| 最大位移 | %1 mm | — |").arg(fmt(res.maxDeflection_mm));
+        auto maxValue = [](const QVector<double> &values) {
+            if (values.isEmpty())
+                return 0.0;
+            return *std::max_element(values.cbegin(), values.cend());
+        };
+        auto minValue = [](const QVector<double> &values) {
+            if (values.isEmpty())
+                return 0.0;
+            return *std::min_element(values.cbegin(), values.cend());
+        };
+        if (!res.sigma1.isEmpty() || !res.sigma2.isEmpty() || !res.sigma3.isEmpty()) {
+            md << QStringLiteral("| σ1 最大值 | %1 MPa | — |").arg(fmt(maxValue(res.sigma1)));
+            md << QStringLiteral("| σ2 最大值 | %1 MPa | — |").arg(fmt(maxValue(res.sigma2)));
+            md << QStringLiteral("| σ3 最小值 | %1 MPa | — |").arg(fmt(minValue(res.sigma3)));
+        }
+        if (!res.reactionForce.isEmpty()) {
+            const auto it = std::max_element(res.reactionForce.cbegin(), res.reactionForce.cend(),
+                                             [](double a, double b) { return std::abs(a) < std::abs(b); });
+            md << QStringLiteral("| 支座反力最大分量 | %1 N | — |").arg(fmt(*it));
+        }
         md << QString();
         md << QStringLiteral("云图 PNG 由后处理模块（6 号 PVPostView）导出。") << QString();
     }
@@ -269,6 +303,21 @@ bool PVReportWriter::writeReport(const ProjectData &project, const QString &jobN
     }
     md << QStringLiteral("- 强度校核：σ_eq,max = %1 MPa，许用应力 [σ] = %2 MPa → **%3**")
               .arg(fixed(res.maxSigmaEq_MPa, 2), fmt(mat.allowable_MPa), verdict);
+    const double utilization = res.codeAllowable_MPa > 0.0
+            ? res.codeWorkingStress_MPa / res.codeAllowable_MPa
+            : (mat.allowable_MPa > 0.0 ? res.maxSigmaEq_MPa / mat.allowable_MPa : 0.0);
+    md << QStringLiteral("- 应力分类：%1").arg(res.stressClassification.isEmpty()
+                                             ? QStringLiteral("持续载荷等效应力（简化校核）")
+                                             : res.stressClassification);
+    md << QStringLiteral("- 规范依据：%1；公式：%2")
+              .arg(res.codeStandard.isEmpty() ? mat.allowableSource : res.codeStandard,
+                   res.codeFormula.isEmpty() ? QStringLiteral("S_L = σ_eq,max；利用率 = S_L / [σ]") : res.codeFormula);
+    md << QStringLiteral("- 利用率：%1 → **%2**")
+              .arg(fmt(utilization), (utilization <= 1.0 && (res.codeAllowable_MPa > 0.0 || mat.allowable_MPa > 0.0))
+                   ? QStringLiteral("通过") : QStringLiteral("不通过/待定"));
+    md << QStringLiteral("- 范围说明：%1").arg(res.codeNote.isEmpty()
+                                             ? QStringLiteral("已实现持续载荷简化校核，未覆盖二次应力和峰值应力分类")
+                                             : res.codeNote);
     if (!res.conclusion.isEmpty())
         md << QStringLiteral("- 求解器/校核结论：%1").arg(res.conclusion);
     md << QStringLiteral("- 汽蚀：%1")
