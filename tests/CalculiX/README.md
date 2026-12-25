@@ -2,7 +2,9 @@
 
 ## 已执行范围
 
-V1.0 交付基线含 107 项 Python 测试，其中 6 项调用真实 CalculiX。V2.0 开发阶段共 115 项通过，含 7 项真实调用，0 项跳过。完整逐项输出见 [python-tests.txt](evidence/python-tests.txt)，机器可读结果见 [test-results.json](evidence/test-results.json)。Qt 另有 5 个功能用例，QtTest 总数含初始化与清理为 7，见 [Qt 记录](evidence/qt-tests.txt)。
+压力修复后在 `dc6ea33` 上执行 **125 项，全部通过，0 项跳过**，其中 10 项实际调用 CalculiX 2.22。新增 [4 项受压面与里程测试](test_pressure_faces.py)和 [6 项压力来源与校核测试](test_pressure_result.py)，后者包括 REAL08～10。见[专项回归](../../03_软件测试报告/成员4-压力映射与理论校核回归-20261225.md)、[逐项清单](evidence/pressure-mapping-results.json)和[实测摘要](evidence/pressure-mapping-summary.json)。以下为前一阶段归档。
+
+V1.0 交付基线含 107 项 Python 测试，其中 6 项调用真实 CalculiX。V2.0 结果字段扩展阶段共 115 项通过，含 7 项真实调用，0 项跳过。完整逐项输出见 [python-tests.txt](evidence/python-tests.txt)，机器可读结果见 [test-results.json](evidence/test-results.json)。Qt 另有 5 个功能用例，QtTest 总数含初始化与清理为 7，见 [Qt 记录](evidence/qt-tests.txt)。
 
 原始的 [32 项测试记录](unit-test-run.txt)作为早期版本证据保留，其测试范围与当前版本不同。
 
@@ -12,34 +14,34 @@ V1.0 交付基线含 107 项 Python 测试，其中 6 项调用真实 CalculiX�
 
 弯头和三通相关输入回归为 `INP17`～`INP26` 共 10 项，检查参考模式拒绝、显式端面、异径闭口端推力及开口端处理等规则。它们使用合成端面集合，不代表真实三通网格。`REAL06` 使用真实直管网格比较配置模式与原参考模式的计算结果，验证等效端推力的符号和面积换算。`REAL07` 使用真实 C3D10 弯头网格，验证范围见文末。合成端面集合测试不覆盖真实三通整机验收。
 
-## 运行方法
+## Windows 启动与 Qt 验证
 
-无需 CalculiX 的测试会正常执行，真实求解用例会明确显示 SKIP。
+从完整仓库根目录执行。首条命令使用随包 Python 3.11.9 和 CalculiX 2.22，已有的显式参数和环境变量优先。第二条命令独立检查启动行为，将输出写入被忽略的 `runs` 子目录，并恢复原工作目录和运行时变量。
 
-```powershell
-python -m unittest discover -s "tests/CalculiX" -v
-```
+~~~powershell
+& ./tests/CalculiX/run_dn500.ps1
+& ./tests/CalculiX/test_launcher.ps1
+~~~
 
-完整执行时，在本机将 `CCX_EXECUTABLE` 设为安装包中的 `ccx.exe` 路径，再运行记录脚本。脚本不会把该路径写入共享 JSON。
+在 `7507890` 上，Windows PowerShell 5.1 和 PowerShell 7.7 均通过 3 项启动检查，覆盖随包运行与相对输出、错误路径 PV-E004、显式参数覆盖及绝对输出。另用[Qt 验证脚本](../../src/PVSolver/verify.ps1)分别构建 Qt 测试和带 FITK 操作器对象的测试，两次均为 7 项通过、0 项跳过。详细步骤见[部署说明](../../src/PVSolver/README.md)，实测数据见[日志摘录](evidence/deployment-checks.txt)。PowerShell、Qt 与 Python 分别统计。
 
-```powershell
-python "tests/CalculiX/run_tests.py"
-```
+## Python 回归与历史对照
 
-独立运行工程算例。
-
-```powershell
-& "tests/CalculiX/run_dn500.ps1" -PythonExecutable python
-```
-
-重建修复后证据，或者对早期 Git 版本进行复现。
+下列命令使用 PATH 中的 Python 3.10+。未设置 `CCX_EXECUTABLE` 时真实求解用例会显示 SKIP。完整复跑请使用以下两行命令。
 
 ```powershell
-python "tests/CalculiX/run_benchmark.py"
-python "tests/CalculiX/run_benchmark.py" --baseline
+$env:CCX_EXECUTABLE = (Resolve-Path 'dist/PV_UI_V1.2/runtime/CalculiX/ccx.exe').Path
+python -m unittest discover -s "tests/CalculiX" -p "test_*.py" -v
 ```
 
-这些命令会更新 `evidence` 中相应的记录和时间，重跑后请检查差异再提交。`--baseline` 需要完整 Git 历史，读取提交 `67fe49d` 的旧适配器。为复现旧数值错误，只对旧版输入路径采用 ASCII 临时副本，保留旧约束与旧解析代码。完整依赖部署见[模块说明](../../src/OperatorsModel/README.md)。
+需要更新归档时，`python tests/CalculiX/run_tests.py` 会改写 `evidence/python-tests.txt` 和 `evidence/test-results.json`。日常复算建议保留原始证据，继续在同一窗口执行以下命令。
+
+~~~powershell
+python tests/CalculiX/run_benchmark.py --evidence tests/CalculiX/runs/current
+python tests/CalculiX/run_benchmark.py --baseline --evidence tests/CalculiX/runs/baseline
+~~~
+
+从 `7507890` 起，对照卡 `before.inp` 引用同一输出目录的 `baseline_mesh.inp`，可将两者一起复制。`--baseline` 需要完整 Git 历史，读取提交 `67fe49d` 的旧适配器。为复现旧数值错误，只对旧版输入路径采用 ASCII 临时副本，保留旧约束与旧解析代码。完整依赖部署见[模块说明](../../src/OperatorsModel/README.md)。
 
 ## 复现 3.9945 MPa 结构算例
 

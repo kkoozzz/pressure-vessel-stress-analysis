@@ -20,8 +20,10 @@ src/
 > 目录名说明：3 号已按 `文件夹表.csv` 将建模/网格模块迁至 `PVGeometry/`（关键类 `PVModelBuilder`、静态库目标仍为 `PVModelBuilder`，测试程序 `PVGeometryTests`）；其余实际目录为 `PVPostView/PVProject`；`PVCase` 按 2 号迁移后的目录名，但 CMake 目标仍叫 `PVUI`。
 
 - `PVUI`（位于 `PVCase/`）是**唯一**的程序入口；其余 C++ 模块编成静态库，由界面 `PVUI` 链接使用。
-- `OperatorsModel`、`PVFluid` 是 Python 模块，不参与 CMake 编译，按接口规范用「子进程 + JSON/CSV 文件」方式调用（统一用系统 Python 3.10+，不要用 FastCAE 自带的 Python 3.7）。
+- `OperatorsModel`、`PVFluid` 是 Python 模块，不参与 CMake 编译，按接口规范用「子进程 + JSON/CSV 文件」方式调用（使用运行包 Python 3.11 或外部 Python 3.10+，与 FastCAE 自带的 Python 3.7 隔离）。
 - 模块未合入时，顶层脚本会自动跳过并打印 `[PV] 跳过（尚未合入）: xxx`，不影响其它模块构建。
+
+独立复算 DN500 或构建求解进程测试见 [PVSolver 部署说明](PVSolver/README.md)。该模块的验证脚本会单独创建 ASCII 构建目录。
 
 ## 提交规则
 
@@ -92,7 +94,7 @@ C++ 合计 **377** 项（PVValidation 32 + PVGeometry 163 + FITK 14 + PVPostView
 - 界面基线以 2 号 `feature/ui-workbench` 单页工作台为准（顶部：计算压力 / 生成网格 / 运行求解 / 应力云图 / 导出报告）。
 - `PVPostView` 在顶层模块表中排在 `PVCase` 之前（PVUI 需链接 PVPostView）；`PVCase/CMakeLists.txt` 现在
   `target_link_libraries(PVUI ... PVModelBuilder PVSolver PVPostView PVProject)`，不再支持脱离顶层单独构建。
-- 运行 PVUI 联调功能需要系统 Python 3.10+，可选环境变量：`PV_PYTHON_EXECUTABLE`、`PV_FLUID_BRIDGE`、
+- 运行 PVUI 联调功能可用随包 Python，缺少随包解释器时需外部 Python 3.10+，可选环境变量：`PV_PYTHON_EXECUTABLE`、`PV_FLUID_BRIDGE`、
   `PV_ADAPTER_SCRIPT`、`CCX_EXECUTABLE`、`PV_GMSH_EXE`（默认值见 `05_软件开发成果/Version_V1.0/V1.0_版本说明.md` §3）。
 - 无界面自测：`QT_QPA_PLATFORM=offscreen PVUI.exe --selftest`（走完 5→3→4→6→7 全链路，exit=0 为通过）。
 - `PVProject` 的命名空间由 `PV` 改为 `PVProj`（避免与 `PVGeometry`/`PVPostView` 的 `PV::MeshData`、
