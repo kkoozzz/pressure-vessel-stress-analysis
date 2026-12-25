@@ -233,7 +233,7 @@ namespace PVFITK
             return false;
         }
 
-        // ---------- 3. 网格（直管 C3D8；弯头/三通/组合/路径 gmsh C3D10/C3D4） ----------
+        // ---------- 3. 网格（直管 C3D8；单弯头结构化 C3D8；三通/组合/路径 gmsh C3D10/C3D4） ----------
         PV::MeshData mesh;
         if (doMesh)
         {
@@ -247,6 +247,19 @@ namespace PVFITK
                     return false;
                 }
                 br = builder.mesh(mp, mesh);
+            }
+            else if (kind == 1)
+            {
+                // 单弯管：结构化 C3D8 六面体（壁厚径向多层），不依赖 gmsh；h 为轴向/环向特征尺寸
+                if (h <= 0.0)
+                {
+                    publishResult(false, QStringLiteral("单弯头结构化网格需要特征尺寸 h>0"));
+                    return false;
+                }
+                PV::MeshParams mp;
+                mp.h = h;
+                mp.secondOrder = false;
+                br = builder.meshBentHex(mp, mesh);
             }
             else
             {
