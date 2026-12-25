@@ -1,5 +1,7 @@
 test_C3D10_mesh_fragment_contract (test_c3d10_elbow.C3D10ElbowTests.test_C3D10_mesh_fragment_contract) ... ok
 test_REAL07_C3D10_elbow_mesh_completes (test_c3d10_elbow.C3D10ElbowTests.test_REAL07_C3D10_elbow_mesh_completes) ... ok
+test_CODE01_utilization_is_working_over_allowable (test_calculix_solver.AdapterTests.test_CODE01_utilization_is_working_over_allowable) ... ok
+test_CODE02_missing_allowable_is_not_pass (test_calculix_solver.AdapterTests.test_CODE02_missing_allowable_is_not_pass) ... ok
 test_INP01_real_mesh_contract (test_calculix_solver.AdapterTests.test_INP01_real_mesh_contract) ... ok
 test_INP02_deck_has_safe_include_and_closed_end_load (test_calculix_solver.AdapterTests.test_INP02_deck_has_safe_include_and_closed_end_load) ... ok
 test_INP03_configured_displacement_is_honored (test_calculix_solver.AdapterTests.test_INP03_configured_displacement_is_honored) ... ok
@@ -39,6 +41,7 @@ test_RUN05_stale_result_cannot_mask_failure (test_calculix_solver.AdapterTests.t
 test_RUN06_missing_result (test_calculix_solver.AdapterTests.test_RUN06_missing_result) ... ok
 test_RUN07_unfinished_static_time_rejected (test_calculix_solver.AdapterTests.test_RUN07_unfinished_static_time_rejected) ... ok
 test_RUN08_keep_files_true_retains_owned_directory (test_calculix_solver.AdapterTests.test_RUN08_keep_files_true_retains_owned_directory) ... ok
+test_RUN09_requested_reaction_force_missing_is_e007 (test_calculix_solver.AdapterTests.test_RUN09_requested_reaction_force_missing_is_e007) ... ok
 test_REAL01_dn500_lame_correctness (test_calculix_solver.RealCalculiXTests.test_REAL01_dn500_lame_correctness) ... ok
 test_REAL02_pressure_linearity (test_calculix_solver.RealCalculiXTests.test_REAL02_pressure_linearity) ... ok
 test_REAL03_modulus_scaling (test_calculix_solver.RealCalculiXTests.test_REAL03_modulus_scaling) ... ok
@@ -62,6 +65,9 @@ test_FRD12_latest_time_is_selected (test_calculix_solver.ResultParserTests.test_
 test_FRD13_incomplete_latest_time_does_not_use_old_result (test_calculix_solver.ResultParserTests.test_FRD13_incomplete_latest_time_does_not_use_old_result) ... ok
 test_FRD14_missing_end_marker_rejected (test_calculix_solver.ResultParserTests.test_FRD14_missing_end_marker_rejected) ... ok
 test_FRD15_curved_pipe_no_false_cylindrical_hoop (test_calculix_solver.ResultParserTests.test_FRD15_curved_pipe_no_false_cylindrical_hoop) ... ok
+test_FRD16_principal_stress_eigenvalues (test_calculix_solver.ResultParserTests.test_FRD16_principal_stress_eigenvalues) ... ok
+test_FRD17_reaction_force_dataset_and_label_order (test_calculix_solver.ResultParserTests.test_FRD17_reaction_force_dataset_and_label_order) ... ok
+test_FRD18_reaction_force_is_optional_for_old_results (test_calculix_solver.ResultParserTests.test_FRD18_reaction_force_is_optional_for_old_results) ... ok
 test_active_case (test_parameter_settings.ParameterSettingsTests.test_active_case) ... ok
 test_cross_section_area (test_parameter_settings.ParameterSettingsTests.test_cross_section_area) ... ok
 test_excessive_wall_thickness_is_rejected (test_parameter_settings.ParameterSettingsTests.test_excessive_wall_thickness_is_rejected) ... ok
@@ -109,6 +115,6 @@ test_non_numeric_value_is_rejected (test_pressure_result_contract.PressureResult
 test_pressure_relations_and_metadata_are_explicit (test_pressure_result_contract.PressureResultContractTests.test_pressure_relations_and_metadata_are_explicit) ... ok
 
 ----------------------------------------------------------------------
-Ran 109 tests in 4.812s
+Ran 115 tests in 4.782s
 
 OK

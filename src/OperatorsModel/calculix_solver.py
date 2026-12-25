@@ -139,6 +139,9 @@ class CalculiXResult:
     section: dict
     nodal_file: str
     time: float
+    principal_stress_extrema_MPa: dict
+    reaction_force_summary_N: dict
+    code_check: dict
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -201,6 +204,29 @@ def verify_against_lame(settings: ParameterSettings, parsed: ParsedResults, tole
                          passed=applicable and error is not None and error <= tolerance))
     return dict(method='Lame closed ends, zero external pressure, linear elasticity', applicable=applicable,
                 tolerance_percent=tolerance, passed=applicable and all(r['passed'] for r in rows), metrics=rows)
+
+
+def build_code_check(settings: ParameterSettings, working_stress_MPa: float) -> dict:
+    """Build the documented sustained-load equivalent-stress check."""
+    material = settings.config.get('material', {})
+    try:
+        allowable = float(material.get('allowable_stress_MPa', 0.0))
+    except (TypeError, ValueError):
+        allowable = 0.0
+    ratio = working_stress_MPa / allowable if allowable > 0.0 else None
+    result = {
+        'standard': material.get('allowable_source') or material.get('code') or '配置的材料许用应力',
+        'stress_classification': '持续载荷等效应力（简化校核）',
+        'working_stress_MPa': working_stress_MPa,
+        'allowable_stress_MPa': allowable,
+        'utilization_ratio': ratio,
+        'passed': bool(ratio is not None and math.isfinite(ratio) and ratio <= 1.0),
+        'formula': 'S_L = sigma_eq,max; utilization = S_L / [sigma]',
+        'note': '已实现持续载荷简化校核，未覆盖二次应力和峰值应力分类',
+    }
+    if ratio is None:
+        result['note'] += '；许用应力缺失或不大于零，结果为待定'
+    return result
 
 
 class CalculiXAdapter:
@@ -269,7 +295,8 @@ class CalculiXAdapter:
             a = c['analysis']
             if a['analysis_type'] != 'static_linear' or a['large_deformation'] or a['nonlinear']:
                 raise CalculiXInputError('This adapter supports small-deformation static linear elasticity')
-            if not set(a['requested_outputs']) <= {'displacement','stress_tensor','von_mises_stress'}:
+            if not set(a['requested_outputs']) <= {'displacement','stress_tensor','von_mises_stress',
+                                                   'principal_stress','reaction_force'}:
                 raise CalculiXInputError('Unsupported requested output')
             active = [case for case in c['load_cases'] if case.get('active') is True]
             if len(active) != 1:
@@ -414,7 +441,7 @@ class CalculiXAdapter:
                 for element,face in ends:
                     end_pressure = face_pressure(element)*ri*ri/(ro*ro-ri*ri)
                     lines.append(f'{element}, P{face}, {-end_pressure:.12g}')
-            lines += ['*NODE FILE','U','*EL FILE','S','*NODE PRINT, NSET=PV_ALL_NODES','U',
+            lines += ['*NODE FILE','U','RF','*EL FILE','S','*NODE PRINT, NSET=PV_ALL_NODES','U',
                       '*EL PRINT, ELSET=ALL_ELEMENTS','S','*END STEP']
             deck = directory/f'{job_name}.inp'
             deck.write_text('\n'.join(lines)+'\n',encoding='ascii')
@@ -473,23 +500,49 @@ class CalculiXAdapter:
                                         cylindrical=self.settings.config['model'].get('model_type') == 'solid_pipe')
         if parsed.max_displacement_mm is None or parsed.max_von_mises_stress_MPa is None:
             raise CalculiXResultError('PV-E007 Missing displacement or stress')
+        requested = set(self.settings.config.get('analysis', {}).get('requested_outputs', []))
+        if 'reaction_force' in requested and not parsed.nodes:
+            raise CalculiXResultError('PV-E007 Missing reaction force result')
+        if 'reaction_force' in requested and any(node.reaction_force_N is None for node in parsed.nodes):
+            raise CalculiXResultError('PV-E007 Missing reaction force result for one or more nodes')
         if parsed.time is None or abs(parsed.time-1.) > 1e-6:
             raise CalculiXResultError('PV-E007 Static step did not reach final time 1')
         check = verify_against_thin_wall(self.settings,parsed.hoop_stress_MPa,parsed.axial_stress_MPa,
                                         tolerance_percent=self.tolerance_percent)
         reference = verify_against_lame(self.settings,parsed)
+        working = float(parsed.max_von_mises_stress_MPa)
+        code_check = build_code_check(self.settings, working)
         nodal = directory/f'result_{job_name}.csv'
         with nodal.open('w',encoding='utf-8-sig',newline='') as stream:
             writer = csv.writer(stream)
             writer.writerow(['node_id','x_mm','y_mm','z_mm','ux_mm','uy_mm','uz_mm','sigma_theta_MPa','sigma_z_MPa','sigma_eq_MPa',
+                             'sigma_1_MPa','sigma_2_MPa','sigma_3_MPa','RF_x_N','RF_y_N','RF_z_N',
                              'sxx_MPa','syy_MPa','szz_MPa','sxy_MPa','syz_MPa','szx_MPa'])
             for n in parsed.nodes:
                 # 弯管/三通（非直管圆柱坐标）不计算 σ_θ；CSV 契约要求数值列，写 0 占位，避免后处理判为损坏。
                 sigma_theta = n.sigma_theta_MPa if n.sigma_theta_MPa is not None else 0.0
-                writer.writerow([n.node_id,*n.coordinates_mm,*n.displacement_mm,sigma_theta,n.sigma_z_MPa,n.sigma_eq_MPa,*n.stress_MPa])
+                reactions = n.reaction_force_N or (0.0, 0.0, 0.0)
+                writer.writerow([n.node_id,*n.coordinates_mm,*n.displacement_mm,sigma_theta,n.sigma_z_MPa,n.sigma_eq_MPa,
+                                 *n.principal_stress_MPa,*reactions,*n.stress_MPa])
+        pvals = [value for node in parsed.nodes for value in node.principal_stress_MPa]
+        reaction_nodes = [node for node in parsed.nodes if node.reaction_force_N is not None]
+        rvals = [value for node in reaction_nodes for value in node.reaction_force_N]
+        principal_extrema = {
+            'sigma_1_max_MPa': max((node.principal_stress_MPa[0] for node in parsed.nodes), default=None),
+            'sigma_2_max_MPa': max((node.principal_stress_MPa[1] for node in parsed.nodes), default=None),
+            'sigma_3_min_MPa': min((node.principal_stress_MPa[2] for node in parsed.nodes), default=None),
+            'absolute_max_MPa': max((abs(value) for value in pvals), default=None),
+        }
+        reaction_summary = {
+            'available': bool(reaction_nodes),
+            'node_count': len(reaction_nodes),
+            'max_resultant_N': max((math.sqrt(sum(value * value for value in node.reaction_force_N))
+                                    for node in reaction_nodes), default=0.0),
+            'max_component_abs_N': max((abs(value) for value in rvals), default=0.0),
+        }
         return CalculiXResult(job_name,str(directory),str(dat),str(frd),parsed.max_displacement_mm,
                               parsed.max_von_mises_stress_MPa,parsed.hoop_stress_MPa,parsed.axial_stress_MPa,check,
-                              reference,parsed.section,str(nodal),parsed.time)
+                              reference,parsed.section,str(nodal),parsed.time,principal_extrema,reaction_summary,code_check)
 
 
 def main(argv: Sequence[str] | None = None) -> int:
