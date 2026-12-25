@@ -368,7 +368,7 @@ PostStatus readResultCsvFile(const QString &path, PostResultSet &out)
                                .arg(info.fileName()));
     const bool hasReactionColumns = (reactionCols == 3);
 
-    const int iThetaApp = lowerIndex({"sigma_theta_applicable"});
+    const int iThetaApp = lowerIndex({"sigma_theta_applicable", "sigma_theta_status"});
     const int tensorIdx[6] = {
         colLower.value(QStringLiteral("sxx_mpa"), -1), colLower.value(QStringLiteral("syy_mpa"), -1),
         colLower.value(QStringLiteral("szz_mpa"), -1), colLower.value(QStringLiteral("sxy_mpa"), -1),
@@ -472,18 +472,22 @@ PostStatus readResultCsvFile(const QString &path, PostResultSet &out)
         }
 
         if (iThetaApp >= 0) {
+            // 兼容两种写法：4 号求解器 sigma_theta_status = available / not_applicable，
+            // 6 号旧测试与外部脚本 sigma_theta_applicable = 1/0。
             const QString txt = f.at(iThetaApp).trimmed().toLower();
             bool applicable = true;
-            if (txt == QLatin1String("0") || txt == QLatin1String("false") || txt == QLatin1String("no")) {
+            if (txt == QLatin1String("0") || txt == QLatin1String("false") || txt == QLatin1String("no")
+                || txt == QLatin1String("not_applicable") || txt == QLatin1String("unavailable")
+                || txt == QLatin1String("na")) {
                 applicable = false;
             } else if (txt == QLatin1String("1") || txt == QLatin1String("true")
-                       || txt == QLatin1String("yes")) {
+                       || txt == QLatin1String("yes") || txt == QLatin1String("available")) {
                 applicable = true;
             } else {
                 bool okNum = false;
                 const double v = txt.toDouble(&okNum);
                 if (!okNum || !std::isfinite(v))
-                    return makeCorrupt(QStringLiteral("CSV 第 %1 行 sigma_theta_applicable 无效").arg(li + 1));
+                    return makeCorrupt(QStringLiteral("CSV 第 %1 行 sigma_theta_applicable/sigma_theta_status 无效").arg(li + 1));
                 applicable = (v != 0.0);
             }
             n.sigmaThetaApplicable = applicable;

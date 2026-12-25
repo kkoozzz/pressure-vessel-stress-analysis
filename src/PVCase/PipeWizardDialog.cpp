@@ -2780,6 +2780,10 @@ void PipeWizardDialog::onSolverFinished(const QJsonObject &result)
                               .arg(fmt(result.value(QStringLiteral("max_von_mises_stress_MPa")).toDouble(), 2),
                                    fmt(result.value(QStringLiteral("max_displacement_mm")).toDouble(), 4)));
     updateFlowButtons();
+    if (m_batchMode) {
+        finishBatchCase(true, QString());
+        return;
+    }
     if (m_selfTest && qEnvironmentVariableIntValue("PV_SELFTEST_INDEP") == 1
         && !m_selfTestIndepStarted && !m_indepPending) {
         m_selfTestIndepStarted = true;
@@ -2873,8 +2877,13 @@ void PipeWizardDialog::onSolverFinished(const QJsonObject &result)
 void PipeWizardDialog::onSolverFailed(const QString &code, const QString &message)
 {
     m_solverBusy = false;
+    m_solverDone = false;
     updateFlowButtons();
     appendLog(QStringLiteral("4 号求解失败 [%1]：%2").arg(code, message));
+    if (m_batchMode) {
+        finishBatchCase(false, QStringLiteral("[%1] %2").arg(code, message));
+        return;
+    }
     if (m_selfTest) {
         m_selfTestFailed = true;
         m_selfTestSummary = m_pipelineLog.join(QStringLiteral("\n"));
@@ -3293,8 +3302,13 @@ void PipeWizardDialog::onExport()
     }
     ensureWorkDir();
     QString exportDir;
-    if (m_selfTest) {
+    if (m_batchMode) {
+        // 批量模式：每个工况一个目录，报告/CSV/HDF5 直接落在工况目录
+        exportDir = m_workDir;
+        QDir().mkpath(exportDir);
+    } else if (m_selfTest) {
         exportDir = QDir(m_workDir).filePath(QStringLiteral("export"));
+        QDir().mkpath(exportDir);
     } else {
         const QString initialDir = m_lastExportDir.isEmpty()
             ? QDir(m_workDir).filePath(QStringLiteral("export"))
@@ -3317,7 +3331,7 @@ void PipeWizardDialog::onExport()
     const FluidPreviewResult &fr = m_lastFluid;
 
     PVApp::ExportRequest req;
-    req.jobName = QStringLiteral("pipe_ui");
+    req.jobName = m_batchMode ? QFileInfo(m_workDir).fileName() : QStringLiteral("pipe_ui");
     req.outputDir = exportDir;
     req.D_mm = g.D;
     req.t_mm = g.t;
@@ -3434,6 +3448,7 @@ void PipeWizardDialog::onExport()
     req.warnings = fr.warnings;
     const bool withinAllowable = mat.allowable <= 0.0 || postSet.maxSigmaEq <= mat.allowable;
     req.conclusion = withinAllowable ? QStringLiteral("合格") : QStringLiteral("不合格");
+    req.hoopStressApplicable = postSet.sigmaThetaApplicable;
     for (const NodeResult &n : postSet.nodes) {
         PVApp::ExportResultNode rn;
         rn.nodeId = n.nodeId;
@@ -3443,8 +3458,22 @@ void PipeWizardDialog::onExport()
         rn.sigmaEq = n.sigmaEq;
         rn.sigmaTheta = n.sigmaTheta;
         rn.sigmaZ = n.sigmaZ;
+        rn.sigma1 = n.sigma1;
+        rn.sigma2 = n.sigma2;
+        rn.sigma3 = n.sigma3;
+        rn.rfx = n.rfx;
+        rn.rfy = n.rfy;
+        rn.rfz = n.rfz;
         req.resultNodes.append(rn);
     }
+    // B-021 薄膜+弯曲分类：按 σ_eq 沿壁厚线性化，取最不利 z 截面（6 号 PVPostCalc）
+    const WorstSectionLinearization lin = linearizeWorstSections(postSet.nodes, StressComponent::SigmaEq);
+    req.membraneBendingAvailable = lin.valid;
+    req.linearizationSections = lin.sections;
+    req.maxMembrane_MPa = lin.maxSigmaM;
+    req.maxMembraneBending_MPa = lin.maxSigmaMB;
+    appendLog(QStringLiteral("7 号导出：壁厚线性化 %1 个截面，σ_m=%2 MPa，σ_m+σ_b=%3 MPa")
+                  .arg(lin.sections).arg(fmt(lin.maxSigmaM, 2), fmt(lin.maxSigmaMB, 2)));
 
     // 报告 v2.0（B-020）：先离屏导出 σ_eq 与 |u| 云图 PNG，报告 §4.2 以相对路径嵌入
     const QString contourEqPath = QDir(req.outputDir).filePath(req.jobName + QStringLiteral("_contour_sigma_eq.png"));
@@ -3664,6 +3693,405 @@ void PipeWizardDialog::runSelfTest()
 bool PipeWizardDialog::selfTestFinished() const
 {
     return m_selfTest && m_selfTestDone;
+}
+
+// ============================ B-023 参数扫描 / 批量导出 ============================
+
+void PipeWizardDialog::runBatch(const QString &specPath)
+{
+    m_batchMode = true;
+    m_selfTest = true; // 复用自测的离屏/免弹窗流程
+    m_selfTestDone = false;
+    m_selfTestFailed = false;
+    m_selfTestSummary.clear();
+    m_batchAwaiting = false;
+    m_batchIndex = -1;
+    m_batchCases.clear();
+    m_batchRows.clear();
+    m_batchFailedCount = 0;
+    m_batchSpecPath = specPath;
+
+    auto failSpec = [&](const QString &msg) {
+        appendLog(QStringLiteral("批量导出配置错误：%1").arg(msg));
+        m_selfTestFailed = true;
+        m_selfTestDone = true;
+        m_selfTestSummary = m_pipelineLog.join(QStringLiteral("\n"));
+    };
+
+    QFile file(specPath);
+    if (!file.open(QIODevice::ReadOnly)) {
+        failSpec(QStringLiteral("无法读取 %1：%2").arg(specPath, file.errorString()));
+        return;
+    }
+    QJsonParseError perr{};
+    const QJsonDocument doc = QJsonDocument::fromJson(file.readAll(), &perr);
+    if (perr.error != QJsonParseError::NoError || !doc.isObject()) {
+        failSpec(QStringLiteral("JSON 解析失败：%1").arg(perr.errorString()));
+        return;
+    }
+    const QJsonObject root = doc.object();
+    m_batchPrefix = root.value(QStringLiteral("job_prefix")).toString(QStringLiteral("scan"));
+    m_batchOutputDir = root.value(QStringLiteral("output_dir")).toString();
+    if (m_batchOutputDir.isEmpty())
+        m_batchOutputDir = QDir(QFileInfo(specPath).absolutePath()).filePath(QStringLiteral("batch_out"));
+    m_batchOutputDir = QDir::cleanPath(m_batchOutputDir);
+    if (!QDir().mkpath(m_batchOutputDir)) {
+        failSpec(QStringLiteral("无法创建输出目录 %1").arg(m_batchOutputDir));
+        return;
+    }
+    const int maxCases = qBound(1, root.value(QStringLiteral("max_cases")).toInt(50), 200);
+    const QJsonObject base = root.value(QStringLiteral("base")).toObject();
+    const QJsonObject scan = root.value(QStringLiteral("scan")).toObject();
+    static const QStringList allowedScan = {
+        QStringLiteral("D"), QStringLiteral("t"), QStringLiteral("L"), QStringLiteral("Q"),
+        QStringLiteral("temperatureC"), QStringLiteral("bendAngle"), QStringLiteral("bendRb"),
+        QStringLiteral("bendH"), QStringLiteral("bendSpacing")};
+    const QStringList scanKeysSorted = scan.keys();
+    for (const QString &k : scanKeysSorted) {
+        if (!allowedScan.contains(k)) {
+            failSpec(QStringLiteral("scan 不支持的参数：%1（允许：%2）").arg(k, allowedScan.join(QStringLiteral("、"))));
+            return;
+        }
+        if (!scan.value(k).isArray() || scan.value(k).toArray().isEmpty()) {
+            failSpec(QStringLiteral("scan.%1 必须是非空数组").arg(k));
+            return;
+        }
+    }
+    // 扫描键按固定顺序生成工况名，避免 JSON 键序影响 case_id
+    QStringList orderedKeys;
+    for (const QString &k : allowedScan)
+        if (scanKeysSorted.contains(k))
+            orderedKeys << k;
+
+    QVector<QJsonObject> combos;
+    combos.append(QJsonObject());
+    for (const QString &k : orderedKeys) {
+        const QJsonArray arr = scan.value(k).toArray();
+        QVector<QJsonObject> next;
+        for (const QJsonObject &c : combos) {
+            for (const QJsonValue &v : arr) {
+                QJsonObject o = c;
+                o.insert(k, v);
+                next.append(o);
+            }
+        }
+        combos = next;
+        if (combos.size() > maxCases) {
+            failSpec(QStringLiteral("参数组合数 %1 超过 max_cases=%2").arg(combos.size()).arg(maxCases));
+            return;
+        }
+    }
+    int seq = 1;
+    for (const QJsonObject &c : combos) {
+        QJsonObject merged = base;
+        for (auto it = c.constBegin(); it != c.constEnd(); ++it)
+            merged.insert(it.key(), it.value());
+        QStringList parts;
+        for (const QString &k : orderedKeys) {
+            const QJsonValue v = c.value(k);
+            QString s = v.isDouble() ? QString::number(v.toDouble(), 'g', 8) : v.toString();
+            s.replace(QStringLiteral(" "), QString());
+            s.replace(QLatin1Char('/'), QLatin1Char('_'));
+            s.replace(QLatin1Char('\\'), QLatin1Char('_'));
+            parts << (k + s);
+        }
+        BatchCase bc;
+        bc.params = merged;
+        bc.name = QStringLiteral("%1_%2").arg(m_batchPrefix).arg(seq, 3, 10, QLatin1Char('0'));
+        if (!parts.isEmpty())
+            bc.name += QStringLiteral("_") + parts.join(QStringLiteral("_"));
+        m_batchCases.append(bc);
+        ++seq;
+    }
+    appendLog(QStringLiteral("7 号批量导出：%1 个工况，输出目录 %2，配置 %3")
+                  .arg(m_batchCases.size()).arg(m_batchOutputDir, specPath));
+    startNextBatchCase();
+}
+
+bool PipeWizardDialog::applyBatchParams(const QJsonObject &p, QString *error)
+{
+    auto numeric = [&p](const QString &key, double *out) -> bool {
+        if (!p.contains(key))
+            return false;
+        const QJsonValue v = p.value(key);
+        if (v.isDouble()) {
+            *out = v.toDouble();
+            return true;
+        }
+        bool ok = false;
+        const double d = v.toString().trimmed().toDouble(&ok);
+        if (!ok)
+            return false;
+        *out = d;
+        return true;
+    };
+    auto setEdit = [&](const QString &key, QLineEdit *edit) -> bool {
+        if (!p.contains(key) || !edit)
+            return true;
+        double v = 0.0;
+        if (!numeric(key, &v)) {
+            if (error)
+                *error = QStringLiteral("参数 %1 不是数值").arg(key);
+            return false;
+        }
+        edit->setText(QString::number(v, 'g', 12));
+        return true;
+    };
+
+    m_updatingUi = true;
+    bool ok = true;
+    ok = ok && setEdit(QStringLiteral("D"), m_D);
+    ok = ok && setEdit(QStringLiteral("t"), m_t);
+    ok = ok && setEdit(QStringLiteral("L"), m_L);
+    ok = ok && setEdit(QStringLiteral("Q"), m_Q);
+    ok = ok && setEdit(QStringLiteral("temperatureC"), m_temperature);
+    ok = ok && setEdit(QStringLiteral("bendAngle"), m_bendAngle);
+    ok = ok && setEdit(QStringLiteral("bendRb"), m_bendRb);
+    ok = ok && setEdit(QStringLiteral("bendH"), m_bendH);
+    ok = ok && setEdit(QStringLiteral("bendSpacing"), m_bendSpacing);
+    ok = ok && setEdit(QStringLiteral("roughnessMm"), m_roughness);
+    ok = ok && setEdit(QStringLiteral("deltaZ"), m_dz);
+    ok = ok && setEdit(QStringLiteral("branchDb"), m_branchDb);
+    ok = ok && setEdit(QStringLiteral("branchTb"), m_branchTb);
+    ok = ok && setEdit(QStringLiteral("branchLb"), m_branchLb);
+    ok = ok && setEdit(QStringLiteral("branchZ"), m_branchZ);
+    ok = ok && setEdit(QStringLiteral("sourceValue"), m_sourceValue);
+    if (!ok) {
+        m_updatingUi = false;
+        return false;
+    }
+    if (p.contains(QStringLiteral("hasBend"))) {
+        const QJsonValue v = p.value(QStringLiteral("hasBend"));
+        m_bendEnabled->setChecked(v.isBool() ? v.toBool() : v.toInt() != 0);
+    }
+    if (p.contains(QStringLiteral("bendCount"))) {
+        const int count = p.value(QStringLiteral("bendCount")).toInt(1);
+        if (count < 1 || count > m_bendCount->count()) {
+            m_updatingUi = false;
+            if (error)
+                *error = QStringLiteral("bendCount 超出范围（1~%1）").arg(m_bendCount->count());
+            return false;
+        }
+        m_bendCount->setCurrentIndex(count - 1);
+    }
+    if (p.contains(QStringLiteral("hasBranch"))) {
+        const QJsonValue v = p.value(QStringLiteral("hasBranch"));
+        m_hasBranch->setChecked(v.isBool() ? v.toBool() : v.toInt() != 0);
+    }
+    bool mediumChanged = false;
+    if (p.contains(QStringLiteral("medium"))) {
+        const QString name = p.value(QStringLiteral("medium")).toString();
+        const int mi = m_medium ? m_medium->findText(name) : -1;
+        if (mi < 0) {
+            m_updatingUi = false;
+            if (error)
+                *error = QStringLiteral("未知介质：%1").arg(name);
+            return false;
+        }
+        m_medium->setCurrentIndex(mi);
+        mediumChanged = true;
+    }
+    bool sourceChanged = false;
+    if (p.contains(QStringLiteral("sourceType"))) {
+        static const QStringList keys = {QStringLiteral("pump_head_H"), QStringLiteral("tank_level_h"),
+                                         QStringLiteral("inlet_pressure"), QStringLiteral("outlet_to_ambient")};
+        const QJsonValue v = p.value(QStringLiteral("sourceType"));
+        int idx = v.isDouble() ? v.toInt(-1) : keys.indexOf(v.toString());
+        if (idx < 0 || idx > 3) {
+            m_updatingUi = false;
+            if (error)
+                *error = QStringLiteral("sourceType 仅支持 pump_head_H/tank_level_h/inlet_pressure/outlet_to_ambient 或 0~3");
+            return false;
+        }
+        m_sourceType->setCurrentIndex(idx);
+        sourceChanged = true;
+    }
+    m_updatingUi = false;
+    if (mediumChanged)
+        updateMediumInfo();
+    if (sourceChanged || p.contains(QStringLiteral("sourceValue")))
+        updateSourceUnit();
+    if (p.contains(QStringLiteral("grade")) && m_grade) {
+        const int gi = m_grade->findText(p.value(QStringLiteral("grade")).toString());
+        if (gi >= 0)
+            applyGrade(gi);
+    }
+    updateGeometryControls();
+    return true;
+}
+
+void PipeWizardDialog::startNextBatchCase()
+{
+    ++m_batchIndex;
+    if (m_batchIndex >= m_batchCases.size()) {
+        writeBatchSummary();
+        m_selfTestDone = true;
+        m_selfTestFailed = m_batchFailedCount > 0;
+        m_selfTestSummary = m_pipelineLog.join(QStringLiteral("\n"));
+        return;
+    }
+    const BatchCase &bc = m_batchCases.at(m_batchIndex);
+    const QString caseDir = QDir(m_batchOutputDir).filePath(bc.name);
+    if (!QDir().mkpath(caseDir)) {
+        finishBatchCase(false, QStringLiteral("无法创建工况目录 %1").arg(caseDir));
+        return;
+    }
+    m_workDir = caseDir;
+    m_lastExportDir = caseDir;
+    m_meshReady = false;
+    m_solverBusy = false;
+    m_solverDone = false;
+    m_hasPreview = false;
+    m_paramsDirty = false;
+    m_indepPending = false;
+    m_selfTestFailed = false;
+    m_selfTestDone = false;
+    m_mesh = MeshData();
+    m_meshQuality = PV::MeshQualityReport();
+    m_meshQualityChecked = false;
+    m_meshRefineLevel = 0;
+    m_modelInpPath.clear();
+    m_resultCsvPath.clear();
+    m_solverJson = QJsonObject();
+    appendLog(QStringLiteral("== 批量工况 %1/%2：%3 ==").arg(m_batchIndex + 1).arg(m_batchCases.size()).arg(bc.name));
+    QString err;
+    if (!applyBatchParams(bc.params, &err)) {
+        finishBatchCase(false, err);
+        return;
+    }
+    if (!validateStep(0, false) || !validateStep(1, false) || !validateStep(2, false)) {
+        finishBatchCase(false, QStringLiteral("参数校验未通过"));
+        return;
+    }
+    onBuildMesh();
+    if (!m_meshReady) {
+        m_selfTestFailed = false;
+        m_selfTestDone = false;
+        finishBatchCase(false, QStringLiteral("网格生成失败"));
+        return;
+    }
+    m_batchAwaiting = true;
+    onRunSolver();
+    if (m_batchAwaiting && !m_solverBusy && !m_solverDone) {
+        m_batchAwaiting = false;
+        finishBatchCase(false, QStringLiteral("求解器启动失败"));
+    }
+}
+
+void PipeWizardDialog::finishBatchCase(bool solverOk, const QString &errorText)
+{
+    m_batchAwaiting = false;
+    if (m_batchIndex < 0 || m_batchIndex >= m_batchCases.size())
+        return;
+    const BatchCase &bc = m_batchCases.at(m_batchIndex);
+    bool ok = solverOk;
+    QString message = errorText;
+    double sigma = 0.0, disp = 0.0, allow = 0.0, utilPct = 0.0;
+    double membrane = 0.0, membraneBending = 0.0;
+    int linSections = 0;
+    bool hoopApplicable = true;
+    if (ok) {
+        PostResultSet ps;
+        const PostStatus st = readResultFile(m_resultCsvPath, ps);
+        if (!st.ok()) {
+            ok = false;
+            message = QStringLiteral("结果读取失败：%1").arg(st.message);
+        } else {
+            sigma = ps.maxSigmaEq;
+            disp = ps.maxDisplacement;
+            hoopApplicable = ps.sigmaThetaApplicable;
+            const WorstSectionLinearization lin = linearizeWorstSections(ps.nodes, StressComponent::SigmaEq);
+            linSections = lin.sections;
+            membrane = lin.maxSigmaM;
+            membraneBending = lin.maxSigmaMB;
+            allow = materialInput().allowable;
+            utilPct = allow > 0.0 ? sigma / allow * 100.0 : 0.0;
+            onExport();
+            const QString report = QDir(m_workDir).filePath(bc.name + QStringLiteral("_report.md"));
+            if (!QFileInfo::exists(report)) {
+                ok = false;
+                message = QStringLiteral("导出报告未生成");
+            }
+        }
+    }
+    const PipeGeometry g = geometryInput();
+    const FluidCaseInput fc = fluidInput();
+    const QString status = ok ? QStringLiteral("OK") : QStringLiteral("FAILED");
+    if (!ok)
+        ++m_batchFailedCount;
+    QStringList row;
+    row << bc.name << status
+        << QString::number(g.D, 'f', 2) << QString::number(g.t, 'f', 2) << QString::number(g.L, 'f', 2)
+        << QString::number(fc.Q, 'g', 8)
+        << QString::number(g.hasBend ? g.bendAngleDeg : 0.0, 'f', 2)
+        << QString::number(g.hasBend ? g.bendRb : 0.0, 'f', 2)
+        << QString::number(normalizeNumberText(m_bendH->text()).toDouble(), 'f', 2)
+        << fc.medium
+        << QString::number(sigma, 'f', 4) << QString::number(disp, 'f', 6)
+        << QString::number(allow, 'f', 2) << QString::number(utilPct, 'f', 2)
+        << QString::number(membrane, 'f', 3) << QString::number(membraneBending, 'f', 3)
+        << QString::number(linSections)
+        << (hoopApplicable ? QStringLiteral("1") : QStringLiteral("0"))
+        << message;
+    m_batchRows.append(row);
+    appendLog(QStringLiteral("批量工况 %1 %2：max σ_eq=%3 MPa，max |u|=%4 mm，η=%5%，σ_m=%6 MPa，σ_m+σ_b=%7 MPa%8")
+                  .arg(bc.name, status, fmt(sigma, 2), fmt(disp, 4), fmt(utilPct, 2),
+                       fmt(membrane, 2), fmt(membraneBending, 2),
+                       message.isEmpty() ? QString() : QStringLiteral("（%1）").arg(message)));
+    QTimer::singleShot(0, this, [this]() { startNextBatchCase(); });
+}
+
+void PipeWizardDialog::writeBatchSummary()
+{
+    auto escapeCsv = [](const QString &s) -> QString {
+        if (!s.contains(QLatin1Char(',')) && !s.contains(QLatin1Char('"')) && !s.contains(QLatin1Char('\n')))
+            return s;
+        QString t = s;
+        t.replace(QStringLiteral("\""), QStringLiteral("\"\""));
+        return QStringLiteral("\"%1\"").arg(t);
+    };
+    auto writeBytes = [](const QString &path, const QByteArray &bytes) {
+        QFile f(path);
+        if (f.open(QIODevice::WriteOnly | QIODevice::Truncate))
+            f.write(bytes);
+    };
+    const QString csvPath = QDir(m_batchOutputDir).filePath(QStringLiteral("batch_summary.csv"));
+    QByteArray csv("\xEF\xBB\xBF", 3);
+    csv.append("case_id,status,D_mm,t_mm,L_mm,Q_m3_h,bendAngle_deg,bendRb_mm,bendH_mm,medium,max_sigma_eq_MPa,max_displacement_mm,allowable_MPa,utilization_pct,max_membrane_MPa,max_membrane_bending_MPa,linearization_sections,hoop_stress_applicable,message\n");
+    for (const QStringList &row : m_batchRows) {
+        QStringList cols;
+        for (const QString &c : row)
+            cols << escapeCsv(c);
+        csv.append(cols.join(QLatin1Char(',')).toUtf8());
+        csv.append('\n');
+    }
+    writeBytes(csvPath, csv);
+
+    const int total = m_batchCases.size();
+    const int okCount = total - m_batchFailedCount;
+    QString md;
+    md += QStringLiteral("# 参数扫描批量导出汇总\n\n");
+    md += QStringLiteral("- 配置：`%1`\n").arg(m_batchSpecPath);
+    md += QStringLiteral("- 输出目录：`%1`\n").arg(m_batchOutputDir);
+    md += QStringLiteral("- 工况总数：%1，成功 %2，失败 %3\n\n").arg(total).arg(okCount).arg(m_batchFailedCount);
+    md += QStringLiteral("| 工况 | 状态 | D (mm) | t (mm) | Q (m³/h) | 弯头角度 (°) | Rb (mm) | h (mm) | max σ_eq (MPa) | η (%) | σ_m (MPa) | σ_m+σ_b (MPa) | 报告 |\n");
+    md += QStringLiteral("|---|---|---|---|---|---|---|---|---|---|---|---|---|\n");
+    for (const QStringList &row : m_batchRows) {
+        if (row.size() < 19)
+            continue;
+        const QString report = row.at(1) == QLatin1String("OK")
+                ? QStringLiteral("`%1/%1_report.md`").arg(row.at(0)) : row.at(18);
+        QString target = report;
+        target.replace(QLatin1Char('|'), QLatin1Char('/'));
+        md += QStringLiteral("| %1 | %2 | %3 | %4 | %5 | %6 | %7 | %8 | %9 | %10 | %11 | %12 | %13 |\n")
+                  .arg(row.at(0), row.at(1), row.at(2), row.at(3), row.at(5), row.at(6), row.at(7),
+                       row.at(8), row.at(10), row.at(13), row.at(14), row.at(15), target);
+    }
+    md += QStringLiteral("\n> 说明：每个工况一个子目录（建模/网格/求解中间文件 + HDF5 + CSV + 报告），"
+                         "`batch_summary.csv` 与 `batch_summary.md` 为汇总；σ_m/σ_m+σ_b 为 σ_eq 沿壁厚线性化的最不利截面值。\n");
+    writeBytes(QDir(m_batchOutputDir).filePath(QStringLiteral("batch_summary.md")), md.toUtf8());
+    appendLog(QStringLiteral("7 号批量导出完成：%1/%2 成功，汇总 %3")
+                  .arg(okCount).arg(total).arg(csvPath));
 }
 
 } // namespace PV

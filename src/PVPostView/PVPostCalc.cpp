@@ -474,6 +474,36 @@ LinearizationResult linearizeSection(const QVector<NodeResult> &nodes, StressCom
     return linearize(s, sigma);
 }
 
+WorstSectionLinearization linearizeWorstSections(const QVector<NodeResult> &nodes, StressComponent component,
+                                                 int maxSections)
+{
+    WorstSectionLinearization out;
+    const QVector<double> zValues = sectionZValues(nodes);
+    if (zValues.isEmpty() || maxSections < 1)
+        return out;
+    const int count = std::min(zValues.size(), maxSections);
+    for (int k = 0; k < count; ++k) {
+        const int idx = (count == 1) ? 0
+                                     : int(std::lround(double(k) * (zValues.size() - 1) / double(count - 1)));
+        const double z = zValues.at(idx);
+        const LinearizationResult lr = linearizeSection(nodes, component, z);
+        if (!lr.valid || !std::isfinite(lr.sigmaM) || !std::isfinite(lr.sigmaB))
+            continue;
+        const double membraneBending = lr.sigmaM + std::fabs(lr.sigmaB);
+        ++out.sections;
+        if (out.sections == 1 || lr.sigmaM > out.maxSigmaM) {
+            out.maxSigmaM = lr.sigmaM;
+            out.atZSigmaM = z;
+        }
+        if (out.sections == 1 || membraneBending > out.maxSigmaMB) {
+            out.maxSigmaMB = membraneBending;
+            out.atZSigmaMB = z;
+        }
+    }
+    out.valid = out.sections > 0;
+    return out;
+}
+
 PathLinearizationResult linearizeAlongPath(const QVector<NodeResult> &nodes, StressComponent component,
                                            double x0, double y0, double z0,
                                            double x1, double y1, double z1, int samples)

@@ -34,6 +34,43 @@ def von_mises(sxx: float, syy: float, szz: float, sxy: float, syz: float, szx: f
     return math.sqrt(.5*((sxx-syy)**2+(syy-szz)**2+(szz-sxx)**2)+3*(sxy*sxy+syz*syz+szx*szx))
 
 
+def principal_stresses(sxx: float, syy: float, szz: float, sxy: float, syz: float, szx: float) -> tuple[float, float, float]:
+    """Return the principal stresses of a symmetric 3x3 tensor in descending order.
+
+    A small Jacobi eigensolver keeps the adapter independent of NumPy while being
+    stable for the stress tensors emitted by CalculiX.
+    """
+    a = [[float(sxx), float(sxy), float(szx)],
+         [float(sxy), float(syy), float(syz)],
+         [float(szx), float(syz), float(szz)]]
+    for _ in range(32):
+        p, q = 0, 1
+        largest = abs(a[0][1])
+        for i, j in ((0, 2), (1, 2)):
+            if abs(a[i][j]) > largest:
+                p, q, largest = i, j, abs(a[i][j])
+        if largest <= 1e-12 * max(1.0, max(abs(a[i][i]) for i in range(3))):
+            break
+        theta = (a[q][q] - a[p][p]) / (2.0 * a[p][q])
+        t = math.copysign(1.0 / (abs(theta) + math.sqrt(1.0 + theta * theta)), theta)
+        c = 1.0 / math.sqrt(1.0 + t * t)
+        s = t * c
+        app, aqq, apq = a[p][p], a[q][q], a[p][q]
+        a[p][p] = c*c*app - 2.0*s*c*apq + s*s*aqq
+        a[q][q] = s*s*app + 2.0*s*c*apq + c*c*aqq
+        a[p][q] = a[q][p] = 0.0
+        for r in range(3):
+            if r in (p, q):
+                continue
+            arp, arq = a[r][p], a[r][q]
+            a[r][p] = a[p][r] = c*arp - s*arq
+            a[r][q] = a[q][r] = s*arp + c*arq
+    values = sorted((a[0][0], a[1][1], a[2][2]), reverse=True)
+    if not all(math.isfinite(v) for v in values):
+        raise CalculiXResultError('Non-finite principal stress')
+    return values[0], values[1], values[2]
+
+
 @dataclass(frozen=True)
 class NodeResult:
     node_id: int
@@ -45,6 +82,8 @@ class NodeResult:
     sigma_z_MPa: float
     sigma_eq_MPa: float
     radial_displacement_mm: float | None
+    principal_stress_MPa: tuple[float, float, float]
+    reaction_force_N: tuple[float, float, float] | None = None
 
 
 @dataclass(frozen=True)
@@ -58,7 +97,7 @@ class ParsedResults:
     time: float | None = None
 
 
-def read_frd(path: Path) -> tuple[dict, dict, dict, float]:
+def read_frd(path: Path, *, include_reactions: bool = False):
     """Read ASCII DISP/STRESS at the latest time, rejecting incomplete output.
 
     Only -1 records inside 2C or recognized -4 datasets are numeric data.
@@ -99,7 +138,7 @@ def read_frd(path: Path) -> tuple[dict, dict, dict, float]:
                 mode, labels, rows = 'dataset', [], {}
             elif line.startswith(' -5') and mode == 'dataset':
                 labels.append(line[5:13].strip())
-            elif line.startswith(' -1') and (mode == 'coordinates' or (mode == 'dataset' and name in {'DISP','STRESS'})):
+            elif line.startswith(' -1') and (mode == 'coordinates' or (mode == 'dataset' and name in {'DISP','STRESS','FORC'})):
                 node = int(line[3:13])
                 if node <= 0 or node in rows or '*' in line[13:]:
                     raise CalculiXResultError('Invalid or duplicate node result')
@@ -111,15 +150,17 @@ def read_frd(path: Path) -> tuple[dict, dict, dict, float]:
                 if not all(map(math.isfinite, values)):
                     raise CalculiXResultError('Non-finite FRD value')
                 rows[node] = values
-            elif line.startswith(' -2') and mode == 'dataset' and name in {'DISP','STRESS'}:
+            elif line.startswith(' -2') and mode == 'dataset' and name in {'DISP','STRESS','FORC'}:
                 raise CalculiXResultError('Unexpected continuation of a 3/6 component result')
             elif line.startswith(' -3') and mode:
                 if mode == 'coordinates':
                     if len(rows) != expected or any(len(v) != 3 for v in rows.values()):
                         raise CalculiXResultError('Incomplete mesh coordinates')
                     coordinates = rows
-                elif name in {'DISP','STRESS'}:
-                    required = ['D1','D2','D3'] if name == 'DISP' else ['SXX','SYY','SZZ','SXY','SYZ','SZX']
+                elif name in {'DISP','STRESS','FORC'}:
+                    required = (['D1','D2','D3'] if name == 'DISP' else
+                                ['SXX','SYY','SZZ','SXY','SYZ','SZX'] if name == 'STRESS' else
+                                ['F1','F2','F3'])
                     if len(rows) != expected or any(k not in labels for k in required):
                         raise CalculiXResultError('Missing nodes or component labels')
                     indices = [labels.index(k) for k in required]
@@ -133,9 +174,13 @@ def read_frd(path: Path) -> tuple[dict, dict, dict, float]:
         stresses = datasets.get((latest_key, 'STRESS'))
         if not displacements or not stresses:
             raise CalculiXResultError('Latest increment lacks DISP or STRESS')
+        reactions = datasets.get((latest_key, 'FORC'))
         if coordinates.keys() != displacements.keys() or coordinates.keys() != stresses.keys():
             raise CalculiXResultError('Mesh/DISP/STRESS node ids disagree')
-        return coordinates, displacements, stresses, latest_time
+        if reactions is not None and coordinates.keys() != reactions.keys():
+            raise CalculiXResultError('Mesh/DISP/FORC node ids disagree')
+        result = (coordinates, displacements, stresses, latest_time)
+        return result + (reactions,) if include_reactions else result
     except (ValueError, IndexError, UnicodeError) as exc:
         raise CalculiXResultError(f'Malformed ASCII FRD {exc}') from exc
 
@@ -176,7 +221,7 @@ def parse_calculix_results(dat_path: Path | None, frd_path: Path | None, *, cyli
             raise CalculiXResultError('No result files')
         u, vm = read_dat(dat_path)
         return ParsedResults(max(u) if u else None, max(vm) if vm else None, None, None, {})
-    coordinates, displacements, stresses, time = read_frd(frd_path)
+    coordinates, displacements, stresses, time, reactions = read_frd(frd_path, include_reactions=True)
     nodes = []
     for node in sorted(coordinates):
         x, y, z = coordinates[node]
@@ -186,7 +231,9 @@ def parse_calculix_results(dat_path: Path | None, frd_path: Path | None, *, cyli
         hoop = (xx*y*y + yy*x*x - 2*xy*x*y)/(r*r) if r and cylindrical else None
         ur = (ux*x + uy*y)/r if r and cylindrical else None
         nodes.append(NodeResult(node, (x,y,z), (ux,uy,uz), stresses[node], hoop, zz,
-                                von_mises(xx,yy,zz,xy,yz,zx), ur))
+                                von_mises(xx,yy,zz,xy,yz,zx), ur,
+                                principal_stresses(xx,yy,zz,xy,yz,zx),
+                                reactions.get(node) if reactions is not None else None))
     zmin = min(n.coordinates_mm[2] for n in nodes)
     zmax = max(n.coordinates_mm[2] for n in nodes)
     zmid = (zmin+zmax)/2

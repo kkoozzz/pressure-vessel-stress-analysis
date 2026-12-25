@@ -83,6 +83,20 @@ QVector<QPointF> thicknessStressCurve(const QVector<NodeResult> &nodes, StressCo
 LinearizationResult linearizeSection(const QVector<NodeResult> &nodes, StressComponent component,
                                      double zTarget_mm);
 
+// 最不利截面线性化汇总（B-021 报告分类利用率）：在节点 z 截面中等距抽取至多 maxSections 个，
+// 逐截面沿壁厚线性化，取 σ_m 最大与 σ_m + |σ_b| 最大的截面。
+struct WorstSectionLinearization {
+    bool valid = false;
+    int sections = 0;
+    double maxSigmaM = 0.0;   // max σ_m（MPa）
+    double atZSigmaM = 0.0;   // 取到 max σ_m 的截面 z（mm）
+    double maxSigmaMB = 0.0;  // max(σ_m + |σ_b|)（MPa）
+    double atZSigmaMB = 0.0;  // 取到 max(σ_m + |σ_b|) 的截面 z（mm）
+};
+
+WorstSectionLinearization linearizeWorstSections(const QVector<NodeResult> &nodes, StressComponent component,
+                                                 int maxSections = 48);
+
 // 任意起止点路径线性化（V2-P1-04 / B-022）
 // 沿三维线段 P0→P1 等距采样 samples 点，每个采样点取最近 k 个节点的反距离加权值得到 σ(s)，
 // 再按沿路径膜/弯/峰应力分类：σ_m（膜）、σ_b（弯）、σ_peak=max|σ|（峰）。

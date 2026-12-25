@@ -63,6 +63,9 @@ public:
     QString selfTestSummary() const { return m_selfTestSummary; }
     bool selfTestOk() const { return m_selfTest && m_selfTestDone && !m_selfTestFailed; }
 
+    // 参数扫描 / 批量导出入口（PVUI --batch <spec.json>，V2-P1-05 / B-023）
+    void runBatch(const QString &specPath);
+
 protected:
     // 阻止滚动左侧参数面板时滚轮误改下拉框选项
     bool eventFilter(QObject *watched, QEvent *event) override;
@@ -103,6 +106,16 @@ private:
     void appendLog(const QString &line);
     QString ensureWorkDir();
     void updateFlowButtons();
+
+    // B-023 批量导出：按 spec 的 base + scan 组合逐工况 建模→网格→求解→导出
+    struct BatchCase {
+        QString name;
+        QJsonObject params;
+    };
+    bool applyBatchParams(const QJsonObject &params, QString *error);
+    void startNextBatchCase();
+    void finishBatchCase(bool solverOk, const QString &errorText);
+    void writeBatchSummary();
 
     // 槽（使用函数指针连接，无需 Q_OBJECT / moc）
     void onReset();
@@ -239,6 +252,17 @@ private:
     bool m_selfTestDone = false;
     bool m_selfTestFailed = false;
     QString m_selfTestSummary;
+
+    // B-023 批量导出状态
+    bool m_batchMode = false;
+    bool m_batchAwaiting = false;
+    int m_batchIndex = -1;
+    QVector<BatchCase> m_batchCases;
+    QString m_batchOutputDir;
+    QString m_batchPrefix;
+    QString m_batchSpecPath;
+    QVector<QStringList> m_batchRows; // batch_summary.csv 数据行（不含表头）
+    int m_batchFailedCount = 0;
 };
 
 } // namespace PV

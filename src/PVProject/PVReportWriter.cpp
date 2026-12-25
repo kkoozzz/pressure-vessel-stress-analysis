@@ -98,7 +98,11 @@ bool PVReportWriter::writeResultCsv(const ProjectData &project, const QString &c
     const ResultData &res = project.result;
 
     QByteArray out("\xEF\xBB\xBF", 3);
-    out.append("node_id,x_mm,y_mm,z_mm,ux_mm,uy_mm,uz_mm,sigma_theta_MPa,sigma_z_MPa,sigma_eq_MPa,sigma_1_MPa,sigma_2_MPa,sigma_3_MPa,RF_x_N,RF_y_N,RF_z_N\n");
+    // 与 4 号求解器 result_<job>.csv 保持同名列序（不含张量六列与八面体列）：
+    // sigma_theta_status 紧随 sigma_theta_MPa，取值 available / not_applicable（B-017）。
+    out.append("node_id,x_mm,y_mm,z_mm,ux_mm,uy_mm,uz_mm,sigma_theta_MPa,sigma_theta_status,sigma_z_MPa,sigma_eq_MPa,sigma_1_MPa,sigma_2_MPa,sigma_3_MPa,RF_x_N,RF_y_N,RF_z_N\n");
+    const QByteArray thetaStatus = res.hoopStressApplicable ? QByteArray("available")
+                                                            : QByteArray("not_applicable");
 
     const int n = mesh.nodeIds.size();
     auto coord = [&mesh](int idx) { return idx >= 0 && idx < mesh.nodes.size() ? mesh.nodes.at(idx) : 0.0; };
@@ -125,6 +129,8 @@ bool PVReportWriter::writeResultCsv(const ProjectData &project, const QString &c
         out.append(fmt(disp(i * 3 + 2)).toUtf8());
         out.append(',');
         out.append(fmt(stress(res.sigmaTheta, i)).toUtf8());
+        out.append(',');
+        out.append(thetaStatus);
         out.append(',');
         out.append(fmt(stress(res.sigmaZ, i)).toUtf8());
         out.append(',');
@@ -276,7 +282,7 @@ bool PVReportWriter::writeReport(const ProjectData &project, const QString &jobN
         md << QStringLiteral("| 结果量 | 最大值 (MPa) | 位置（节点号） |") << QStringLiteral("|---|---|---|");
         md << QStringLiteral("| σ_eq（von Mises） | %1 | %2 |")
                   .arg(fixed(res.maxSigmaEq_MPa, 2), nodeLabel(iEq));
-        if (hasFitting) {
+        if (hasFitting || !res.hoopStressApplicable) {
             md << QStringLiteral("| σ_θ（环向） | 不适用（弯管/三通不定义直管环向应力） | — |");
         } else {
             md << QStringLiteral("| σ_θ（环向） | %1 | %2 |")
@@ -307,9 +313,9 @@ bool PVReportWriter::writeReport(const ProjectData &project, const QString &jobN
             md << QStringLiteral("| 支座反力最大分量 | %1 N | — |").arg(fmt(*it));
         }
         md << QString();
-        if (hasFitting) {
-            md << QStringLiteral("> 注：弯管/三通结果 CSV 的 `sigma_theta_MPa` 列当前以 0.0 占位（缺陷 B-017，V2-P0-02 处理中），"
-                                 "报告与界面不将其作为有效应力解读。")
+        if (hasFitting || !res.hoopStressApplicable) {
+            md << QStringLiteral("> 注：弯管/三通/组合工况不定义直管圆柱坐标 σ_θ，`sigma_theta_MPa` 列按契约保留 0.0 占位，"
+                                 "同表 `sigma_theta_status` 列标记 `not_applicable`（B-017）；界面与报告均不将其作为有效应力解读。")
                << QString();
         }
 
@@ -370,14 +376,13 @@ bool PVReportWriter::writeReport(const ProjectData &project, const QString &jobN
             maxY = std::max(maxY, std::abs(res.reactionForce.at(i + 1)));
             maxZ = std::max(maxZ, std::abs(res.reactionForce.at(i + 2)));
         }
-        md << QStringLiteral("| RF_x | %1 |
-| RF_y | %2 |
-| RF_z | %3 |")
-                  .arg(fmt(maxX), fmt(maxY), fmt(maxZ));
+        md << QStringLiteral("| RF_x | %1 |").arg(fmt(maxX));
+        md << QStringLiteral("| RF_y | %1 |").arg(fmt(maxY));
+        md << QStringLiteral("| RF_z | %1 |").arg(fmt(maxZ));
     } else {
-        md << QStringLiteral("| RF_x | — |
-| RF_y | — |
-| RF_z | — |");
+        md << QStringLiteral("| RF_x | — |");
+        md << QStringLiteral("| RF_y | — |");
+        md << QStringLiteral("| RF_z | — |");
         md << QStringLiteral("> 当前结果未包含约束反力数据（旧结果文件兼容）。");
     }
     md << QString();
@@ -393,6 +398,12 @@ bool PVReportWriter::writeReport(const ProjectData &project, const QString &jobN
     const bool hasUtil = mat.allowable_MPa > 0.0 && res.maxSigmaEq_MPa > 0.0;
     const double utilizationPct = hasUtil ? res.maxSigmaEq_MPa / mat.allowable_MPa * 100.0 : 0.0;
     const QString allowableBasis = mat.allowableSource.isEmpty() ? QStringLiteral("未注明") : mat.allowableSource;
+    // B-021 薄膜+弯曲分类：取 6 号截面线性化在各 z 截面中的最不利值
+    const bool linReady = res.membraneBendingAvailable && res.linearizationSections > 0 && mat.allowable_MPa > 0.0;
+    const double etaMembrane = linReady ? res.maxMembrane_MPa / mat.allowable_MPa * 100.0 : 0.0;
+    const double etaMembraneBending = linReady
+            ? res.maxMembraneBending_MPa / (1.5 * mat.allowable_MPa) * 100.0 : 0.0;
+    const bool linPass = linReady && etaMembrane <= 100.0 && etaMembraneBending <= 100.0;
 
     md << QStringLiteral("| 校核项 | 依据 / 公式 | 数值 | 判定 |")
        << QStringLiteral("|---|---|---|---|");
@@ -402,7 +413,14 @@ bool PVReportWriter::writeReport(const ProjectData &project, const QString &jobN
               .arg(hasUtil ? QStringLiteral("η = %1%").arg(fixed(utilizationPct, 2)) : QStringLiteral("—"),
                    hasUtil ? (utilizationPct <= 100.0 ? QStringLiteral("≤ 100%，合格") : QStringLiteral("> 100%，不合格"))
                            : QStringLiteral("待定"));
-    md << QStringLiteral("| 薄膜+弯曲应力分类 | σ_m ≤ [σ]；σ_m + σ_b ≤ 1.5[σ] | —（待 6 号线性化路径与 4/6 号确认） | 未开展 |");
+    md << QStringLiteral("| 薄膜+弯曲应力分类 | σ_m ≤ [σ]（η_m ≤ 100%）；σ_m + σ_b ≤ 1.5[σ]（η_m+b ≤ 100%），σ_eq 沿壁厚线性化、取最不利截面 | %1 | %2 |")
+              .arg(linReady ? QStringLiteral("σ_m = %1 MPa，η_m = %2%；σ_m + σ_b = %3 MPa，η_m+b = %4%；共 %5 个截面")
+                                  .arg(fixed(res.maxMembrane_MPa, 2), fixed(etaMembrane, 2),
+                                       fixed(res.maxMembraneBending_MPa, 2), fixed(etaMembraneBending, 2))
+                                  .arg(res.linearizationSections)
+                            : QStringLiteral("—（本次结果未包含线性化截面数据）"),
+                   linReady ? (linPass ? QStringLiteral("通过") : QStringLiteral("不通过"))
+                            : QStringLiteral("未开展"));
     md << QStringLiteral("| 汽蚀校核 | p_abs,min ≥ p_v + 30 kPa | 余量 %1 MPa | %2 |")
               .arg(fmt(fc.cavitation_margin_MPa),
                    fc.cavitation ? QStringLiteral("告警（PV-E009）") : QStringLiteral("通过"));
@@ -410,6 +428,15 @@ bool PVReportWriter::writeReport(const ProjectData &project, const QString &jobN
               .arg(fc.externalPressure ? QStringLiteral("存在外压段") : QStringLiteral("无"),
                    fc.externalPressure ? QStringLiteral("告警（PV-E010）") : QStringLiteral("通过"));
     md << QString();
+    const QString codeStandard = res.codeStandard.isEmpty() ? allowableBasis : res.codeStandard;
+    const QString codeFormula = res.codeFormula.isEmpty()
+            ? QStringLiteral("S_L = σ_eq,max；η = S_L / [σ]；分类：η_m = σ_m / [σ]，η_m+b = (σ_m + σ_b) / (1.5[σ])")
+            : res.codeFormula;
+    md << QStringLiteral("- 校核依据：%1；公式：%2").arg(codeStandard, codeFormula);
+    md << QStringLiteral("- 范围说明：%1")
+              .arg(res.codeNote.isEmpty()
+                       ? QStringLiteral("已实现持续载荷等效应力简化校核与壁厚线性化薄膜+弯曲分类；未覆盖峰值应力（二次+峰值）分类")
+                       : res.codeNote);
     md << QStringLiteral("- 综合结论：在许用应力依据 `%1` 下，σ_eq,max = %2 MPa %3 [σ] = %4 MPa，利用率 %5 → **%6**")
               .arg(allowableBasis, fixed(res.maxSigmaEq_MPa, 2),
                    canJudge ? (res.maxSigmaEq_MPa <= mat.allowable_MPa ? QStringLiteral("≤") : QStringLiteral(">"))
