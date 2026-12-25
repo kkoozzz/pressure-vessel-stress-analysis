@@ -474,6 +474,76 @@ class TestElevationHead(unittest.TestCase):
         )
 
 
+class TestBridgeContract(unittest.TestCase):
+    """pvfluid_bridge.py 与界面/外部脚本的 JSON 契约（规范来源名、默认单弯管基准）。"""
+
+    @staticmethod
+    def _run_bridge(payload: dict) -> dict:
+        import subprocess
+
+        root = Path(__file__).resolve().parent.parent
+        proc = subprocess.run(
+            [sys.executable, str(root / "pvfluid_bridge.py")],
+            input=json.dumps(payload).encode("utf-8"),
+            capture_output=True,
+            timeout=30,
+        )
+        return json.loads(proc.stdout.decode("utf-8"))
+
+    @staticmethod
+    def _default_bend_payload(q_m3_h: float, source: str = "outlet_to_ambient") -> dict:
+        # 默认 90° 单弯管：DN500（D488）、L=5 m、水 20 ℃、ε=0.045 mm、1 弯头 ζ=0.168 + 进出口 1.5
+        return {
+            "liquid_id": "water",
+            "temperature_c": 20.0,
+            "diameter_mm": 488.0,
+            "length_m": 5.0,
+            "flow_m3_h": q_m3_h,
+            "roughness_mm": 0.045,
+            "source": source,
+            "zeta": 0.168 + 1.5,
+            "delta_z_m": 0.0,
+        }
+
+    def test_canonical_outlet_to_ambient_default_bend(self):
+        out = self._run_bridge(self._default_bend_payload(3000.0))
+        self.assertTrue(out["ok"], out.get("error"))
+        r = out["result"]
+        self.assertEqual(r["source"], "outlet_to_ambient")
+        self.assertAlmostEqual(r["total_drop_mpa"] * 1000.0, 17.8056, places=2)
+        self.assertAlmostEqual(r["friction_drop_mpa"] * 1000.0, 1.280, places=2)
+        self.assertAlmostEqual(r["local_drop_mpa"] * 1000.0, 16.526, places=2)
+        self.assertAlmostEqual(r["inlet_p_g_mpa"], r["total_drop_mpa"], places=12)
+        self.assertAlmostEqual(r["outlet_p_g_mpa"], 0.0, places=12)
+        self.assertAlmostEqual(r["velocity_m_s"], 4.4554, places=3)
+
+    def test_legacy_alias_and_canonical_name_equivalent(self):
+        canonical = self._run_bridge(self._default_bend_payload(3000.0, "outlet_to_ambient"))
+        legacy = self._run_bridge(self._default_bend_payload(3000.0, "outlet_ambient"))
+        self.assertTrue(canonical["ok"] and legacy["ok"])
+        self.assertAlmostEqual(
+            canonical["result"]["total_drop_mpa"],
+            legacy["result"]["total_drop_mpa"],
+            places=12,
+        )
+
+    def test_q2000_and_quadratic_scaling(self):
+        low = self._run_bridge(self._default_bend_payload(2000.0))
+        high = self._run_bridge(self._default_bend_payload(3000.0))
+        self.assertTrue(low["ok"] and high["ok"])
+        self.assertAlmostEqual(low["result"]["total_drop_mpa"] * 1000.0, 7.9285, places=2)
+        ratio = high["result"]["total_drop_mpa"] / low["result"]["total_drop_mpa"]
+        self.assertAlmostEqual(ratio, 2.2458, places=3)
+        self.assertGreater(ratio, 2.2)
+        self.assertLess(ratio, 2.3)
+
+    def test_unknown_source_reports_clear_error(self):
+        out = self._run_bridge(self._default_bend_payload(3000.0, "unknown_source"))
+        self.assertFalse(out["ok"])
+        self.assertIn("未知压力来源", out["error"])
+        self.assertNotIn("TypeError", out["error"])
+
+
 class TestValidationAndInterface(unittest.TestCase):
     def test_invalid_inputs(self):
         bad_cases = [

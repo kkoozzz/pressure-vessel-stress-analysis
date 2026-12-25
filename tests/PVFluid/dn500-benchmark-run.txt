@@ -1,5 +1,5 @@
 执行命令: python3 "src/PVFluid/benchmark_dn500.py" --out-dir "tests/PVFluid"
-执行时间: 2026-12-24 16:19:16 CST
+执行时间: 2026-12-25 14:34:21 CST
 工作目录: 仓库根目录
 -------- 原始输出 --------
 DN500 基准算例：水 20 °C，D_i=488 mm，L=50 m，Q=200 m³/h，H=408 m，Σζ=2.1

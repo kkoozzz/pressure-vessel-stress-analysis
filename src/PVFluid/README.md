@@ -32,7 +32,7 @@ src/PVFluid/
 │   ├── fluid_library.py          # FluidLibrary / FluidProperties：物性插值、饱和蒸气压
 │   ├── pressure_solver.py        # PressureSolver / PressureResult / 逐段结果 / CSV 导出
 │   └── cavitation_check.py       # CavitationCheck / CavitationResult（FR-14）
-├── tests/                        # 77 个单元 / 接口 / 数据 / 基准测试
+├── tests/                        # 81 个单元 / 接口 / 数据 / 基准 / 桥接测试
 ├── benchmark_dn500.py            # DN500 团队基准可复现脚本（输出 pressure_DN500.csv）
 ├── demo_fluid_library.py         # 8 种液体物性 + 蒸气压
 ├── demo_pressure_solver.py       # 交互输入工况 → 压力结果 + 规范 CSV
@@ -198,10 +198,12 @@ python -m unittest discover -s "src/PVFluid/tests" -v
 - 本模块与第 4 项之间目前只完成**数据契约**：`pressure_<job>.csv` 的固定列、`dp_MPa` 单位和 `x_m` 位置。没有真实 CalculiX 读取、输入卡、求解日志、FRD，不可宣称已完成联合调试。
 - 接入 FastCAE 界面/插件（压力来源、H/h/p_in、p_ext、Q 等输入；不提供直接内压输入）尚未开始；FastCAE 本体为 C++，2.0 自带 Python 接口，具体接入方式待与第 2 项界面联调时确定。
 - 2 号界面已通过 `PVFluidBridge.cpp` 调用 `pvfluid_bridge.py`：温度、粗糙度、出口高差 `delta_z_m` 均由界面输入透传；介质映射表覆盖 8 种库内介质（界面下拉 5 种：水/海水/柴油/原油/乙二醇；库内另有液压油/汽油/导热油），并兼容直接传 `liquid_id`。
+- 桥接 `source` 同时接受规范名 `outlet_to_ambient` 与界面沿用的旧名 `outlet_ambient`（两者等价）；未知来源返回 `ok=false` 并给出可选值，不再静默按泵扬程计算（2026-12-25 修正）。
 
 ## 版本记录
 
 - **v2.2.0**（本版）：标高参与水力计算——`PressureCase` 增加 `elevation_delta_m`（出口相对入口高差），`Segment.z_m` 由“仅记录”改为参与位差项 ρgΔz；`PressureResult` 增加 `elevation_delta_m`、`elevation_drop_mpa`，版本号 2.2.0；`pvfluid_bridge.py` 透传 `delta_z_m`/`elevation_delta_m`；补 `seawater`、`crude_oil` 有出处物性数据（B-009 数据侧）；桥接层介质映射表扩至 8 种并兼容 `liquid_id`；新增标高/介质/桥接测试 8 个，测试总数 77 个。
+- v2.2.0 修正（2026-12-25）：`pvfluid_bridge.py` 的 `source` 映射补规范名 `outlet_to_ambient` 并拒绝未知来源（原先缺该键会回退泵扬程并报 `TypeError`）；新增默认单弯管 Q=3000/2000 桥接契约与未知来源测试 4 个，测试总数 81 个；同步至 `dist/PV_UI_V1.2/runtime/PVFluid`，运行包 81/81 通过。
 - v2.1.0：按整改说明对齐接口——新增规范 `pressure_<job>.csv` 导出与 `to_contract_rows()`；`PressureRow` 增加 `seg`、`z_m`、`v_mps`、`Re`、`lambda`、`dpf_Pa`、`dpm_Pa`；`Segment` 增加 `z_m`；压力来源规范名为 `outlet_to_ambient`（保留 `outlet_ambient` 兼容别名）；新增 DN500 基准脚本、CSV 接口测试、非有限数/介质缺失测试；测试总数 69 个。
 - v2.0.0：按 5 号数据字典和模块划分重构，统一单位，新增蒸气压、Blasius、四种压力来源、p_ext、逐段推进、汽蚀校核、PV-E010、局部阻力库。
 - v1.1.0：扩充至 6 种液体并补数据校验。

@@ -9,7 +9,11 @@ stdin 为 UTF-8 JSON，stdout 为 UTF-8 JSON：
 输入字段（与 2 号 FluidCaseInput 对应）：
     liquid_id / diameter_mm / length_m / flow_m3_h / source /
     pump_head_m / tank_head_m / inlet_pressure_mpa / p_ext_kpa /
-    zeta（总局部阻力） / roughness_mm / temperature_c / case_id
+    zeta（总局部阻力） / roughness_mm / temperature_c / case_id /
+    delta_z_m（可选，出口相对入口高差 m，旧名 elevation_delta_m 亦可）
+
+source 取值：pump_head / tank_head / inlet_pressure / outlet_ambient；
+规范名 outlet_to_ambient 与旧名 outlet_ambient 等价，未知来源明确报错。
 """
 
 from __future__ import annotations
@@ -27,11 +31,18 @@ SOURCE_MAP = {
     "tank_head": "tank_head",
     "inlet_pressure": "inlet_pressure",
     "outlet_ambient": "outlet_ambient",
+    # 数据字典规范名（v2.1+）；界面桥接仍发送旧别名 outlet_ambient，两者等价
+    "outlet_to_ambient": "outlet_to_ambient",
 }
 
 
 def _build_case(payload: dict) -> dict:
-    source = SOURCE_MAP.get(str(payload.get("source", "pump_head")), "pump_head")
+    raw_source = str(payload.get("source", "pump_head"))
+    source = SOURCE_MAP.get(raw_source)
+    if source is None:
+        raise ValueError(
+            f"未知压力来源 {raw_source!r}，可选：{', '.join(sorted(SOURCE_MAP))}"
+        )
     case = {
         "case_id": str(payload.get("case_id", "UI-CASE")),
         "liquid_id": str(payload["liquid_id"]),
