@@ -1,4 +1,5 @@
 import copy
+import csv
 import json
 import math
 import os
@@ -443,13 +444,17 @@ class RealCalculiXTests(unittest.TestCase):
                 self.assertTrue(Path(result.nodal_file).is_file())
                 self.assertEqual(len(Path(result.nodal_file).read_text(encoding='utf-8-sig').splitlines()),2113)
                 self.assertTrue(result.reference_check['passed'])
+                with Path(result.nodal_file).open(encoding='utf-8-sig', newline='') as stream:
+                    self.last_hoop_statuses={row['sigma_theta_status'] for row in csv.DictReader(stream)}
                 return result
 
     def test_REAL01_dn500_lame_correctness(self):
         result=self.calculate()
+        self.assertTrue(result.hoop_stress_applicable)
         self.assertLess(max(r['relative_error_percent'] for r in result.reference_check['metrics']),1.)
         self.assertAlmostEqual(result.section['sample_z_mm'],1500.)
         self.assertEqual(result.section['inner_node_count'],48)
+        self.assertEqual(self.last_hoop_statuses, {'available'})
 
     def test_REAL02_pressure_linearity(self):
         a,b=self.calculate(4.),self.calculate(2.)
