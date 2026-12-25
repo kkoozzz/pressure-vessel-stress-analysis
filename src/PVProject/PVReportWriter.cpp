@@ -6,6 +6,8 @@
 #include <QSaveFile>
 #include <QStringList>
 #include <QtGlobal>
+#include <algorithm>
+#include <cmath>
 
 namespace PVProj {
 
@@ -96,7 +98,7 @@ bool PVReportWriter::writeResultCsv(const ProjectData &project, const QString &c
     const ResultData &res = project.result;
 
     QByteArray out("\xEF\xBB\xBF", 3);
-    out.append("node_id,x_mm,y_mm,z_mm,ux_mm,uy_mm,uz_mm,sigma_theta_MPa,sigma_z_MPa,sigma_eq_MPa\n");
+    out.append("node_id,x_mm,y_mm,z_mm,ux_mm,uy_mm,uz_mm,sigma_theta_MPa,sigma_z_MPa,sigma_eq_MPa,sigma_1_MPa,sigma_2_MPa,sigma_3_MPa,RF_x_N,RF_y_N,RF_z_N\n");
 
     const int n = mesh.nodeIds.size();
     auto coord = [&mesh](int idx) { return idx >= 0 && idx < mesh.nodes.size() ? mesh.nodes.at(idx) : 0.0; };
@@ -127,6 +129,18 @@ bool PVReportWriter::writeResultCsv(const ProjectData &project, const QString &c
         out.append(fmt(stress(res.sigmaZ, i)).toUtf8());
         out.append(',');
         out.append(fmt(stress(res.sigmaEq, i)).toUtf8());
+        out.append(',');
+        out.append(fmt(stress(res.sigma1, i)).toUtf8());
+        out.append(',');
+        out.append(fmt(stress(res.sigma2, i)).toUtf8());
+        out.append(',');
+        out.append(fmt(stress(res.sigma3, i)).toUtf8());
+        out.append(',');
+        out.append(fmt(stress(res.reactionForce, i * 3 + 0)).toUtf8());
+        out.append(',');
+        out.append(fmt(stress(res.reactionForce, i * 3 + 1)).toUtf8());
+        out.append(',');
+        out.append(fmt(stress(res.reactionForce, i * 3 + 2)).toUtf8());
         out.append('\n');
     }
     return writeTextFile(csvPath, out, error);
@@ -272,6 +286,26 @@ bool PVReportWriter::writeReport(const ProjectData &project, const QString &jobN
         md << QStringLiteral("| σ_z（轴向） | %1 | %2 |")
                   .arg(iZ >= 0 ? fmt(res.sigmaZ.at(iZ)) : QStringLiteral("—"), nodeLabel(iZ));
         md << QStringLiteral("| 最大位移 | %1 mm | — |").arg(fmt(res.maxDeflection_mm));
+        auto maxValue = [](const QVector<double> &values) {
+            if (values.isEmpty())
+                return 0.0;
+            return *std::max_element(values.cbegin(), values.cend());
+        };
+        auto minValue = [](const QVector<double> &values) {
+            if (values.isEmpty())
+                return 0.0;
+            return *std::min_element(values.cbegin(), values.cend());
+        };
+        if (!res.sigma1.isEmpty() || !res.sigma2.isEmpty() || !res.sigma3.isEmpty()) {
+            md << QStringLiteral("| σ1 最大值 | %1 MPa | — |").arg(fmt(maxValue(res.sigma1)));
+            md << QStringLiteral("| σ2 最大值 | %1 MPa | — |").arg(fmt(maxValue(res.sigma2)));
+            md << QStringLiteral("| σ3 最小值 | %1 MPa | — |").arg(fmt(minValue(res.sigma3)));
+        }
+        if (!res.reactionForce.isEmpty()) {
+            const auto it = std::max_element(res.reactionForce.cbegin(), res.reactionForce.cend(),
+                                             [](double a, double b) { return std::abs(a) < std::abs(b); });
+            md << QStringLiteral("| 支座反力最大分量 | %1 N | — |").arg(fmt(*it));
+        }
         md << QString();
         if (hasFitting) {
             md << QStringLiteral("> 注：弯管/三通结果 CSV 的 `sigma_theta_MPa` 列当前以 0.0 占位（缺陷 B-017，V2-P0-02 处理中），"
@@ -326,15 +360,27 @@ bool PVReportWriter::writeReport(const ProjectData &project, const QString &jobN
                              "C3D8 长宽比 ≤ 200。未通过时界面禁用“运行求解”并提示一键加密。")
            << QString();
     }
-
     // 4.4 约束反力
     md << QStringLiteral("### 4.4 约束反力") << QString();
     md << QStringLiteral("| 方向 | 反力 (N) |") << QStringLiteral("|---|---|");
-    md << QStringLiteral("| RF_x | — |") << QStringLiteral("| RF_y | — |") << QStringLiteral("| RF_z | — |");
+    if (res.reactionForce.size() >= 3) {
+        double maxX = 0.0, maxY = 0.0, maxZ = 0.0;
+        for (int i = 0; i + 2 < res.reactionForce.size(); i += 3) {
+            maxX = std::max(maxX, std::abs(res.reactionForce.at(i)));
+            maxY = std::max(maxY, std::abs(res.reactionForce.at(i + 1)));
+            maxZ = std::max(maxZ, std::abs(res.reactionForce.at(i + 2)));
+        }
+        md << QStringLiteral("| RF_x | %1 |
+| RF_y | %2 |
+| RF_z | %3 |")
+                  .arg(fmt(maxX), fmt(maxY), fmt(maxZ));
+    } else {
+        md << QStringLiteral("| RF_x | — |
+| RF_y | — |
+| RF_z | — |");
+        md << QStringLiteral("> 当前结果未包含约束反力数据（旧结果文件兼容）。");
+    }
     md << QString();
-    md << QStringLiteral("> 当前 CalculiX 求解输出仅含位移与应力，未输出约束反力 RF；本表暂以“—”占位，"
-                         "待 4 号按接口规范 §5.3 规划字段 `RF_x_N/RF_y_N/RF_z_N` 输出后接入（B-020 此项未闭环）。")
-       << QString();
 
     // 5 规范校核结论
     md << QStringLiteral("## 5. 规范校核结论") << QString();

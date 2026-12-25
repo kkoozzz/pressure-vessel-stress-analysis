@@ -45,7 +45,9 @@
     "requested_outputs": [
       "displacement",
       "stress_tensor",
-      "von_mises_stress"
+      "von_mises_stress",
+      "principal_stress",
+      "reaction_force"
     ]
   },
   "validation": {

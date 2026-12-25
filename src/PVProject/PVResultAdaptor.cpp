@@ -21,9 +21,19 @@ bool PVResultAdaptor::writeData(H5::Group &group, ProjectIoResult &res)
     writeDoubleAttr(group, "max_deflection_mm", d.maxDeflection_mm);
     writeStringAttr(group, "conclusion", d.conclusion, 512);
     writeStringAttr(group, "warnings", d.warnings.join(QLatin1Char('\n')), 4096);
+    writeStringAttr(group, "code_standard", d.codeStandard, 256);
+    writeStringAttr(group, "stress_classification", d.stressClassification, 256);
+    writeStringAttr(group, "code_formula", d.codeFormula, 256);
+    writeStringAttr(group, "code_note", d.codeNote, 1024);
+    writeDoubleAttr(group, "code_working_stress_MPa", d.codeWorkingStress_MPa);
+    writeDoubleAttr(group, "code_allowable_MPa", d.codeAllowable_MPa);
+    writeDoubleAttr(group, "code_utilization", d.codeUtilization);
+    writeDoubleAttr(group, "code_passed", d.codePassed ? 1.0 : 0.0);
 
     const bool hasStep = !d.displacement.isEmpty() || !d.sigmaEq.isEmpty()
-                         || !d.sigmaTheta.isEmpty() || !d.sigmaZ.isEmpty();
+                         || !d.sigmaTheta.isEmpty() || !d.sigmaZ.isEmpty()
+                         || !d.sigma1.isEmpty() || !d.sigma2.isEmpty() || !d.sigma3.isEmpty()
+                         || !d.reactionForce.isEmpty();
     if (hasStep) {
         H5::Group step = group.createGroup("step0");
         const int n = qMax(d.sigmaEq.size(), d.sigmaTheta.size());
@@ -35,6 +45,14 @@ bool PVResultAdaptor::writeData(H5::Group &group, ProjectIoResult &res)
             writeDoubleDataset1D(step, "sigma_theta", d.sigmaTheta);
         if (!d.sigmaZ.isEmpty())
             writeDoubleDataset1D(step, "sigma_z", d.sigmaZ);
+        if (!d.sigma1.isEmpty())
+            writeDoubleDataset1D(step, "sigma_1", d.sigma1);
+        if (!d.sigma2.isEmpty())
+            writeDoubleDataset1D(step, "sigma_2", d.sigma2);
+        if (!d.sigma3.isEmpty())
+            writeDoubleDataset1D(step, "sigma_3", d.sigma3);
+        if (!d.reactionForce.isEmpty())
+            writeDoubleDataset2D(step, "reaction_force", d.reactionForce, d.reactionForce.size() / 3, 3);
 
         if (!d.linearizations.isEmpty()) {
             H5::Group lin = step.createGroup("linearization");
@@ -72,6 +90,16 @@ bool PVResultAdaptor::readData(const H5::Group &group, ProjectIoResult &res)
     readDoubleAttr(group, "max_sigma_eq_MPa", &d.maxSigmaEq_MPa);
     readDoubleAttr(group, "max_deflection_mm", &d.maxDeflection_mm);
     d.conclusion = readStringAttr(group, "conclusion");
+    d.codeStandard = readStringAttr(group, "code_standard");
+    d.stressClassification = readStringAttr(group, "stress_classification");
+    d.codeFormula = readStringAttr(group, "code_formula");
+    d.codeNote = readStringAttr(group, "code_note");
+    readDoubleAttr(group, "code_working_stress_MPa", &d.codeWorkingStress_MPa);
+    readDoubleAttr(group, "code_allowable_MPa", &d.codeAllowable_MPa);
+    readDoubleAttr(group, "code_utilization", &d.codeUtilization);
+    double codePassed = 0.0;
+    if (readDoubleAttr(group, "code_passed", &codePassed))
+        d.codePassed = codePassed > 0.5;
 
     bool warnOk = false;
     const QString warnings = readStringAttr(group, "warnings", &warnOk);
@@ -93,10 +121,12 @@ bool PVResultAdaptor::readData(const H5::Group &group, ProjectIoResult &res)
         }
     }
     const QVector<QString> names = { QStringLiteral("sigma_eq"), QStringLiteral("sigma_theta"),
-                                     QStringLiteral("sigma_z") };
-    QVector<double> *targets[3] = { &d.sigmaEq, &d.sigmaTheta, &d.sigmaZ };
+                                     QStringLiteral("sigma_z"), QStringLiteral("sigma_1"),
+                                     QStringLiteral("sigma_2"), QStringLiteral("sigma_3") };
+    QVector<double> *targets[6] = { &d.sigmaEq, &d.sigmaTheta, &d.sigmaZ,
+                                    &d.sigma1, &d.sigma2, &d.sigma3 };
     int nodeCount = -1;
-    for (int k = 0; k < 3; ++k) {
+    for (int k = 0; k < 6; ++k) {
         if (!step.nameExists(names[k].toUtf8().constData()))
             continue;
         if (!readDoubleDataset1D(step, names[k].toUtf8().constData(), targets[k])) {
@@ -111,6 +141,22 @@ bool PVResultAdaptor::readData(const H5::Group &group, ProjectIoResult &res)
                      QStringLiteral("/result/step0 各应力数组长度不一致（PV-E012）"));
             return false;
         }
+    }
+    if (step.nameExists("reaction_force")) {
+        int rfRows = 0;
+        int rfCols = 0;
+        if (!readDoubleDataset2D(step, "reaction_force", &d.reactionForce, &rfRows, &rfCols) || rfCols != 3) {
+            setError(res, ProjectError::Incompatible,
+                     QStringLiteral("/result/step0/reaction_force 列数应为 3（PV-E012）"));
+            return false;
+        }
+        if (nodeCount >= 0 && rfRows != nodeCount) {
+            setError(res, ProjectError::Incompatible,
+                     QStringLiteral("/result/step0 reaction_force 节点数与应力数组不一致（PV-E012）"));
+            return false;
+        }
+        if (nodeCount < 0)
+            nodeCount = rfRows;
     }
     if (nodeCount >= 0 && !d.displacement.isEmpty() && d.displacement.size() != nodeCount * 3) {
         setError(res, ProjectError::Incompatible,
