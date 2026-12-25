@@ -51,7 +51,7 @@ PVStress 是一个面向压力管道的 Windows 桌面分析工具：在同一�
 | 总压降 | 17.806 kPa（沿程 1.280 kPa + 局部 16.526 kPa） |
 | 网格 | 结构化 C3D8 六面体（壁厚径向 4 层），11040 节点 / 8704 单元，h=100 mm，质量检查通过（AR 48.09、退化 0） |
 | 求解结果 | max σ_vm = 2.70 MPa，max \|u\| = 0.2293 mm；h=50 对照 2.72 MPa，相对差全局 0.85%、有效区 2.19%（≤5% 通过） |
-| 导出文件 | `_project.h5`、`pressure.csv`、`result.csv`、`report.md`、`_ui_state.json` |
+| 导出文件 | 7 件：`_project.h5`、`pressure.csv`、`result.csv`（17 列）、`report.md`、`_contour_sigma_eq.png`、`_contour_disp.png`、`_ui_state.json` |
 
 > 若要观察流量变化对应力云图的影响，请保持压力来源为 **出口接外部环境**（入口压力 = Δp(Q)）。泵扬程 / 高位槽 / 入口表压模式下入口压力由压力源决定，Q 变化不会显著改变应力，这是物理口径而不是接口故障。
 
@@ -106,7 +106,7 @@ PVStress 是一个面向压力管道的 Windows 桌面分析工具：在同一�
 |---|---|---|
 | 外部流体软件基准 | `.\dist\PV_UI_V1.2\runtime\Python\python.exe tests\benchmarks\test_external_fluid_benchmarks.py` | PASS：直管压降相对 Pipe Flow Expert 误差 0.035%；单弯管 17.806 kPa 与 AFT/Crane 一致 |
 | 界面全链路自测 | `.\dist\PV_UI_V1.2\selftest.bat` | 默认算例 exit=0；另测三通、多弯头、弯头+支管等模式 |
-| 模块回归 | 见 [正确性回归测试记录](tests/V2.0_正确性回归测试记录_20261224.md)（各模块最新记录汇总） | C++ 376 项通过（PVValidation 32、PVGeometry 163、FITK 10 PASS + 1 SKIP、PVPostView 100、PVProject 64、PVSolver 7）+ PVFluid 77 项 = 自动化回归 453 项，另 CalculiX 107 项，合计 560 项通过；FITK 的 C3D10→Tet10 转换测试因代码硬编码 `E:/.../gmsh.exe` 未执行（SKIP） |
+| 模块回归 | 见 [最终集成检查记录](tests/V2.0_最终集成检查记录_20261225.md) | C++ 394 项通过（PVValidation 32、PVGeometry 163、PVProject 76、PVPostView 123）+ PVFluid 81 + CalculiX 115 = **590 项通过**；另有 FITK 10 PASS + 1 SKIP、PVSolver 6 PASS + 1 SKIP；总计 606 项通过、2 项因环境跳过 |
 
 详细证据与未通过项见 [外部流体软件基准与默认阻力修正记录](tests/V2.0_外部流体软件基准与默认阻力修正记录_20261224.md) 和 [V2.0 正确性回归测试记录](tests/V2.0_正确性回归测试记录_20261224.md)。
 
@@ -138,6 +138,7 @@ PVStress 是一个面向压力管道的 Windows 桌面分析工具：在同一�
 - 3 号 gmsh 二阶 C3D10 已修复（中节点线性化到直边中点，弯头/三通/组合小模型经 `ccx` 实测 exit=0），但界面默认仅单弯管切到结构化 C3D8；多弯头/三通/组合仍用一阶 C3D4。
 - 泵扬程模式固定入口压力，不能用来验证流量—应力灵敏度；需要泵曲线 + 系统阻力求工作点时要等后续版本。
 - 水温有效范围由物性库约束（水/海水/原油 10~60 ℃），超出范围会被校验拦截。
+- 分类利用率仅覆盖持续载荷等效线性化的薄膜+弯曲，不含二次/峰值应力；界面“参数扫描”模态对话框已走离屏同路径自测，演示前建议再人工点一次；弯头+支管组合网格在部分机器上仍受 gmsh `exit=5` 运行环境影响。
 
 ## 🤝 贡献
 
@@ -149,4 +150,4 @@ PVStress 是一个面向压力管道的 Windows 桌面分析工具：在同一�
 
 ## 📖 接下来？
 
-先运行 `.\dist\PV_UI_V1.2\run.bat` 看默认算例，再按 [运行包使用说明](dist/PV_UI_V1.2/README.md) 试一遍打开工程、应力云图和报告导出；如果要继续开发，直接看 [V2.0 正确性回归测试记录](tests/V2.0_正确性回归测试记录_20261224.md) 里的未通过项和复现命令。
+先运行 `.\dist\PV_UI_V1.2\run.bat` 看默认算例，再按 [运行包使用说明](dist/PV_UI_V1.2/README.md) 试一遍打开工程、应力云图和报告导出；最终验证证据见 [V2.0 最终集成检查记录](tests/V2.0_最终集成检查记录_20261225.md)，历史证据与未通过项见 [V2.0 正确性回归测试记录](tests/V2.0_正确性回归测试记录_20261224.md)。
