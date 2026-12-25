@@ -21,7 +21,7 @@
 | [成员1-规划需求质量与校验记录.md](DevelopmentRecord/成员1-规划需求质量与校验记录.md) | 1 号 · 项目规划、需求、质量保证与 PVValidation 校验 |
 | [成员2-界面开发与质量评审记录.md](DevelopmentRecord/成员2-界面开发与质量评审记录.md) | 2 号 · PVCase/PVUI 界面、参数扫描、需求/设计评审与质量文档 |
 | [成员3-建模与网格提交记录.md](DevelopmentRecord/成员3-建模与网格提交记录.md) | 3 号 · PVGeometry 建模与网格 |
-| [成员4-求解器联调开发记录.md](DevelopmentRecord/成员4-求解器联调开发记录.md) | 4 号 · PVSolver / OperatorsModel 求解器集成、压力与端部载荷、结果解析、理论校核与回归测试 |
+| [成员4-求解器联调开发记录.md](DevelopmentRecord/成员4-求解器联调开发记录.md) | 4 号 · PVSolver / OperatorsModel 求解器集成、压力与端部载荷、结果解析、理论校核、回归测试及[脚本部署验证](../src/PVSolver/README.md) |
 | [成员5-流体压力模块开发记录.md](DevelopmentRecord/成员5-流体压力模块开发记录.md) | 5 号 · PVFluid 流体与压力 |
 | [成员6-后处理与可视化提交记录.md](DevelopmentRecord/成员6-后处理与可视化提交记录.md) | 6 号 · PVPostView 后处理与云图 |
 | [成员7-集成与数据管理工作记录.md](DevelopmentRecord/成员7-集成与数据管理工作记录.md) | 7 号 · 集成、PVProject、缺陷与数据管理 |

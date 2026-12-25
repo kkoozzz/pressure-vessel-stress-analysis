@@ -116,6 +116,7 @@ PVStress 是一个面向压力管道的 Windows 桌面分析工具：在同一�
 ## 📚 文档与交付目录
 
 - [运行包使用说明](dist/PV_UI_V1.2/README.md)
+- [DN500 独立复算与 Qt 求解进程验证](src/PVSolver/README.md) · [部署验证日志摘录](tests/CalculiX/evidence/deployment-checks.txt)
 - [文档总索引](docs/README.md)
 - [软件测试报告 V2.0](03_软件测试报告/软件测试报告-V2.0.md) · [软件评审报告](02_软件评审报告/软件评审报告.md) · [软件质量改进报告](04_软件质量改进报告/软件质量改进报告-V1.0至V2.0.md)
 - [V2.0 优化范围与任务分解](01_软件需求与设计说明书/V2.0_优化范围与任务分解.md)
