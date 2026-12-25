@@ -6,6 +6,7 @@
 - `PVGeometry`：`PVModelBent.cpp` 的 gmsh 调用由 `_wspawnv` 改为 `CreateProcessW`（`CREATE_NO_WINDOW`，参数按 Windows 规则加引号）；stdout/stderr 重定向到工作目录 `gmsh_run.log`，不再继承父进程句柄；失败提示区分启动失败 `error=N` 与执行失败 `exit=N` 并附 gmsh 输出末 3 行，成功时删除日志。解决界面三通/弯头+支管偶发“gmsh.exe 执行失败（exit=5）”。
 - 测试：`PVProjectTests` 76/76、`PVPostViewTests` 123/123、`PVGeometryTests` 163/163、`PVGeometryFITKMeshTests` 14/14；离屏自测默认 / 打开工程 / 三通 / 弯头+支管 / 网格无关性 / 参数扫描 / 批量导出 7 项 exit 0。
 - 运行包：启用 FastCAE/FITK 宿主重编 `dist/PV_UI_V1.2/PVUI.exe`（21:00，1,161,728 字节，SHA256 `1da87bde…`）。
+- 求解器：合并 `origin/develop` `f1997d1`（4 号：`b3f75a8` 逐段净压按受压面中心/管道弧长映射、`dc6ea33` 按输入卡净压校核、`7507890` 脚本路径修复），`src/OperatorsModel` 与 `dist/PV_UI_V1.2/runtime/OperatorsModel` 脚本一致并保留 `sigma_theta_status` 列；最终脚本下默认算例 2.74 MPa / 0.2340 mm（η 2.01%）、三通 0.45 MPa、弯头+支管 2.43 MPa、批量 Q 两工况 2.7420 MPa（2.01%）/ 1.2210 MPa（0.89%）。
 - 记录：新增 `tests/V2.0_gmsh启动加固与最终包重建_20261225.md`，测试报告与质量改进报告各增 §19。
 
 ## V2.0 开发线更新 — 2026-12-25（2 号 B-023 参数扫描、导出桥补全）
