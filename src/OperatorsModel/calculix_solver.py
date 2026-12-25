@@ -36,6 +36,71 @@ class CalculiXExecutionError(CalculiXError):
     code = 'PV-E006'
 
 
+def _ascii_staging_candidates(work_directory):
+    """Candidate bases for CalculiX ASCII staging, most preferred first."""
+    candidates = []
+    seen = set()
+
+    def add(value):
+        if not value:
+            return
+        try:
+            path = Path(value)
+        except TypeError:
+            return
+        key = str(path)
+        if key not in seen:
+            seen.add(key)
+            candidates.append(path)
+
+    add(os.environ.get('PV_ASCII_TEMP'))
+    try:
+        add(tempfile.gettempdir())
+    except Exception:
+        pass
+    if os.name == 'nt':
+        # Try the 8.3 short form of %TEMP% when available (always ASCII).
+        try:
+            import ctypes
+            buf = ctypes.create_unicode_buffer(2048)
+            if ctypes.windll.kernel32.GetShortPathNameW(str(Path(tempfile.gettempdir())), buf, 2048):
+                add(buf.value)
+        except Exception:
+            pass
+    for key in ('ProgramData', 'PUBLIC'):
+        value = os.environ.get(key)
+        if value:
+            add(Path(value) / 'PVStress' / 'tmp')
+    system_drive = os.environ.get('SystemDrive')
+    if system_drive:
+        add(Path(system_drive + os.sep) / 'PVStress' / 'tmp')
+    if work_directory:
+        anchor = Path(work_directory).anchor
+        if anchor:
+            add(Path(anchor) / 'PVStress_tmp')
+    return candidates
+
+
+def _make_ascii_stage(work_directory) -> Path:
+    """Create a unique staging directory whose path is pure ASCII.
+
+    Chinese Windows user profiles put %TEMP% under a non-ASCII path; CalculiX's
+    Fortran file handling cannot use it. Fall back to a writable ASCII base such
+    as %ProgramData%/PVStress/tmp instead of failing the solve.
+    """
+    for base in _ascii_staging_candidates(work_directory):
+        if not str(base).isascii():
+            continue
+        try:
+            base.mkdir(parents=True, exist_ok=True)
+            stage = Path(tempfile.mkdtemp(prefix='pv_ccx_', dir=str(base)))
+        except OSError:
+            continue
+        if str(stage).isascii():
+            return stage
+    raise CalculiXExecutionError('Set TEMP to a writable ASCII path for CalculiX staging')
+
+
 def _station_m(model: dict, x: float, y: float, z: float) -> float:
     """Project onto the closest straight or circular part of PVUI's XZ path."""
     if model.get('model_type') not in ('elbow', 'tee') or not model.get('bend_radius_mm'):
@@ -520,10 +585,8 @@ class CalculiXAdapter:
         output = Path(tempfile.mkdtemp(prefix=f'{job_name}_',dir=self.work_directory))
         self.last_run_directory = output
         # CalculiX's Fortran file handling needs an ASCII staging path on Windows.
-        with tempfile.TemporaryDirectory(prefix='pv_ccx_') as temporary:
-            stage = Path(temporary)
-            if not str(stage).isascii():
-                raise CalculiXExecutionError('Set TEMP to a writable ASCII path for CalculiX staging')
+        stage = _make_ascii_stage(self.work_directory)
+        try:
             self.build_input_deck(job_name,directory=stage)
             try:
                 result = subprocess.run([executable,'-i',job_name],cwd=stage,capture_output=True,
@@ -546,6 +609,8 @@ class CalculiXAdapter:
                     shutil.copyfile(file,output/file.name)
             if result.returncode != 0 or re.search(r'\*ERROR\b',text,re.I) or 'Job finished' not in text:
                 raise CalculiXExecutionError(f'PV-E006 Solver failed (exit {result.returncode}). Logs {output}/ccx.log')
+        finally:
+            shutil.rmtree(stage, ignore_errors=True)
         return self.read_results(job_name,directory=output)
 
     def read_results(self, job_name: str = 'pipe_pressure', *, directory: Path | None = None) -> CalculiXResult:

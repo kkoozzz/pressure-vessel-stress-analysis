@@ -1,6 +1,7 @@
 // v0.2：多弯头路径管道（直管 → 弯头 → 直管 → 弯头 → …）—— OCC 扫掠 + gmsh 四面体网格
 // 与单弯头/三通接口一致：MeshData（inner_faces / left_end / right_end），exportModelInp 可用。
 #include "PVModelPathInternal.h"
+#include "PVGeometryPath.h"
 
 #include <BRepAlgoAPI_Cut.hxx>
 #include <BRepAlgoAPI_Fuse.hxx>
@@ -209,7 +210,7 @@ bool writePathWithTeeStep(double D, double t, const std::vector<PVModelBuilder::
     if (!ca.IsValid()) { err = "OCC 组合实体有效性检查未通过"; return false; }
     STEPControl_Writer writer;
     writer.Transfer(hollow, STEPControl_AsIs);
-    if (writer.Write(stepPath.c_str()) != IFSelect_RetDone) { err = "OCC STEP 写出失败: " + stepPath; return false; }
+    if (!pvpath::writeStepFile(writer, stepPath, err)) return false;
     return true;
 }
 
@@ -229,7 +230,7 @@ bool writePathPipeStep(double D, double t, const std::vector<PVModelBuilder::Pat
     if (!ca.IsValid()) { err = "OCC 多弯头实体有效性检查未通过"; return false; }
     STEPControl_Writer writer;
     writer.Transfer(hollow, STEPControl_AsIs);
-    if (writer.Write(stepPath.c_str()) != IFSelect_RetDone) { err = "OCC STEP 写出失败: " + stepPath; return false; }
+    if (!pvpath::writeStepFile(writer, stepPath, err)) return false;
     return true;
 }
 

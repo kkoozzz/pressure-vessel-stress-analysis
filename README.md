@@ -1,6 +1,8 @@
 # PVStress · 压力管道应力分析软件
 
 > 从流体压降到三维应力云图与报告的管道应力分析工作台。
+>
+> 版本口径：仓库 `VERSION` = `PVStress 2.0`；主窗口标题与运行包称 `PipeStress V2.0`；运行包目录沿用历史名 `dist/PV_UI_V1.2/`（不再表示版本号 V1.2）。
 
 PVStress 是一个面向压力管道的 Windows 桌面分析工具：在同一个工作台里完成参数设置、三维建模、网格划分、CalculiX 求解、三维应力云图和报告导出，不用在多个软件之间来回复制文件。
 
@@ -37,6 +39,17 @@ PVStress 是一个面向压力管道的 Windows 桌面分析工具：在同一�
 ```
 
 自测退出码为 `0` 表示默认算例完成“压力 → 网格 → 求解 → 云图 → 导出”全链路。
+
+命令行与批量导出（`dist/PV_UI_V1.2/PVUI.exe`）：
+
+| 命令 | 作用 |
+|---|---|
+| `PVUI.exe --help` / `-h` | 输出版本、业务选项与自测环境变量说明（exit 0） |
+| `PVUI.exe --version` / `-libinfo` | 输出版本与运行时信息（exit 0） |
+| `PVUI.exe --selftest`（或 `selftest.bat`） | 离屏全链路自测；`PV_SELFTEST_Q/T/L/TEE/PATH/OPEN/...` 可覆盖输入 |
+| `PVUI.exe --batch <spec.json>` | 批量导出：按 `base/scan` 参数组合逐工况导出并生成 `batch_summary.csv/.md`，exit 0/2/3 |
+
+批量导出配置格式、字段与退出码见[接口规范 §5.6](01_软件需求与设计说明书/接口规范.md)与[运行包使用说明](dist/PV_UI_V1.2/README.md)。工作目录、导出目录、`%LOCALAPPDATA%` 含中文/非 ASCII 路径均已适配：OCC STEP 经 ASCII 临时目录落地后复制，CalculiX 暂存目录与工作目录在 `%TEMP%` 非 ASCII 时自动回退到 `%ProgramData%\PVStress\...`，不再写 `C:\PVSuite_UI`。
 
 > 若要观察流量变化对应力云图的影响，请保持压力来源为 **出口接外部环境**（入口压力 = Δp(Q)）。泵扬程 / 高位槽 / 入口表压模式下入口压力由压力源决定，Q 变化不会显著改变应力，这是物理口径而不是接口故障。
 
@@ -109,7 +122,8 @@ PVStress 是一个面向压力管道的 Windows 桌面分析工具：在同一�
 | 外部流体软件基准 | `.\dist\PV_UI_V1.2\runtime\Python\python.exe tests\benchmarks\test_external_fluid_benchmarks.py` | PASS：直管压降相对 Pipe Flow Expert 误差 0.035%；单弯管 17.806 kPa 与 AFT/Crane 一致 |
 | 界面全链路自测 | `.\dist\PV_UI_V1.2\selftest.bat` | 默认算例 exit=0；另测三通、多弯头、弯头+支管等模式 |
 | 求解器压力修正 | [成员 4 专项回归](03_软件测试报告/成员4-压力映射与理论校核回归-20261225.md) | `dc6ea33` 求解器 125/125，含 10 项真实求解。运行包另测 7 组，均正常退出 |
-| 修正前全组集成快照 | 见 [最终集成检查记录](tests/V2.0_最终集成检查记录_20261225.md) 与 [2 号界面人工验证记录](tests/V2.0_2号界面人工走查与异常验证_20261225.md) | C++ 421 项通过（PVValidation 59、PVGeometry 163、PVProject 76、PVPostView 123）+ PVFluid 81 + CalculiX 115 = **617 项通过**；另 FITK **14/14**、PVSolver **7/7**；合计 **638 项通过、0 SKIP** |
+| 当前 develop / v2.0.1 回归 | 见 [软件测试报告-V2.0](03_软件测试报告/软件测试报告-V2.0.md) §19 与 [第 8 组交叉测试整改记录](tests/V2.0.1_第8组交叉测试整改_20261225.md) | PVProject 76/76、PVPostView 123/123、PVGeometry 163/163、PVValidation 59/59、FITK 14/14、PVFluid 81/81、CalculiX 125/125；第 8 组黑盒 5 条缺陷已整改并复测 |
+| 修正前全组集成快照（历史口径，非现行） | 见 [最终集成检查记录](tests/V2.0_最终集成检查记录_20261225.md) 与 [2 号界面人工验证记录](tests/V2.0_2号界面人工走查与异常验证_20261225.md) | 当时口径：C++ 421 项通过（PVValidation 59、PVGeometry 163、PVProject 76、PVPostView 123）+ PVFluid 81 + CalculiX 115 = **617 项通过**；另 FITK **14/14**、PVSolver **7/7**；合计 **638 项通过、0 SKIP**（历史快照，现行套件总数见上一行） |
 
 详细证据与未通过项见 [外部流体软件基准与默认阻力修正记录](tests/V2.0_外部流体软件基准与默认阻力修正记录_20261224.md) 和 [V2.0 正确性回归测试记录](tests/V2.0_正确性回归测试记录_20261224.md)。
 

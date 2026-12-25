@@ -343,7 +343,7 @@ void PressurePlot::paintEvent(QPaintEvent *event)
 
 PipeWizardDialog::PipeWizardDialog(QWidget *parent) : QDialog(parent)
 {
-    setWindowTitle(QStringLiteral("PipeStress V1.0 · 压力管道应力分析工作台"));
+    setWindowTitle(QStringLiteral("PipeStress V2.0 · 压力管道应力分析工作台"));
     setWindowFlags(windowFlags() | Qt::WindowMinMaxButtonsHint | Qt::WindowCloseButtonHint);
     setSizeGripEnabled(true);
     setMinimumSize(1100, 700);
@@ -2046,16 +2046,50 @@ QString PipeWizardDialog::ensureWorkDir()
 {
     if (!m_workDir.isEmpty())
         return m_workDir;
-    QString base = QDir(QDir::tempPath()).filePath(QStringLiteral("PVSuite_UI"));
-    bool ascii = true;
-    for (const QChar ch : base) {
-        if (ch.unicode() > 127) {
-            ascii = false;
+    auto isAscii = [](const QString &s) {
+        for (const QChar ch : s) {
+            if (ch.unicode() > 127)
+                return false;
+        }
+        return true;
+    };
+    auto writableAsciiDir = [&isAscii](const QString &base) {
+        if (base.trimmed().isEmpty() || !isAscii(base))
+            return false;
+        if (!QDir().mkpath(base))
+            return false;
+        QFile probe(QDir(base).filePath(
+            QStringLiteral(".pv_write_test_%1").arg(QCoreApplication::applicationPid())));
+        if (!probe.open(QIODevice::WriteOnly))
+            return false;
+        probe.close();
+        probe.remove();
+        return true;
+    };
+    // 中文用户名下 %TEMP% 含非 ASCII 字符：依次尝试可写的 ASCII 目录，不再固定回退到 C:/PVSuite_UI。
+    const QStringList candidates = {
+        qEnvironmentVariable("PV_WORK_DIR"),
+        QDir(QDir::tempPath()).filePath(QStringLiteral("PVSuite_UI")),
+        qEnvironmentVariable("ProgramData").isEmpty()
+            ? QString()
+            : QDir(qEnvironmentVariable("ProgramData")).filePath(QStringLiteral("PVStress/UI")),
+        qEnvironmentVariable("PUBLIC").isEmpty()
+            ? QString()
+            : QDir(qEnvironmentVariable("PUBLIC")).filePath(QStringLiteral("PVStress/UI")),
+        QDir(QCoreApplication::applicationDirPath()).filePath(QStringLiteral("work")),
+    };
+    QString base;
+    for (const QString &candidate : candidates) {
+        if (writableAsciiDir(candidate)) {
+            base = candidate;
             break;
         }
     }
-    if (!ascii)
-        base = QStringLiteral("C:/PVSuite_UI");
+    if (base.isEmpty()) {
+        // 最后兜底：仍使用系统临时目录（配合 PVGeometry / 求解器的 Unicode 路径支持），不写 C 盘根目录。
+        base = QDir(QDir::tempPath()).filePath(QStringLiteral("PVSuite_UI"));
+        QDir().mkpath(base);
+    }
     // 每个 PVUI 进程使用独立会话目录，避免多开实例或复用旧目录时互相覆盖配置/网格/结果
     const QString session = QDir(base).filePath(
         QStringLiteral("session_%1").arg(QCoreApplication::applicationPid()));
@@ -4026,7 +4060,20 @@ void PipeWizardDialog::runSelfTest()
             m_medium->setCurrentIndex(mi);
         updateMediumInfo();
     }
-    if (!validateStep(0, false) || !validateStep(1, false) || !validateStep(2, false)) {
+    const bool geoOk = validateStep(0, false);
+    const bool materialOk = validateStep(1, false);
+    const bool fluidOk = validateStep(2, false);
+    if (!geoOk || !materialOk || !fluidOk) {
+        // 离屏自测/CI 需要可读的失败原因：把各步页面校验提示写入自测摘要。
+        QStringList reasons;
+        if (!geoOk && m_geoStatus && !m_geoStatus->text().trimmed().isEmpty())
+            reasons << QStringLiteral("几何参数：%1").arg(m_geoStatus->text());
+        if (!materialOk && m_matStatus && !m_matStatus->text().trimmed().isEmpty())
+            reasons << QStringLiteral("材料参数：%1").arg(m_matStatus->text());
+        if (!fluidOk && m_fluidStatus && !m_fluidStatus->text().trimmed().isEmpty())
+            reasons << QStringLiteral("流体工况：%1").arg(m_fluidStatus->text());
+        appendLog(QStringLiteral("自测输入校验未通过：%1")
+                      .arg(reasons.isEmpty() ? QStringLiteral("请检查输入参数") : reasons.join(QStringLiteral("；"))));
         m_selfTestFailed = true;
         m_selfTestDone = true;
         m_selfTestSummary = m_pipelineLog.join(QStringLiteral("\n"));

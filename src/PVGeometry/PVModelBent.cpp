@@ -3,6 +3,7 @@
 // 可经 exportModelInp() 生成对接 4 号 CalculiX adapter 的模型片段。
 #include "PVModelBuilder.h"
 #include "PVModelPathInternal.h"
+#include "PVGeometryPath.h"
 
 #include <BRepAlgoAPI_Cut.hxx>
 #include <BRepAlgoAPI_Fuse.hxx>
@@ -159,7 +160,7 @@ bool writeBentPipeStep(const PVModelBuilder::BentGeometry& b, const std::string&
     if (!ca.IsValid()) { err = "OCC 实体有效性检查未通过"; return false; }
     STEPControl_Writer writer;
     writer.Transfer(hollow, STEPControl_AsIs);
-    if (writer.Write(stepPath.c_str()) != IFSelect_RetDone) { err = "OCC STEP 写出失败: " + stepPath; return false; }
+    if (!pvpath::writeStepFile(writer, stepPath, err)) return false;
     return true;
 }
 
@@ -200,7 +201,7 @@ bool writeStraightPipeStep(const Segment& s, const std::string& stepPath, std::s
     if (!ca.IsValid()) { err = "OCC 直管实体有效性检查未通过"; return false; }
     STEPControl_Writer writer;
     writer.Transfer(hollow, STEPControl_AsIs);
-    if (writer.Write(stepPath.c_str()) != IFSelect_RetDone) { err = "OCC STEP 写出失败: " + stepPath; return false; }
+    if (!pvpath::writeStepFile(writer, stepPath, err)) return false;
     return true;
 }
 
@@ -224,7 +225,7 @@ bool writeTeePipeStep(const PVModelBuilder::TeeGeometry& g, const std::string& s
     if (!ca.IsValid()) { err = "OCC 三通实体有效性检查未通过"; return false; }
     STEPControl_Writer writer;
     writer.Transfer(hollow, STEPControl_AsIs);
-    if (writer.Write(stepPath.c_str()) != IFSelect_RetDone) { err = "OCC STEP 写出失败: " + stepPath; return false; }
+    if (!pvpath::writeStepFile(writer, stepPath, err)) return false;
     return true;
 }
 
@@ -270,8 +271,7 @@ BuildResult PVModelBuilder::meshByGmsh(const MeshParams& params, MeshData& out, 
     BuildResult r;
     if (!_bent && !_tee && !_path && !_combined) { r.message = "meshByGmsh() 仅用于弯头/三通/多弯头/组合模型：请先调用 buildBentPipe/buildTee/buildPipePath/buildPipeWithTee"; return r; }
     if (params.h <= 0.0) { r.message = "Gmsh 网格需要特征尺寸 params.h > 0（mm，Q-10：弯头/三通/多弯头 h 为 gmsh 特征尺寸）"; return r; }
-    std::error_code ec;
-    std::filesystem::create_directories(workDir, ec);
+    pvpath::ensureDir(workDir);
 
     const std::string step = workDir + "/pipe_bend.step";
     const std::string msh = workDir + "/pipe_bend.msh";
@@ -375,7 +375,7 @@ BuildResult PVModelBuilder::meshByGmsh(const MeshParams& params, MeshData& out, 
             // 取 gmsh 输出最后 3 行非空内容附在错误信息里（过长时截断）
             std::string detail;
             {
-                std::ifstream lf(logPath);
+                std::ifstream lf = pvpath::openIn(logPath);
                 std::string line;
                 std::vector<std::string> lines;
                 while (std::getline(lf, line)) {
@@ -397,8 +397,7 @@ BuildResult PVModelBuilder::meshByGmsh(const MeshParams& params, MeshData& out, 
             r.message = msg;
             return r;
         }
-        std::error_code rmEc;
-        std::filesystem::remove(logPath, rmEc);  // 成功时清掉日志，不留临时文件
+        pvpath::removeFile(logPath);  // 成功时清掉日志，不留临时文件
 #else
         std::ostringstream cmd;
         cmd << "\"" << gmshExe << "\" \"" << step << "\" -3 -clmax " << params.h << " -clmin " << (0.5 * params.h)
@@ -408,7 +407,7 @@ BuildResult PVModelBuilder::meshByGmsh(const MeshParams& params, MeshData& out, 
     }
 
     // 解析 msh2（$Nodes / $Elements）
-    std::ifstream in(msh);
+    std::ifstream in = pvpath::openIn(msh);
     if (!in) { r.message = "未找到 gmsh 输出文件: " + msh; return r; }
     std::vector<double> nodes; std::vector<int> nodeIds;
     std::vector<int> elems; std::vector<int> elemIds;

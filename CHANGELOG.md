@@ -1,9 +1,18 @@
 # 变更记录
 
+## V2.0.1 第 8 组交叉测试整改 — 2026-12-25（`fix/v2.0.1-crosstest`，基于 `develop` `f79f9a4`）
+
+- 非 ASCII 路径（BUG-01/02）：`calculix_solver.py` 增加纯 ASCII 暂存目录回退（`PV_ASCII_TEMP` → `%TEMP%`（含 8.3 短路径）→ `%ProgramData%/PVStress/tmp` → `%PUBLIC%/PVStress/tmp` → `%SystemDrive%/PVStress/tmp`）；`PipeWizardDialog::ensureWorkDir()` 在 `%TEMP%` 非 ASCII 时按可写 ASCII 目录回退（`PV_WORK_DIR` / `%ProgramData%/PVStress/UI` / `%PUBLIC%/PVStress/UI` / 程序目录 `work`），不再写 `C:/PVSuite_UI`；新增 `src/PVGeometry/PVGeometryPath.h`，几何导出（`.inp/.bdf/.step`）统一 `std::filesystem::u8path` 宽路径，OCC STEP 先写 ASCII 临时文件再复制到目标。
+- CLI（BUG-05）：`main.cpp` 在进入 FITK 前拦截 `--help/-h/-?//?/--version/-libinfo` 并返回 0；主窗口标题改为 `PipeStress V2.0`；根 README 与 `dist` README 补充 `--selftest/--batch` 用法、版本口径（`PVStress 2.0` / `PipeStress V2.0` / 目录 `PV_UI_V1.2` 沿用）与非 ASCII 路径说明。
+- 自测校验（BUG-04）：`runSelfTest()` 校验失败时把几何/材料/流体的字段、范围与当前值写入摘要（`自测输入校验未通过：...`），exit 2 不再静默。
+- 文档（BUG-03）：三通数值补充环境说明（节点/单元数随机器与线程调度小幅浮动），记录第 8 组环境 21880/66425/0.0047 与本机 21859/65952/0.0048；新增 `tests/V2.0.1_第8组交叉测试整改_20261225.md`。
+- 最终包：`dist/PV_UI_V1.2/PVUI.exe` 1,179,648 字节，SHA256 `b9a889bca4d139d6995380e4df0bfd542c7a615f0d9e9634a57bff506f995134`；回归 PVProject 76/76、PVPostView 123/123、PVGeometry 163/163、PVValidation 59/59、FITK 14/14、PVFluid 81/81、CalculiX 125/125；中文 `TEMP` 默认自测 exit 0、中文 `output_dir` 批量 2/2 OK。
+- 分支状态：整改在 `fix/v2.0.1-crosstest`；`develop`、`v2.0` tag、`main`、`release/v1.0` 未动，合并与 `v2.0.1` tag 待确认。
+
 ## V2.0 开发线收尾 — 2026-12-25（合并 2 号 `0188032`/`8192016`、重编最终包、打 `v2.0` tag）
 
 - 集成：`feature/member7-b017-b021-b023` 合并 `origin/develop` `8192016`（2 号参考校核提示修正 `0188032` 及文档、4 号逐面压力修正 `b3f75a8`/`dc6ea33`、1 号校验扩展）；代码无冲突，文档冲突（RV-03、缺陷清单-B、测试报告 V2.0、质量改进报告、`dist` 与 `PVCase` README、`PVUI.exe`）按双方内容并存处理。
-- 运行包：启用 FastCAE/FITK 宿主重编 `dist/PV_UI_V1.2/PVUI.exe`（1,163,264 字节，SHA256 `6266c1b81ef5e9bef06e80ec75a7ce53d42478ea9c3dc10e7b2f22818b114c6b`）；默认离屏自测 exit 0（2.74 MPa / 0.2340 mm，日志显示“参考校核=不适用（非均匀压力分布，不适用均压圆筒理论解）”，31 截面 σ_m=1.26 MPa、σ_m+σ_b=1.55 MPa），三通 `PV_SELFTEST_TEE=1` exit 0（21859 节点、0.45 MPa）。
+- 运行包：启用 FastCAE/FITK 宿主重编 `dist/PV_UI_V1.2/PVUI.exe`（1,163,264 字节，SHA256 `6266c1b81ef5e9bef06e80ec75a7ce53d42478ea9c3dc10e7b2f22818b114c6b`，即 `v2.0` 包；后续 v2.0.1 交叉测试整改重建为 1,179,648 字节 / `b9a889bc…`）；默认离屏自测 exit 0（2.74 MPa / 0.2340 mm，日志显示“参考校核=不适用（非均匀压力分布，不适用均压圆筒理论解）”，31 截面 σ_m=1.26 MPa、σ_m+σ_b=1.55 MPa），三通 `PV_SELFTEST_TEE=1` exit 0（21859 节点、0.45 MPa）。
 - 版本：在 `develop` 最终提交上打注释标签 `v2.0` 并推送；`VERSION` 更新为 `PVStress 2.0`；`main`、`release/v1.0` 未动。
 - 文档：`课程要求符合性检查` 同步最终包哈希并关闭 G-11；测试报告 §19、质量改进报告 §19、RV-03、`dist` 与 `PVCase` README、`docs/README`、最终交付交接清单、项目计划、成员 2/7 记录同步。
 

@@ -1,4 +1,6 @@
-# PipeStress V1.2 可运行版（压力管道应力分析单页工作台）
+# PipeStress V2.0 可运行版（压力管道应力分析单页工作台）
+
+> 说明：目录名 `PV_UI_V1.2` 为历史沿用；程序版本口径为 `VERSION=PVStress 2.0`、窗口标题 `PipeStress V2.0`（早期文档曾称 V1.2）。
 
 > 免安装的 Windows 管道应力分析工作台，内置全部运行时。
 
@@ -32,6 +34,20 @@
 退出码 `0` 表示默认算例完成“压力 → 网格 → 求解 → VTK 云图 → 导出”全链路。
 
 > 该压力来源下入口压力 = 总压降 Δp(Q)，修改 Q 会同步改变应力云图数值。若改用泵扬程 / 高位槽 / 入口表压，入口压力由压力源决定、不随 Q 变化（物理口径），需要流量影响云图时请保持“出口接外部环境”。
+
+## ⌨️ 命令行与批量导出
+
+```text
+PVUI.exe --help            输出帮助（exit 0）
+PVUI.exe --version         输出版本与运行时信息（exit 0；-libinfo 同义）
+PVUI.exe --selftest        离屏全链路自测（selftest.bat 等价）
+PVUI.exe --batch spec.json 按批量配置导出到 spec.json 的 output_dir
+```
+
+- `--help` / `--version` / `-libinfo` 在进入 FITK 主循环前直接输出并返回 0，不再被界面框架忽略。
+- 自测环境变量：`PV_SELFTEST_Q/T/L/H/EPS/DZ/MEDIUM/TEE/PATH/BENTTEE/INDEP/SWEEP/OPEN/COMBINED` 覆盖对应输入；`PV_GMSH_EXE` 指定 gmsh；`PV_WORK_DIR` 指定 ASCII 工作目录。
+- 批量配置：`{"output_dir": "...", "job_prefix": "xt", "base": {...}, "scan": {"Q": [3000, 2000]}, "max_cases": 10}`；逐工况输出 7 件文件并写 `batch_summary.csv/.md`。exit 0=全部成功、2=有失败/配置错误、3=超时。字段详见[接口规范](../../01_软件需求与设计说明书/接口规范.md) §5.6。
+- **非 ASCII 路径**：工作目录、导出目录、`--batch` 的 `output_dir`、`%LOCALAPPDATA%` 含中文/用户名时均可正常建网格、求解与导出。内部自动选择纯 ASCII 暂存目录（优先 `%TEMP%`，否则 `%ProgramData%/PVStress/tmp` 等）与工作目录（`%ProgramData%/PVStress/UI` 等），不再回退写 `C:/PVSuite_UI`；中文路径下退出码 2 的校验失败也会输出字段与范围原因。
 
 ## ✨ 功能特性
 
@@ -126,6 +142,8 @@
 | 单弯头 + 支管 | L=5000、1×90°、Rb=762、teeS=950、h=30 | 22217 / 67635 | 2.43 MPa | 0.2350 mm |
 | 双弯头 + 支管 | L=10000、2×90°、Rb=762、弯间=1000、teeS=1000、h=30 | 43039 / 130371 | 5.59 MPa | 1.3651 mm |
 
+> 注：三通等 gmsh 网格的节点/单元数会随机器与线程调度小幅浮动。本机复跑 3 次稳定为 21859 / 65952、0.45 MPa、0.0048 mm；第 8 组交叉测试环境实测 21880 / 66425、0.45 MPa、0.0047 mm，应力与位移结论一致，节点数以实际日志为准。
+
 本轮记录见[专项回归](../../03_软件测试报告/成员4-压力映射与理论校核回归-20261225.md)。
 
 ### 压力修正前的人工验证（2026-12-25，历史快照）
@@ -133,13 +151,15 @@
 - 参数扫描模态框：`Q=3000→3300` 2/2 成功，结束后恢复 `Q=3000`、`17.806 kPa`、11040 节点/8704 单元，再次求解得 2.70 MPa / 0.2293 mm。
 - T-011：清空弹性模量 E 后提示结果失效并禁用“运行求解”，点击“计算压力”弹 `[PV-E002]`，未进入求解。
 - T-012：`[PV-E004]`（缺 ccx）、`[PV-E006]`（适配器 exit 3）、`[PV-E007]`（适配器 exit 0 不写结果 JSON）三条界面路径均弹对应错误码与中文原因/处理提示，主界面保留失败横幅且按钮可用。
-- 最终包 `PVUI.exe` SHA256 `6266c1b81ef5e9bef06e80ec75a7ce53d42478ea9c3dc10e7b2f22818b114c6b`（1,163,264 字节；启用 FastCAE/FITK 宿主构建；含 RV-03 代码评审整改 `c6bd286`、1 号 PVValidation 校验扩展、2 号参考校核提示修正 `0188032` 与 7 号 gmsh 启动加固：`CreateProcessW` 启动并重定向输出到 `gmsh_run.log`、失败附真实退出码与 gmsh 输出末 3 行；4 号逐面压力修正同步更新运行包内 `runtime/OperatorsModel/calculix_solver.py`、`calculix_mesh.py`）。
+- 最终包 `PVUI.exe` SHA256 `b9a889bca4d139d6995380e4df0bfd542c7a615f0d9e9634a57bff506f995134`（1,179,648 字节；启用 FastCAE/FITK 宿主构建；含 RV-03 代码评审整改 `c6bd286`、1 号 PVValidation 校验扩展、2 号参考校核提示修正 `0188032` 与 7 号 gmsh 启动加固：`CreateProcessW` 启动并重定向输出到 `gmsh_run.log`、失败附真实退出码与 gmsh 输出末 3 行；4 号逐面压力修正同步更新运行包内 `runtime/OperatorsModel/calculix_solver.py`、`calculix_mesh.py`）。
 
 ## 📝 更新记录
 
+- **第 8 组交叉测试整改 / v2.0.1（2026-12-25）**：修复非 ASCII `%LOCALAPPDATA%` 下求解失败（PV-E006）与非 ASCII 导出/批量输出目录模型片段写出失败；自测输入校验（温度越界、非法流量）现输出可读原因；新增 `--help/--version/-libinfo` 拦截；窗口标题统一为 `PipeStress V2.0`；README 补充 CLI 与三通数值环境说明。最终包 `PVUI.exe` 1,179,648 字节，SHA256 `b9a889bca4d139d6995380e4df0bfd542c7a615f0d9e9634a57bff506f995134`。验证：PVProject 76/76、PVPostView 123/123、PVGeometry 163/163、PVValidation 59/59、FITK 14/14；PVFluid 81/81、CalculiX 125/125；中文 `TEMP` 默认自测 exit 0、中文 `output_dir` 批量 2/2 OK；详见 [V2.0.1 第 8 组交叉测试整改记录](../../tests/V2.0.1_第8组交叉测试整改_20261225.md)。
+
 - **参考校核提示修正（2026-12-25，`0188032`）**　按结果 JSON 的 `reference_check.note` 区分显示不适用原因：非均匀压力、缺少压力记录、其他边界/模型不满足 Lamé 条件；重编 `PVUI.exe` 后默认、`INDEP`、`SWEEP`、`OPEN` 均 exit 0，默认结果保持 2.74 MPa / 0.2340 mm，该提交时点包 SHA256 `4BBDEC24…8CFE1B`（最终包见下条）。
 - **求解器压力修正（2026-12-25）**　`b3f75a8` 按受载面中心和主管里程插值，`dc6ea33` 按输入卡采用的净压校核。同步运行包 Python 脚本，沿用现有 PVUI.exe。以下数值按各次测试时的版本保留。
-- **gmsh 启动加固与最终包重建（2026-12-25）**：`PVModelBent.cpp` 的 gmsh 调用由 `_wspawnv` 改为 `CreateProcessW`，stdout/stderr 重定向到工作目录 `gmsh_run.log`（成功后删除），失败时消息含真实退出码与 gmsh 输出末 3 行；同时合并 `origin/develop` `47464ef` 与 `8192016`（1 号校验扩展、2 号参考校核提示修正 `0188032`、4 号逐面压力修正与 RV-03 整改）并启用 FastCAE/FITK 宿主重编最终包（1,163,264 字节，SHA256 `6266c1b8…`）；合并后默认自测 2.74 MPa / 0.2340 mm、三通 0.45 MPa。回归：`PVProjectTests` 76/76、`PVPostViewTests` 123/123、`PVGeometryTests` 163/163、`PVGeometryFITKMeshTests` 14/14，离屏自测默认/打开工程/三通/弯头+支管/网格无关性/参数扫描/批量导出 7 项 exit 0。记录见 `tests/V2.0_gmsh启动加固与最终包重建_20261225.md`。
+- **gmsh 启动加固与最终包重建（2026-12-25）**：`PVModelBent.cpp` 的 gmsh 调用由 `_wspawnv` 改为 `CreateProcessW`，stdout/stderr 重定向到工作目录 `gmsh_run.log`（成功后删除），失败时消息含真实退出码与 gmsh 输出末 3 行；同时合并 `origin/develop` `47464ef` 与 `8192016`（1 号校验扩展、2 号参考校核提示修正 `0188032`、4 号逐面压力修正与 RV-03 整改）并启用 FastCAE/FITK 宿主重编最终包（1,179,648 字节，SHA256 `b9a889bc…`）；合并后默认自测 2.74 MPa / 0.2340 mm、三通 0.45 MPa。回归：`PVProjectTests` 76/76、`PVPostViewTests` 123/123、`PVGeometryTests` 163/163、`PVGeometryFITKMeshTests` 14/14，离屏自测默认/打开工程/三通/弯头+支管/网格无关性/参数扫描/批量导出 7 项 exit 0。记录见 `tests/V2.0_gmsh启动加固与最终包重建_20261225.md`。
 - **RV-03 代码评审整改（2026-12-25，`c6bd286`）**：压力导出改用 5 号 `segment_rows` 的 `seg/x_m/z_m` 与逐段 `v/Re/lambda/dpf/dpm`（修正旧版 `seg` 从 1 起、`z_m=x×1000`、逐行重复总损失）；临时工作目录按进程 PID 隔离；304 密度按牌号写 `7.93e-9`；修正出口通外部环境告警误判；补齐 gmsh 解析缺失节点/边中节点保护。启用 FastCAE 宿主重建，`--selftest` exit 0、638 项自动化通过、0 SKIP；详见 `02_软件评审报告/评审记录-RV03-代码评审.md`。
 - **最终集成（2026-12-25，`6091ba1`）**：合并 7 号 B-017/B-021/B-023 补闭环分支，保留 2 号界面参数扫描与 7 号 `--batch` 两条入口；结果 CSV 17 列、报告 §5 分类利用率、`PVProjectTests` 76/76、`PVPostViewTests` 123/123；PVFluid 81/81、CalculiX 115/115；`PVUI.exe` 已由干净重建产物替换。最终证据见 `tests/V2.0_最终集成检查记录_20261225.md`。
 - **合并 3 号网格整改 + 同步 5 号 PVFluid（2026-12-25）**：单弯管默认改用结构化 C3D8 六面体（环向 32 × 径向 4 层、固支端渐变、圆弧≥24 段），网格无关性 h=100→50 全局差 0.85%、有效区 2.19% 通过；C3D10 中节点线性化修复 `nonpositive jacobian`；`runtime/PVFluid` 已与 `src/PVFluid` 同步（v2.2，PVFluid 单测 77/77）；`PVUI.exe` 已用合并源码重编。
@@ -163,7 +183,7 @@
 
 ## ⚠️ 已知边界
 
-- 弯管功能已随包附带 `runtime/gmsh/gmsh.exe`，中文安装路径已适配（程序内部按 UTF-8 转宽字符启动 gmsh）；默认单弯管使用结构化 C3D8，不依赖 gmsh。
+- 弯管功能已随包附带 `runtime/gmsh/gmsh.exe`，中文安装路径/中文用户名/中文导出目录均已适配：gmsh 按 UTF-8 转宽字符启动，几何导出（`pipe_ui_model.inp/.bdf/.step`）走 `std::filesystem` 宽路径（OCC STEP 先写 ASCII 临时文件再复制到目标），CalculiX 暂存目录自动回退到 `%ProgramData%/PVStress/tmp` 等 ASCII 目录；默认单弯管使用结构化 C3D8，不依赖 gmsh。
 - 应力云图随流量变化：默认压力来源为“出口接外部环境”（p_in=Δp(Q)∝Q²），Q 从 2000 改到 3000 m³/h 时默认单弯管 max σ_vm 由 1.22 MPa 变为 2.74 MPa（p∝Q²，比值约 2.246）；泵扬程/高位槽/入口表压模式下入口压力恒定，V2-P0-01 起 5 号逐段压力按面心里程传入 4 号（`pressure_profile`），直管三通和直管沿 Z、含弯头时按主管中心线弧长插值，沿程压力梯度会体现在云图与端部轴向力中。
 - 若运行环境缺少内置 Python 或 CalculiX，压力计算会自动回退为 2 号界面预览算法（结果表中会标明“界面预览算法”），并提示求解器缺失。
 - 本可运行版已并入 `release/v1.0` 基线（集成自原 `feature/fastcae-integration` 分支）：3 号最新 FastCAE/FITK 网格（`PVGeometryFITKMesh`）、6 号最新 FastCAE/VTK 9.4 后处理（`PVVtkScene/PVVtkWidget`）与 5 号 PVFluid 最新整改版；源码在 `src/`。

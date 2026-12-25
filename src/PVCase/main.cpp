@@ -9,6 +9,7 @@
 #include <QVTKOpenGLNativeWidget.h>
 
 #include <cstdio>
+#include <cstring>
 
 #ifdef PV_WITH_FASTCAE
 #include "FITK_Kernel/FITKAppFramework/FITKAppFramework.h"
@@ -62,8 +63,45 @@ public:
 } // namespace
 #endif
 
+namespace {
+void printUsage()
+{
+    std::fputs(
+        "PVUI / PipeStress V2.0 - 压力管道应力分析工作台\n"
+        "用法: PVUI.exe [选项]\n"
+        "  --selftest            离屏自测：默认单弯管走完 压力->网格->求解->云图->导出\n"
+        "  --batch <spec.json>   批量导出：按 JSON 配置执行参数扫描并写出 batch_summary\n"
+        "  --help, -h            显示本帮助并退出\n"
+        "  --version             显示版本信息并退出\n"
+        "  -libinfo              显示版本与运行时信息并退出\n"
+        "环境变量（自测）: PV_SELFTEST_Q/T/L/H/EPS/DZ/MEDIUM/TEE/PATH/BENTTEE/INDEP/SWEEP/OPEN/COMBINED\n"
+        "                  PV_GMSH_EXE 指定 gmsh.exe；PV_WORK_DIR 指定 ASCII 工作目录\n"
+        "                  批量导出格式见 docs 接口规范 §5.6 与 dist/PV_UI_V1.2/README.md\n",
+        stdout);
+    std::fflush(stdout);
+}
+
+bool isHelpArg(const char *arg)
+{
+    return arg && (std::strcmp(arg, "--help") == 0 || std::strcmp(arg, "-h") == 0
+                   || std::strcmp(arg, "-?") == 0 || std::strcmp(arg, "/?") == 0);
+}
+}  // namespace
+
 int main(int argc, char *argv[])
 {
+    // FITK 会接管 --help/-libinfo 并忽略它们；在创建 QApplication/FITKApplication 之前直接处理。
+    for (int i = 1; i < argc; ++i) {
+        if (isHelpArg(argv[i])) {
+            printUsage();
+            return 0;
+        }
+        if (std::strcmp(argv[i], "--version") == 0 || std::strcmp(argv[i], "-libinfo") == 0) {
+            std::fputs("PVUI (PipeStress) 2.0  PVStress 2.0  runtime: Qt 5.14.2 / OCC / gmsh 4.5.4 / CalculiX 2.22\n", stdout);
+            std::fflush(stdout);
+            return 0;
+        }
+    }
     // 6 号 PVPostView 已迁移到 FastCAE 随附 VTK 9.4（QVTKOpenGLNativeWidget），
     // 必须在创建 QApplication/FITKApplication 之前设置默认 OpenGL 表面格式。
     QSurfaceFormat::setDefaultFormat(QVTKOpenGLNativeWidget::defaultFormat());
