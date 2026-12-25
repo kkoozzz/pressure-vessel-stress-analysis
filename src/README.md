@@ -82,7 +82,7 @@ C++ 合计 **377** 项（PVValidation 32 + PVGeometry 163 + FITK 14 + PVPostView
 | PVCase（PVUI） | 2 号 / 7 号联调 | ✅ V1.0 已联调 | 2 号 FastCAE 单页工作台；已链接 PVFluid（Python 桥）、PVGeometry、PVSolver、PVPostView、PVProject，详见 `05_软件开发成果/Version_V1.0/V1.0_版本说明.md` |
 | PVSolver / OperatorsModel | 4 号 | ✅ 已合入 | Python 求解链 + Qt 进程封装，真实 DN500 算例跑通，7 项 QtTest |
 | PVFluid | 5 号 | ✅ 已迁入并合入 | Python 纯标准库，逐段压力/汽蚀/外压，77 项 unittest |
-| PVPostView | 6 号 | ✅ 已合入 | FRD/CSV 读取、云图、路径线性化、曲线，87 项测试 |
+| PVPostView | 6 号 | ✅ 已合入 | FastCAE VTK 9.4 三维表面云图（通用 .msh/.inp 网格）、路径线性化、曲线，100 项测试 |
 | PVProject | 7 号 | ✅ 已合入 | HDF5 六组 + CSV/报告导出，61 项测试 |
 
 ## V1.0 集成联调补充（2026-12-23，7 号）
