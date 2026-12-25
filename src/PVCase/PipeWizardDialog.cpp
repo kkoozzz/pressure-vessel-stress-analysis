@@ -3245,6 +3245,36 @@ bool PipeWizardDialog::loadProjectFile(const QString &h5Path)
     return true;
 }
 
+bool PipeWizardDialog::exportReportContourPng(const QString &path, int componentIndex)
+{
+    if (m_resultCsvPath.isEmpty() || path.isEmpty())
+        return false;
+    QDir().mkpath(QFileInfo(path).absolutePath());
+    PVPostWindow temp;
+    temp.setEmbeddedMode(true);
+    temp.setHoopStressVisible(false);
+    temp.resize(1100, 760);
+    if (!temp.loadResultFile(m_resultCsvPath))
+        return false;
+    if (!m_modelInpPath.isEmpty() && QFileInfo::exists(m_modelInpPath))
+        temp.loadMeshFile(m_modelInpPath);
+    temp.setCurrentTab(0);
+    temp.setDisplay(componentIndex, 0, 0);
+    // 优先 VTK 三维表面云图；离屏/无 OpenGL 环境失败时回退纯 Qt 二维轴向剖面云图
+    bool ok = false;
+    temp.setAttribute(Qt::WA_DontShowOnScreen, true);
+    temp.show();
+    QCoreApplication::processEvents();
+    ok = temp.exportContourPng(path);
+    temp.hide();
+    if (!ok) {
+        ok = temp.exportContourPng2D(path, componentIndex);
+        appendLog(QStringLiteral("7 号导出：云图 %1 回退平面投影云图导出 %2")
+                      .arg(QFileInfo(path).fileName(), ok ? QStringLiteral("成功") : QStringLiteral("失败")));
+    }
+    return ok && QFileInfo::exists(path) && QFileInfo(path).size() > 0;
+}
+
 void PipeWizardDialog::onExport()
 {
     if (!m_solverDone || m_resultCsvPath.isEmpty()) {
@@ -3385,6 +3415,17 @@ void PipeWizardDialog::onExport()
     req.mesh.nodesPerElement = m_mesh.nodesPerElement;
     req.mesh.elementType = QString::fromStdString(m_mesh.elementType);
 
+    // 网格质量摘要（3 号 PV::MeshQualityReport）随工程写入 HDF5 与报告 §4.3
+    req.meshQualityAvailable = m_meshQualityChecked;
+    req.meshQualityPassed = m_meshQuality.passed;
+    req.meshQualityElementCount = m_meshQuality.elementCount > 0 ? m_meshQuality.elementCount
+                                                                 : int(m_mesh.elementCount());
+    req.meshQualityDegenerate = m_meshQuality.degenerate;
+    req.meshMinVolume = m_meshQuality.minVolume;
+    req.meshMaxAspectRatio = m_meshQuality.maxAspectRatio;
+    req.meshMaxSkewness = m_meshQuality.maxSkewness;
+    req.meshMinJacobian = m_meshQuality.minJacobian;
+
     req.solverVersion = QStringLiteral("ccx");
     req.analysisType = QStringLiteral("static_linear");
     req.finishedUtc = QDateTime::currentDateTimeUtc().toString(QStringLiteral("yyyy-MM-ddTHH:mm:ssZ"));
@@ -3404,6 +3445,15 @@ void PipeWizardDialog::onExport()
         rn.sigmaZ = n.sigmaZ;
         req.resultNodes.append(rn);
     }
+
+    // 报告 v2.0（B-020）：先离屏导出 σ_eq 与 |u| 云图 PNG，报告 §4.2 以相对路径嵌入
+    const QString contourEqPath = QDir(req.outputDir).filePath(req.jobName + QStringLiteral("_contour_sigma_eq.png"));
+    const QString contourDispPath = QDir(req.outputDir).filePath(req.jobName + QStringLiteral("_contour_disp.png"));
+    const bool contourEqOk = exportReportContourPng(contourEqPath, 0);
+    const bool contourDispOk = exportReportContourPng(contourDispPath, 3);
+    appendLog(QStringLiteral("7 号导出：云图 PNG σ_eq %1 / |u| %2")
+                  .arg(contourEqOk ? QStringLiteral("已生成") : QStringLiteral("未生成"),
+                       contourDispOk ? QStringLiteral("已生成") : QStringLiteral("未生成")));
 
     const PVApp::ExportOutcome outcome = PVApp::exportProject(req);
     if (!outcome.ok) {
@@ -3455,6 +3505,10 @@ void PipeWizardDialog::onExport()
             sf.write(QJsonDocument(uiState).toJson(QJsonDocument::Indented));
     }
     QStringList writtenFiles = outcome.writtenFiles;
+    if (contourEqOk && QFileInfo::exists(contourEqPath))
+        writtenFiles << contourEqPath;
+    if (contourDispOk && QFileInfo::exists(contourDispPath))
+        writtenFiles << contourDispPath;
     if (QFileInfo::exists(statePath))
         writtenFiles << statePath;
     appendLog(QStringLiteral("7 号 PVProject 导出完成（%1）：").arg(req.outputDir));

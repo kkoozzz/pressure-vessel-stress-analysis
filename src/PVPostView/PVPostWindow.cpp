@@ -1,5 +1,6 @@
 #include "PVPostWindow.h"
 
+#include "PVContourWidget.h"
 #include "PVCurveWidget.h"
 #include "PVFrdReader.h"
 #include "PVVtkWidget.h"
@@ -1133,6 +1134,22 @@ bool PVPostWindow::exportContourCsv(const QString &path)
     if (!m_result.valid())
         return false;
     return writeContourCsv(path, m_result.nodes, currentComponent()).ok();
+}
+
+bool PVPostWindow::exportContourPng2D(const QString &path, int componentIndex, int width,
+                                       int height)
+{
+    if (!m_result.valid())
+        return false;
+    const StressComponent comp = static_cast<StressComponent>(componentIndex);
+    ContourMap map = buildPlanarProjectionMap(m_result.nodes, comp);
+    if (!map.valid())
+        return false;
+    PVContourWidget widget;
+    widget.setMap(map,
+                  QStringLiteral("%1 — X-Z 平面投影云图（%2）").arg(componentLabel(comp), componentUnit(comp)),
+                  QStringLiteral("X (mm)"), QStringLiteral("Z (mm)"), componentUnit(comp));
+    return widget.savePng(path, width, height);
 }
 
 bool PVPostWindow::exportDeflectionCsv(const QString &path)

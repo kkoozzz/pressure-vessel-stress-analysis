@@ -16,6 +16,18 @@ bool PVMeshAdaptor::writeData(H5::Group &group, ProjectIoResult &res)
     writeStringAttr(group, "element_type", d.elementType, 32);
     writeIntAttr(group, "nodes_per_element", d.nodesPerElement);
 
+    // 网格质量摘要（V2-P0-06；旧文件无此组属性时读取回退 available=false）
+    writeIntAttr(group, "quality_available", d.quality.available ? 1 : 0);
+    if (d.quality.available) {
+        writeIntAttr(group, "quality_passed", d.quality.passed ? 1 : 0);
+        writeIntAttr(group, "quality_element_count", d.quality.elementCount);
+        writeIntAttr(group, "quality_degenerate", d.quality.degenerate);
+        writeDoubleAttr(group, "quality_min_volume", d.quality.minVolume);
+        writeDoubleAttr(group, "quality_max_aspect_ratio", d.quality.maxAspectRatio);
+        writeDoubleAttr(group, "quality_max_skewness", d.quality.maxSkewness);
+        writeDoubleAttr(group, "quality_min_jacobian", d.quality.minJacobian);
+    }
+
     if (!d.nodes.isEmpty())
         writeDoubleDataset2D(group, "nodes", d.nodes, d.nodeCount(), 3);
     if (!d.nodeIds.isEmpty())
@@ -45,6 +57,20 @@ bool PVMeshAdaptor::readData(const H5::Group &group, ProjectIoResult &res)
         d.elementType = type;
     if (!readIntAttr(group, "nodes_per_element", &d.nodesPerElement))
         d.nodesPerElement = (d.elementType == QLatin1String("C3D10")) ? 10 : 8;
+
+    int qualityAvailable = 0;
+    if (readIntAttr(group, "quality_available", &qualityAvailable) && qualityAvailable != 0) {
+        d.quality.available = true;
+        int passed = 0;
+        readIntAttr(group, "quality_passed", &passed);
+        d.quality.passed = (passed != 0);
+        readIntAttr(group, "quality_element_count", &d.quality.elementCount);
+        readIntAttr(group, "quality_degenerate", &d.quality.degenerate);
+        readDoubleAttr(group, "quality_min_volume", &d.quality.minVolume);
+        readDoubleAttr(group, "quality_max_aspect_ratio", &d.quality.maxAspectRatio);
+        readDoubleAttr(group, "quality_max_skewness", &d.quality.maxSkewness);
+        readDoubleAttr(group, "quality_min_jacobian", &d.quality.minJacobian);
+    }
 
     int rows = 0;
     int cols = 0;

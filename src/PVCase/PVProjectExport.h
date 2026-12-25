@@ -79,6 +79,16 @@ struct ExportRequest {
     // 网格
     ExportMesh mesh;
 
+    // 网格质量摘要（3 号 PV::MeshQualityReport；报告 v2.0 §4.3 网格质量表，V2-P0-06）
+    bool meshQualityAvailable = false;
+    bool meshQualityPassed = false;
+    int meshQualityElementCount = 0;
+    int meshQualityDegenerate = 0;
+    double meshMinVolume = 0.0;
+    double meshMaxAspectRatio = 0.0;
+    double meshMaxSkewness = 0.0;
+    double meshMinJacobian = 0.0;
+
     // 结果
     QString solverVersion;
     QString analysisType = QStringLiteral("static_linear");

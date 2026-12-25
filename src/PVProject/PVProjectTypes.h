@@ -55,11 +55,24 @@ struct GeometryData {
 
 // ---------------- /mesh（§5.1 / §5.4，C3D8 面号约定） ----------------
 
+// 网格质量摘要（V2-P0-06 报告 v2.0 网格质量表；对应 3 号 PV::MeshQualityReport）
+struct MeshQualityData {
+    bool available = false; // 界面是否已执行质量检查
+    bool passed = false;    // 硬门槛是否通过（§3.4）
+    int elementCount = 0;
+    int degenerate = 0;        // 体积/Jacobian ≤ 0 的单元数（硬条件 = 0）
+    double minVolume = 0.0;    // mm^3
+    double maxAspectRatio = 0.0;
+    double maxSkewness = 0.0;  // 四面体偏斜度；C3D8 不适用记 0
+    double minJacobian = 0.0;
+};
+
 struct MeshData {
     double h_mm = 0.0; // 壁厚方向径向尺寸（Q-10）
     int radialLayers = 0;
     QString elementType = QStringLiteral("C3D8");
     int nodesPerElement = 8; // C3D4/C3D8/C3D10
+    MeshQualityData quality;
 
     QVector<double> nodes;      // 3N：x,y,z 行序 = 求解器节点序号
     QVector<int> nodeIds;       // N：节点号（1 起）

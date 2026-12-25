@@ -83,6 +83,14 @@ ExportOutcome exportProject(const ExportRequest &req)
     d.mesh.elementIds = req.mesh.elementIds;
     d.mesh.innerFaces = req.mesh.innerFaces;
     d.mesh.endFaces = req.mesh.endFaces;
+    d.mesh.quality.available = req.meshQualityAvailable;
+    d.mesh.quality.passed = req.meshQualityPassed;
+    d.mesh.quality.elementCount = req.meshQualityElementCount;
+    d.mesh.quality.degenerate = req.meshQualityDegenerate;
+    d.mesh.quality.minVolume = req.meshMinVolume;
+    d.mesh.quality.maxAspectRatio = req.meshMaxAspectRatio;
+    d.mesh.quality.maxSkewness = req.meshMaxSkewness;
+    d.mesh.quality.minJacobian = req.meshMinJacobian;
 
     // /material
     d.material.name = req.materialName.isEmpty() ? QStringLiteral("自定义") : req.materialName;
