@@ -16,7 +16,7 @@
 
 ## 项目管理与过程文档（docs/management/）
 
-[项目计划.md](management/项目计划.md)、[质量计划.md](management/质量计划.md)、[协作规范.md](management/协作规范.md)、[环境与构建.md](management/环境与构建.md)、[交叉测试方案.md](management/交叉测试方案.md)、[课程要求符合性检查.md](management/课程要求符合性检查.md)、[项目概览-原README.md](management/项目概览-原README.md)
+[项目计划.md](management/项目计划.md)、[质量计划.md](management/质量计划.md)、[协作规范.md](management/协作规范.md)、[环境与构建.md](management/环境与构建.md)、[交叉测试方案.md](management/交叉测试方案.md)、[课程要求符合性检查.md](management/课程要求符合性检查.md)、[项目概览-原README.md](management/项目概览-原README.md)、[最终交付交接清单.md](management/最终交付交接清单.md)
 
 ## 工程目录与测试证据
 
