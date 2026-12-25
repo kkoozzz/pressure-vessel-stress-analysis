@@ -1,0 +1,30 @@
+同步时间: 2026-12-25 14:34:21 CST
+文件数: 26
+不一致: []
+
+fdae06c0c9db150c  .gitignore
+ae6666ec261b4f73  README.md
+2dd3e5c17c2f0684  benchmark_dn500.py
+3417025e3c8e1209  data/liquids/crude_oil.json
+838cb52506a4782f  data/liquids/diesel_0.json
+2e89fa8cda885021  data/liquids/gasoline_92.json
+aab7d4f30459751e  data/liquids/glycol_50.json
+180589b5c25cea51  data/liquids/heat_transfer_oil.json
+7e4e66e02a777287  data/liquids/hydraulic_oil_hl46.json
+20ca92e4118bd923  data/liquids/seawater.json
+c837fd1e5d1de363  data/liquids/water.json
+43b86c40e04234b1  data/local_losses.json
+734814c6149c18e7  demo_cavitation_check.py
+92c3cc0435976805  demo_fluid_library.py
+296522f702f1fa50  demo_pressure_solver.py
+7304bcfc320d591d  fluid_pressure/__init__.py
+a4324b3ad4d366a9  fluid_pressure/cavitation_check.py
+324d964a6e3cc620  fluid_pressure/fluid_library.py
+9e48123433fc0de8  fluid_pressure/pressure_solver.py
+8ead3645ef344c68  pvfluid_bridge.py
+a0522014df6f7d8c  tests/test_benchmark_dn500.py
+61bf1cfed9467a90  tests/test_cavitation_check.py
+6275f29f162a78de  tests/test_fluid_library.py
+7e60a3bcb04e6fb5  tests/test_interface_csv.py
+7a28788ea373c1fb  tests/test_liquids_data.py
+f330bfa12375ccaa  tests/test_pressure_solver.py

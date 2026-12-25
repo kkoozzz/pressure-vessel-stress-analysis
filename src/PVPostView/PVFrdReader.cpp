@@ -22,11 +22,27 @@ PostStatus makeCorrupt(const QString &detail)
 
 void accumulateMaxima(PostResultSet &result)
 {
+    if (result.nodes.isEmpty())
+        return;
+    if (result.hasPrincipal) {
+        // 主应力可为负（三向受压），不能用 0 初始化最大值
+        const NodeResult &first = result.nodes.first();
+        result.maxSigma1 = first.sigma1;
+        result.maxSigma2 = first.sigma2;
+        result.maxSigma3 = first.sigma3;
+    }
     for (const NodeResult &n : result.nodes) {
         result.maxSigmaEq = std::max(result.maxSigmaEq, n.sigmaEq);
         result.maxSigmaTheta = std::max(result.maxSigmaTheta, n.sigmaTheta);
         result.maxSigmaZ = std::max(result.maxSigmaZ, n.sigmaZ);
         result.maxDisplacement = std::max(result.maxDisplacement, n.displacement());
+        if (result.hasPrincipal) {
+            result.maxSigma1 = std::max(result.maxSigma1, n.sigma1);
+            result.maxSigma2 = std::max(result.maxSigma2, n.sigma2);
+            result.maxSigma3 = std::max(result.maxSigma3, n.sigma3);
+        }
+        if (result.hasReaction)
+            result.maxReaction = std::max(result.maxReaction, n.reactionMagnitude());
     }
 }
 
@@ -266,11 +282,15 @@ PostStatus readFrdFile(const QString &path, PostResultSet &out)
         if (!std::isfinite(n.sigmaTheta) || !std::isfinite(n.sigmaZ) || !std::isfinite(n.sigmaEq)
             || !std::isfinite(n.displacement()))
             return makeCorrupt(QStringLiteral("节点 %1 的计算结果非有限值").arg(id));
+        if (!principalStressesFromTensor(n.sxx, n.syy, n.szz, n.sxy, n.syz, n.szx,
+                                         n.sigma1, n.sigma2, n.sigma3))
+            return makeCorrupt(QStringLiteral("节点 %1 的主应力计算失败").arg(id));
         result.nodes.append(n);
     }
 
     if (result.nodes.isEmpty())
         return makeCorrupt(QStringLiteral("结果中没有任何节点"));
+    result.hasPrincipal = true;
     accumulateMaxima(result);
     out = result;
     return PostStatus::success();
@@ -305,8 +325,12 @@ PostStatus readResultCsvFile(const QString &path, PostResultSet &out)
 
     const QStringList header = lines.at(li).trimmed().split(QLatin1Char(','));
     QHash<QString, int> col;
-    for (int i = 0; i < header.size(); ++i)
-        col.insert(header.at(i).trimmed(), i);
+    QHash<QString, int> colLower;
+    for (int i = 0; i < header.size(); ++i) {
+        const QString name = header.at(i).trimmed();
+        col.insert(name, i);
+        colLower.insert(name.toLower(), i);
+    }
 
     const QStringList required{
         QStringLiteral("node_id"), QStringLiteral("x_mm"), QStringLiteral("y_mm"), QStringLiteral("z_mm"),
@@ -317,12 +341,56 @@ PostStatus readResultCsvFile(const QString &path, PostResultSet &out)
             return makeCorrupt(QStringLiteral("CSV 缺少列 %1：%2").arg(name, info.fileName()));
     }
 
+    // V2-P0-03 新增字段（按列名兼容读取；大小写不敏感；旧 10 列 CSV 保持可用）
+    auto lowerIndex = [&colLower](std::initializer_list<const char *> names) -> int {
+        for (const char *name : names) {
+            const auto it = colLower.constFind(QString::fromLatin1(name).toLower());
+            if (it != colLower.constEnd())
+                return it.value();
+        }
+        return -1;
+    };
+    const int iS1 = lowerIndex({"sigma_1_mpa", "sigma_1", "sigma1_mpa", "sigma1"});
+    const int iS2 = lowerIndex({"sigma_2_mpa", "sigma_2", "sigma2_mpa", "sigma2"});
+    const int iS3 = lowerIndex({"sigma_3_mpa", "sigma_3", "sigma3_mpa", "sigma3"});
+    const int principalCols = (iS1 >= 0 ? 1 : 0) + (iS2 >= 0 ? 1 : 0) + (iS3 >= 0 ? 1 : 0);
+    if (principalCols != 0 && principalCols != 3)
+        return makeCorrupt(QStringLiteral("CSV 主应力列不完整（需同时提供 sigma_1/2/3_MPa）：%1")
+                               .arg(info.fileName()));
+    const bool hasPrincipalColumns = (principalCols == 3);
+
+    const int iRfx = lowerIndex({"rf_x_n", "rf_x", "rfx_n", "rfx"});
+    const int iRfy = lowerIndex({"rf_y_n", "rf_y", "rfy_n", "rfy"});
+    const int iRfz = lowerIndex({"rf_z_n", "rf_z", "rfz_n", "rfz"});
+    const int reactionCols = (iRfx >= 0 ? 1 : 0) + (iRfy >= 0 ? 1 : 0) + (iRfz >= 0 ? 1 : 0);
+    if (reactionCols != 0 && reactionCols != 3)
+        return makeCorrupt(QStringLiteral("CSV 支座反力列不完整（需同时提供 RF_x/y/z_N）：%1")
+                               .arg(info.fileName()));
+    const bool hasReactionColumns = (reactionCols == 3);
+
+    const int iThetaApp = lowerIndex({"sigma_theta_applicable"});
+    const int tensorIdx[6] = {
+        colLower.value(QStringLiteral("sxx_mpa"), -1), colLower.value(QStringLiteral("syy_mpa"), -1),
+        colLower.value(QStringLiteral("szz_mpa"), -1), colLower.value(QStringLiteral("sxy_mpa"), -1),
+        colLower.value(QStringLiteral("syz_mpa"), -1), colLower.value(QStringLiteral("szx_mpa"), -1)};
+    bool tensorAny = false;
+    bool tensorAll = true;
+    for (int idx : tensorIdx) {
+        tensorAny = tensorAny || idx >= 0;
+        tensorAll = tensorAll && idx >= 0;
+    }
+    if (tensorAny && !tensorAll)
+        return makeCorrupt(QStringLiteral("CSV 应力张量列不完整（需同时提供 sxx..szx_MPa）：%1")
+                               .arg(info.fileName()));
+
     PostResultSet result;
     result.sourcePath = path;
     result.jobName = info.completeBaseName();
     if (result.jobName.startsWith(QLatin1String("result_")))
         result.jobName = result.jobName.mid(7);
 
+    bool thetaColumnSeen = false;
+    bool anyThetaApplicable = false;
     QSet<int> seen;
     for (++li; li < lines.size(); ++li) {
         const QString ln = lines.at(li).trimmed();
@@ -332,13 +400,20 @@ PostStatus readResultCsvFile(const QString &path, PostResultSet &out)
         if (f.size() < header.size())
             return makeCorrupt(QStringLiteral("CSV 第 %1 行列数不足").arg(li + 1));
 
-        auto readDouble = [&](const QString &name, bool &ok) -> double {
-            const QString text = f.at(col.value(name)).trimmed();
+        auto readAt = [&](int index, bool &ok) -> double {
+            if (index < 0 || index >= f.size()) {
+                ok = false;
+                return 0.0;
+            }
+            const QString text = f.at(index).trimmed();
             bool good = false;
             const double v = text.toDouble(&good);
             if (!good || !std::isfinite(v))
                 ok = false;
             return v;
+        };
+        auto readDouble = [&](const QString &name, bool &ok) -> double {
+            return readAt(col.value(name), ok);
         };
 
         bool ok = true;
@@ -359,21 +434,69 @@ PostStatus readResultCsvFile(const QString &path, PostResultSet &out)
         if (!ok)
             return makeCorrupt(QStringLiteral("CSV 第 %1 行含无效数值").arg(li + 1));
 
-        if (col.contains(QStringLiteral("sxx_MPa"))) {
-            bool okAll = true;
-            n.sxx = readDouble(QStringLiteral("sxx_MPa"), okAll);
-            n.syy = readDouble(QStringLiteral("syy_MPa"), okAll);
-            n.szz = readDouble(QStringLiteral("szz_MPa"), okAll);
-            n.sxy = readDouble(QStringLiteral("sxy_MPa"), okAll);
-            n.syz = readDouble(QStringLiteral("syz_MPa"), okAll);
-            n.szx = readDouble(QStringLiteral("szx_MPa"), okAll);
-            if (!okAll)
+        if (tensorAll) {
+            bool okTensor = true;
+            n.sxx = readAt(tensorIdx[0], okTensor);
+            n.syy = readAt(tensorIdx[1], okTensor);
+            n.szz = readAt(tensorIdx[2], okTensor);
+            n.sxy = readAt(tensorIdx[3], okTensor);
+            n.syz = readAt(tensorIdx[4], okTensor);
+            n.szx = readAt(tensorIdx[5], okTensor);
+            if (!okTensor)
                 return makeCorrupt(QStringLiteral("CSV 第 %1 行应力张量列无效").arg(li + 1));
+        }
+
+        if (hasPrincipalColumns) {
+            bool okP = true;
+            n.sigma1 = readAt(iS1, okP);
+            n.sigma2 = readAt(iS2, okP);
+            n.sigma3 = readAt(iS3, okP);
+            if (!okP)
+                return makeCorrupt(QStringLiteral("CSV 第 %1 行主应力列无效").arg(li + 1));
+            result.hasPrincipal = true;
+        } else if (tensorAll) {
+            if (!principalStressesFromTensor(n.sxx, n.syy, n.szz, n.sxy, n.syz, n.szx,
+                                             n.sigma1, n.sigma2, n.sigma3))
+                return makeCorrupt(QStringLiteral("CSV 第 %1 行主应力计算失败").arg(li + 1));
+            result.hasPrincipal = true;
+        }
+
+        if (hasReactionColumns) {
+            bool okR = true;
+            n.rfx = readAt(iRfx, okR);
+            n.rfy = readAt(iRfy, okR);
+            n.rfz = readAt(iRfz, okR);
+            if (!okR)
+                return makeCorrupt(QStringLiteral("CSV 第 %1 行支座反力列无效").arg(li + 1));
+            result.hasReaction = true;
+        }
+
+        if (iThetaApp >= 0) {
+            const QString txt = f.at(iThetaApp).trimmed().toLower();
+            bool applicable = true;
+            if (txt == QLatin1String("0") || txt == QLatin1String("false") || txt == QLatin1String("no")) {
+                applicable = false;
+            } else if (txt == QLatin1String("1") || txt == QLatin1String("true")
+                       || txt == QLatin1String("yes")) {
+                applicable = true;
+            } else {
+                bool okNum = false;
+                const double v = txt.toDouble(&okNum);
+                if (!okNum || !std::isfinite(v))
+                    return makeCorrupt(QStringLiteral("CSV 第 %1 行 sigma_theta_applicable 无效").arg(li + 1));
+                applicable = (v != 0.0);
+            }
+            n.sigmaThetaApplicable = applicable;
+            thetaColumnSeen = true;
+            anyThetaApplicable = anyThetaApplicable || applicable;
         }
 
         seen.insert(n.nodeId);
         result.nodes.append(n);
     }
+
+    if (thetaColumnSeen)
+        result.sigmaThetaApplicable = anyThetaApplicable;
 
     if (result.nodes.isEmpty())
         return makeCorrupt(QStringLiteral("CSV 没有节点数据：%1").arg(info.fileName()));

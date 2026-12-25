@@ -1,7 +1,12 @@
 #include "PVVtkWidget.h"
 
+#include <vtkCallbackCommand.h>
+#include <vtkCellPicker.h>
+#include <vtkCommand.h>
 #include <vtkGenericOpenGLRenderWindow.h>
+#include <vtkNew.h>
 #include <vtkRenderer.h>
+#include <vtkRenderWindowInteractor.h>
 
 namespace PV {
 
@@ -9,6 +14,16 @@ PVVtkWidget::PVVtkWidget(QWidget *parent)
     : QVTKOpenGLNativeWidget(parent)
 {
     setMinimumSize(480, 360);
+}
+
+PVVtkWidget::~PVVtkWidget()
+{
+    if (m_pickCommand) {
+        if (vtkRenderWindowInteractor *iren = interactor())
+            iren->RemoveObserver(m_pickCommand);
+        m_pickCommand->Delete();
+        m_pickCommand = nullptr;
+    }
 }
 
 void PVVtkWidget::ensureRendererAttached()
@@ -90,6 +105,82 @@ int PVVtkWidget::surfacePoints() const
 int PVVtkWidget::surfaceCells() const
 {
     return m_scene.surfaceCells();
+}
+
+void PVVtkWidget::setWarp(bool enabled, double scale)
+{
+    m_scene.setWarp(enabled, scale);
+}
+
+void PVVtkWidget::setSlicePlane(bool enabled, int axis, double fraction)
+{
+    m_scene.setSlicePlane(enabled, axis, fraction);
+    if (m_hasScene) {
+        if (vtkRenderWindow *win = renderWindow())
+            win->Render();
+    }
+}
+
+void PVVtkWidget::ensureProbeObserver()
+{
+    if (m_pickCommand)
+        return;
+    vtkRenderWindowInteractor *iren = interactor();
+    if (!iren)
+        return;
+    m_pickCommand = vtkCallbackCommand::New();
+    m_pickCommand->SetClientData(this);
+    m_pickCommand->SetCallback(&PVVtkWidget::onLeftButtonPress);
+    iren->AddObserver(vtkCommand::LeftButtonPressEvent, m_pickCommand);
+}
+
+void PVVtkWidget::onLeftButtonPress(vtkObject *, unsigned long, void *clientData, void *)
+{
+    auto *self = static_cast<PVVtkWidget *>(clientData);
+    if (!self || !self->m_probeMode || !self->m_hasScene)
+        return;
+    self->handleProbePick();
+}
+
+void PVVtkWidget::handleProbePick()
+{
+    vtkRenderWindowInteractor *iren = interactor();
+    if (!iren || !m_scene.renderer())
+        return;
+    const int *pos = iren->GetEventPosition();
+    if (!pos)
+        return;
+    vtkNew<vtkCellPicker> picker;
+    picker->SetTolerance(0.002);
+    if (!picker->Pick(pos[0], pos[1], 0.0, m_scene.renderer()))
+        return;
+    double p[3] = {0.0, 0.0, 0.0};
+    picker->GetPickPosition(p);
+    ProbeResult pr;
+    if (m_scene.probeNearest(p[0], p[1], p[2], pr) && m_probeCallback)
+        m_probeCallback(pr);
+}
+
+void PVVtkWidget::setProbeMode(bool on)
+{
+    m_probeMode = on;
+    if (on)
+        ensureProbeObserver();
+}
+
+bool PVVtkWidget::probeMode() const
+{
+    return m_probeMode;
+}
+
+void PVVtkWidget::setProbeCallback(std::function<void(const ProbeResult &)> callback)
+{
+    m_probeCallback = std::move(callback);
+}
+
+bool PVVtkWidget::probeByNodeId(int nodeId, ProbeResult &out) const
+{
+    return m_scene.probeByNodeId(nodeId, out);
 }
 
 } // namespace PV

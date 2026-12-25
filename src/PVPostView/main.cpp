@@ -18,6 +18,8 @@
 #include <vtkRenderWindow.h>
 #include <vtkSmartPointer.h>
 
+#include <algorithm>
+
 using namespace PV;
 
 static void printLine(const QString &line)
@@ -36,6 +38,24 @@ static StressComponent componentFromKey(const QString &key)
         return StressComponent::SigmaZ;
     if (key == QLatin1String("displacement") || key == QLatin1String("disp"))
         return StressComponent::Displacement;
+    if (key == QLatin1String("sigma_1") || key == QLatin1String("sigma1"))
+        return StressComponent::Sigma1;
+    if (key == QLatin1String("sigma_2") || key == QLatin1String("sigma2"))
+        return StressComponent::Sigma2;
+    if (key == QLatin1String("sigma_3") || key == QLatin1String("sigma3"))
+        return StressComponent::Sigma3;
+    if (key == QLatin1String("u_x") || key == QLatin1String("ux"))
+        return StressComponent::Ux;
+    if (key == QLatin1String("u_y") || key == QLatin1String("uy"))
+        return StressComponent::Uy;
+    if (key == QLatin1String("u_z") || key == QLatin1String("uz"))
+        return StressComponent::Uz;
+    if (key == QLatin1String("rf_x") || key == QLatin1String("rfx"))
+        return StressComponent::RFx;
+    if (key == QLatin1String("rf_y") || key == QLatin1String("rfy"))
+        return StressComponent::RFy;
+    if (key == QLatin1String("rf_z") || key == QLatin1String("rfz"))
+        return StressComponent::RFz;
     return StressComponent::SigmaEq;
 }
 
@@ -81,10 +101,17 @@ static void printUsage()
         "用法：\n"
         "  PVPostViewDemo.exe [<result.frd|result_<job>.csv>] [--mesh <mesh.msh|mesh.inp>]\n"
         "                     [--pressure <pressure_<job>.csv>]\n"
-        "                     [--component sigma_eq|sigma_theta|sigma_z|displacement]\n"
+        "                     [--component sigma_eq|sigma_theta|sigma_z|displacement|sigma_1|sigma_2|sigma_3|u_x|u_y|u_z|rf_x|rf_y|rf_z]\n"
         "                     [--view iso|axial|radial] [--palette rainbow|bwr|gray]\n"
+        "                     [--warp <倍数>] [--slice <x|y|z>:<百分比>] [--probe-node <节点号>]\n"
+        "                     [--path \"x0,y0,z0,x1,y1,z1\"]\n"
         "  无 --export-dir：打开图形界面（VTK 渲染窗口）；有 --export-dir：离屏导出 PNG/CSV 后退出。\n"
-        "  --export-dir <dir>  导出 VTK 三维表面云图 PNG、挠度曲线 CSV、线性化 CSV（有压力文件时含压降曲线）\n"
+        "  --export-dir <dir>  导出 VTK 三维表面云图 PNG、云图节点值 CSV、挠度 CSV、线性化 CSV\n"
+        "                      （有 --path 时额外导出任意路径线性化 CSV；有压力文件时含压降曲线）\n"
+        "  --warp <倍数>       变形放大显示倍数（仅显示，默认 100）\n"
+        "  --slice <轴:百分比> 剖切，例如 z:50 或 x:30\n"
+        "  --probe-node <id>   按节点号输出一次探针读数\n"
+        "  --path <6 个数>     任意起止点路径线性化：x0,y0,z0,x1,y1,z1（mm）\n"
         "  --shot <png>        打开界面加载结果后抓取窗口截图并退出（文档留证用）"));
 }
 
@@ -103,6 +130,12 @@ int main(int argc, char *argv[])
     QString paletteKey = QStringLiteral("rainbow");
     QString shotPath;
     int shotTab = 0;
+    bool warpSet = false;
+    double warpScale = 100.0;
+    int sliceAxis = -1;
+    double sliceFraction = 0.5;
+    int probeNodeId = -1;
+    QString pathSpec;
 
     const QStringList args = app.arguments();
     for (int i = 1; i < args.size(); ++i) {
@@ -128,7 +161,34 @@ int main(int argc, char *argv[])
             viewKey = next();
         else if (a == QLatin1String("--palette"))
             paletteKey = next();
-        else if (a == QLatin1String("--help") || a == QLatin1String("-h")) {
+        else if (a == QLatin1String("--warp")) {
+            bool okW = false;
+            const double v = next().toDouble(&okW);
+            if (okW && v > 0.0) {
+                warpSet = true;
+                warpScale = v;
+            }
+        } else if (a == QLatin1String("--slice")) {
+            const QStringList parts = next().toLower().split(QLatin1Char(':'));
+            if (parts.size() == 2) {
+                const QString ax = parts.at(0).trimmed();
+                sliceAxis = ax == QLatin1String("x") ? 0 : (ax == QLatin1String("y") ? 1 : 2);
+                bool okF = false;
+                double f = parts.at(1).toDouble(&okF);
+                if (okF) {
+                    if (f > 1.0)
+                        f /= 100.0;
+                    sliceFraction = std::max(0.0, std::min(1.0, f));
+                }
+            }
+        } else if (a == QLatin1String("--probe-node")) {
+            bool okP = false;
+            const int v = next().toInt(&okP);
+            if (okP && v > 0)
+                probeNodeId = v;
+        } else if (a == QLatin1String("--path")) {
+            pathSpec = next();
+        } else if (a == QLatin1String("--help") || a == QLatin1String("-h")) {
             printUsage();
             return 0;
         } else if (!a.startsWith(QLatin1String("--")) && resultPath.isEmpty()) {
@@ -180,6 +240,10 @@ int main(int argc, char *argv[])
         const ColorPalette palette = paletteFromKey(paletteKey);
 
         PVVtkScene scene;
+        if (warpSet)
+            scene.setWarp(true, warpScale);
+        if (sliceAxis >= 0)
+            scene.setSlicePlane(true, sliceAxis, sliceFraction);
         QString err;
         const bool built = scene.build(rs, mesh, comp, palette, true, 0.0, 1.0, false, true, &err);
         if (!built) {
@@ -194,6 +258,39 @@ int main(int argc, char *argv[])
                       .arg(scene.scalarMin(), 0, 'g', 6)
                       .arg(scene.scalarMax(), 0, 'g', 6)
                       .arg(componentUnit(comp)));
+        if (probeNodeId > 0) {
+            ProbeResult pr;
+            if (scene.probeByNodeId(probeNodeId, pr)) {
+                printLine(QStringLiteral("probe: node=%1, component=%2, value=%3 %4, xyz=(%5, %6, %7) mm")
+                              .arg(pr.nodeId)
+                              .arg(PV::componentKey(pr.component))
+                              .arg(pr.value, 0, 'f', 8)
+                              .arg(componentUnit(pr.component))
+                              .arg(pr.x, 0, 'f', 3)
+                              .arg(pr.y, 0, 'f', 3)
+                              .arg(pr.z, 0, 'f', 3));
+            } else {
+                printLine(QStringLiteral("错误：探针节点 %1 不存在").arg(probeNodeId));
+                return 5;
+            }
+        }
+        if (warpSet || sliceAxis >= 0) {
+            double b[6] = {0, 0, 0, 0, 0, 0};
+            if (scene.bounds(b)) {
+                printLine(QStringLiteral("display-bounds: warp=%1 slice=%2 bounds=[%3,%4,%5 ~ %6,%7,%8] mm")
+                              .arg(warpSet ? QStringLiteral("x%1").arg(warpScale, 0, 'f', 1)
+                                           : QStringLiteral("off"))
+                              .arg(sliceAxis >= 0
+                                       ? QStringLiteral("%1@%2%")
+                                             .arg(sliceAxis == 0 ? QStringLiteral("X")
+                                                                 : (sliceAxis == 1 ? QStringLiteral("Y")
+                                                                                   : QStringLiteral("Z")))
+                                             .arg(sliceFraction * 100.0, 0, 'f', 0)
+                                       : QStringLiteral("off"))
+                              .arg(b[0], 0, 'f', 2).arg(b[1], 0, 'f', 2).arg(b[2], 0, 'f', 2)
+                              .arg(b[3], 0, 'f', 2).arg(b[4], 0, 'f', 2).arg(b[5], 0, 'f', 2));
+            }
+        }
 
         vtkSmartPointer<vtkRenderWindow> renderWindow = vtkSmartPointer<vtkRenderWindow>::New();
         renderWindow->SetOffScreenRendering(1);
@@ -208,6 +305,55 @@ int main(int argc, char *argv[])
             return 3;
         }
         printLine(QStringLiteral("exported: %1").arg(pngPath));
+
+        // 云图节点值 CSV（V2-P1-04）
+        const QString contourCsvPath = QDir(exportDir).filePath(
+            QStringLiteral("%1_contour_%2.csv").arg(job, componentKey));
+        if (writeContourCsv(contourCsvPath, rs.nodes, comp).ok())
+            printLine(QStringLiteral("exported: %1").arg(contourCsvPath));
+        else
+            printLine(QStringLiteral("错误：云图节点值 CSV 导出失败"));
+
+        // 任意起止点路径线性化（可选）
+        if (!pathSpec.isEmpty()) {
+            const QStringList nums = pathSpec.split(QLatin1Char(','), Qt::SkipEmptyParts);
+            bool okPath = nums.size() == 6;
+            double c[6] = {0, 0, 0, 0, 0, 0};
+            if (okPath) {
+                for (int i = 0; i < 6; ++i) {
+                    bool okOne = false;
+                    c[i] = nums.at(i).trimmed().toDouble(&okOne);
+                    okPath = okPath && okOne;
+                }
+            }
+            if (!okPath) {
+                printLine(QStringLiteral("错误：--path 需要 6 个逗号分隔坐标 x0,y0,z0,x1,y1,z1"));
+                return 5;
+            }
+            const PathLinearizationResult pr =
+                linearizeAlongPath(rs.nodes, comp, c[0], c[1], c[2], c[3], c[4], c[5], 21);
+            if (!pr.valid) {
+                printLine(QStringLiteral("错误：任意路径线性化失败：%1").arg(pr.error));
+                return 5;
+            }
+            const QString pathCsvPath = QDir(exportDir).filePath(
+                QStringLiteral("%1_path_%2.csv").arg(job, componentKey));
+            if (!writePathLinearizationCsv(pathCsvPath, pr).ok()) {
+                printLine(QStringLiteral("错误：任意路径线性化 CSV 导出失败"));
+                return 5;
+            }
+            printLine(QStringLiteral("exported: %1").arg(pathCsvPath));
+            printLine(QStringLiteral("path: L=%1 mm, sigma_m=%2 %8, sigma_b=%3 %8, sigma_peak=%4 %8, "
+                                     "fit=[%5, %6] %8, samples=%7")
+                          .arg(pr.length, 0, 'f', 3)
+                          .arg(pr.sigmaMembrane, 0, 'f', 4)
+                          .arg(pr.sigmaBending, 0, 'f', 4)
+                          .arg(pr.sigmaPeak, 0, 'f', 4)
+                          .arg(pr.sigmaStartFit, 0, 'f', 4)
+                          .arg(pr.sigmaEndFit, 0, 'f', 4)
+                          .arg(pr.sampleCount)
+                          .arg(componentUnit(comp)));
+        }
 
         // 挠度沿管轴 CSV
         const QVector<QPointF> defl = deflectionAlongAxis(rs.nodes);
@@ -276,6 +422,23 @@ int main(int argc, char *argv[])
         window.loadPressureFile(pressurePath);
     window.setDisplay(componentIndexFromKey(componentKey), viewIndex,
                       paletteKey == QLatin1String("bwr") ? 1 : (paletteKey == QLatin1String("gray") ? 2 : 0));
+    if (warpSet)
+        window.setWarp(true, warpScale);
+    if (sliceAxis >= 0)
+        window.setSlice(true, sliceAxis, sliceFraction);
+    if (probeNodeId > 0) {
+        ProbeResult pr;
+        if (window.probeNode(probeNodeId, pr)) {
+            printLine(QStringLiteral("probe: node=%1, component=%2, value=%3 %4, xyz=(%5, %6, %7) mm")
+                          .arg(pr.nodeId)
+                          .arg(PV::componentKey(pr.component))
+                          .arg(pr.value, 0, 'f', 8)
+                          .arg(componentUnit(pr.component))
+                          .arg(pr.x, 0, 'f', 3)
+                          .arg(pr.y, 0, 'f', 3)
+                          .arg(pr.z, 0, 'f', 3));
+        }
+    }
     window.setCurrentTab(shotTab);
     window.show();
     if (!shotPath.isEmpty()) {
