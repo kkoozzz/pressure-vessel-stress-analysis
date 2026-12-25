@@ -1,5 +1,13 @@
 # 变更记录
 
+## V2.0 开发线更新 — 2026-12-25（同步 develop 最终集成、gmsh 启动加固与最终包重建）
+
+- 集成：`feature/member7-b017-b021-b023` 合并 `origin/develop` `47464ef`（1 号 PVValidation 校验扩展与 T-011b、2 号界面参数扫描修复 / E006/E007 提示 / 临时目录按进程 PID 隔离 / RV-03 整改 `c6bd286` 及多份记录）；代码自动合并，`PipeWizardDialog` 中 2 号界面扫描（`m_sweep*`）与 7 号 `--batch`（`m_batch*`）并存；冲突仅 3 份文档与 `PVUI.exe`，文档取 `develop` 最新版并删除 `docs/README.md` 重复索引段。
+- `PVGeometry`：`PVModelBent.cpp` 的 gmsh 调用由 `_wspawnv` 改为 `CreateProcessW`（`CREATE_NO_WINDOW`，参数按 Windows 规则加引号）；stdout/stderr 重定向到工作目录 `gmsh_run.log`，不再继承父进程句柄；失败提示区分启动失败 `error=N` 与执行失败 `exit=N` 并附 gmsh 输出末 3 行，成功时删除日志。解决界面三通/弯头+支管偶发“gmsh.exe 执行失败（exit=5）”。
+- 测试：`PVProjectTests` 76/76、`PVPostViewTests` 123/123、`PVGeometryTests` 163/163、`PVGeometryFITKMeshTests` 14/14；离屏自测默认 / 打开工程 / 三通 / 弯头+支管 / 网格无关性 / 参数扫描 / 批量导出 7 项 exit 0。
+- 运行包：启用 FastCAE/FITK 宿主重编 `dist/PV_UI_V1.2/PVUI.exe`（21:00，1,161,728 字节，SHA256 `1da87bde…`）。
+- 记录：新增 `tests/V2.0_gmsh启动加固与最终包重建_20261225.md`，测试报告与质量改进报告各增 §19。
+
 ## V2.0 开发线更新 — 2026-12-25（2 号 B-023 参数扫描、导出桥补全）
 
 - `PVCase`：`PVUI` 工具栏新增“参数扫描”（Q / t / 弯头角度 / Rb，2~8 工况线性扫描，逐工况导出到 `case_NN/` 并生成 `sweep_summary.csv/.md`，支持 `PV_SELFTEST_SWEEP=1` 离屏自测）；`PVProjectExport` 导出桥透传 σ1/σ2/σ3 与 RF_x/y/z 到 `ResultData`。

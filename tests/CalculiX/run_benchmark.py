@@ -17,7 +17,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 HERE=Path(__file__).resolve().parent
-ROOT=HERE.parents[2]
+ROOT=HERE.parents[1]
 MODULE=ROOT/'src'/'OperatorsModel'
 sys.path.insert(0,str(MODULE))
 from calculix_solver import CalculiXAdapter
@@ -42,7 +42,7 @@ def main():
         temporary=Path(directory)
         if args.baseline:
             reference='67fe49de97cfa0c9459d69f710047d97b8740101'
-            source=subprocess.check_output(['git','show',reference+':src/OperatorsModel/calculix_solver.py'],cwd=ROOT)
+            source=subprocess.check_output(['git','show',reference+':05_软件开发成果/SourceCode/OperatorsModel/calculix_solver.py'],cwd=ROOT)
             old=temporary/'old_adapter.py'
             old.write_bytes(source)
             spec=importlib.util.spec_from_file_location('old_adapter',old)

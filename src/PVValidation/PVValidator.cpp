@@ -2,6 +2,8 @@
 
 #include <QRegularExpression>
 
+#include <cmath>
+
 namespace {
 
 void addRange(PV::CheckResult &result, const QString &field, double value,
@@ -23,7 +25,7 @@ CheckResult Validator::validateNumber(const QString &field, const QString &raw,
                                      bool minInclusive, bool maxInclusive) const
 {
     CheckResult result;
-    const QString text = raw.trimmed();
+    const QString text = normalizeNumberText(raw).trimmed();
 
     static const QRegularExpression numeric(
         QStringLiteral("^[+-]?(\\d+(\\.\\d*)?|\\.\\d+)([eE][+-]?\\d+)?$"));
@@ -154,6 +156,134 @@ CheckResult Validator::validateElbow(double Rb, double D) const
                    QStringLiteral("弯头曲率半径"),
                    QStringLiteral("当前为短半径弯头（%1D），弯头处应力集中较大，结果仅供参考")
                        .arg(QString::number(Rb / D, 'f', 1)),
+                   false);
+    }
+    return result;
+}
+
+CheckResult Validator::validateFluid(double temperatureC, double roughnessMm,
+                                     double deltaZ, double Q, double pExtKPa,
+                                     double tempMinC, double tempMaxC) const
+{
+    CheckResult result;
+
+    if (temperatureC < tempMinC || temperatureC > tempMaxC) {
+        result.add(ErrorCode::E001_OutOfRange, Severity::Error, QStringLiteral("介质温度"),
+                   QStringLiteral("介质温度 %1 ℃ 超出当前介质物性表范围 %2~%3 ℃，请调整温度或更换介质")
+                       .arg(QString::number(temperatureC), QString::number(tempMinC),
+                            QString::number(tempMaxC)),
+                   true);
+    }
+    if (roughnessMm < Rules::RoughnessMin || roughnessMm > Rules::RoughnessMax) {
+        addRange(result, QStringLiteral("管壁绝对粗糙度"), roughnessMm, QStringLiteral("mm"),
+                 Rules::RoughnessMin, Rules::RoughnessMax);
+    }
+    if (deltaZ < Rules::DeltaZMin || deltaZ > Rules::DeltaZMax) {
+        addRange(result, QStringLiteral("标高差"), deltaZ, QStringLiteral("m"),
+                 Rules::DeltaZMin, Rules::DeltaZMax);
+    }
+    if (Q <= 0.0 || Q > Rules::QMax) {
+        result.add(ErrorCode::E001_OutOfRange, Severity::Error, QStringLiteral("体积流量"),
+                   QStringLiteral("体积流量 %1 m³/h 必须大于 0 且不超过 %2 m³/h")
+                       .arg(QString::number(Q), QString::number(Rules::QMax)),
+                   true);
+    }
+    if (pExtKPa < Rules::PExtMin || pExtKPa > Rules::PExtMax) {
+        addRange(result, QStringLiteral("外部环境压力"), pExtKPa, QStringLiteral("kPa"),
+                 Rules::PExtMin, Rules::PExtMax);
+    }
+    return result;
+}
+
+CheckResult Validator::validateBend(double angleDeg, double Rb, double D, int count,
+                                    double spacingMm, double totalLengthMm) const
+{
+    CheckResult result;
+    if (count < 1 || count > 3) {
+        result.add(ErrorCode::E001_OutOfRange, Severity::Error, QStringLiteral("弯头数量"),
+                   QStringLiteral("弯头数量仅支持 1~3 个，当前为 %1").arg(count), true);
+    }
+    if (std::fabs(angleDeg - 45.0) > 1e-9 && std::fabs(angleDeg - 90.0) > 1e-9) {
+        result.add(ErrorCode::E008_ElbowRadius, Severity::Error, QStringLiteral("弯头角度"),
+                   QStringLiteral("弯头角度仅支持 45° 或 90°，当前为 %1°")
+                       .arg(QString::number(angleDeg, 'f', 1)),
+                   true);
+    }
+    if (D > 0.0) {
+        const CheckResult elbow = validateElbow(Rb, D);
+        result.issues.append(elbow.issues);
+    }
+    if (count > 1 && (spacingMm <= 0.0 || (totalLengthMm > 0.0 && spacingMm >= totalLengthMm))) {
+        result.add(ErrorCode::E001_OutOfRange, Severity::Error, QStringLiteral("弯头间直管长度"),
+                   QStringLiteral("弯头间直管长度 %1 mm 必须大于 0 且小于计算管长 %2 mm")
+                       .arg(QString::number(spacingMm), QString::number(totalLengthMm)),
+                   true);
+    }
+    return result;
+}
+
+CheckResult Validator::validateBranch(double Db, double tb, double Lb, double zb,
+                                      double D, double L) const
+{
+    CheckResult result;
+    if (Db <= 0.0 || Db > 2000.0) {
+        addRange(result, QStringLiteral("支管外径"), Db, QStringLiteral("mm"), 0.0, 2000.0);
+    }
+    if (tb < Rules::TMin || tb > Rules::TMax) {
+        addRange(result, QStringLiteral("支管壁厚"), tb, QStringLiteral("mm"),
+                 Rules::TMin, Rules::TMax);
+    }
+    if (Lb <= 0.0 || Lb > 1.0e6) {
+        result.add(ErrorCode::E001_OutOfRange, Severity::Error, QStringLiteral("支管长度"),
+                   QStringLiteral("支管长度 %1 mm 必须大于 0 且不超过 1e6 mm")
+                       .arg(QString::number(Lb)),
+                   true);
+    }
+    if (D > 0.0 && Db > D) {
+        result.add(ErrorCode::E001_OutOfRange, Severity::Error, QStringLiteral("支管外径"),
+                   QStringLiteral("支管外径 D_b = %1 mm 不能大于主管外径 D = %2 mm")
+                       .arg(QString::number(Db), QString::number(D)),
+                   true);
+    }
+    if (Db > 0.0 && tb >= Db / 2.0) {
+        result.add(ErrorCode::E001_OutOfRange, Severity::Error, QStringLiteral("支管壁厚"),
+                   QStringLiteral("支管壁厚 t_b = %1 mm 必须小于支管外径的一半（%2 mm）")
+                       .arg(QString::number(tb), QString::number(Db / 2.0)),
+                   true);
+    }
+    if (L > 0.0 && (zb <= 0.0 || zb >= L)) {
+        result.add(ErrorCode::E001_OutOfRange, Severity::Error, QStringLiteral("支管位置"),
+                   QStringLiteral("支管位置 z_b = %1 mm 必须位于主管长度 (0, %2) mm 内")
+                       .arg(QString::number(zb), QString::number(L)),
+                   true);
+    } else if (Db > 0.0 && L > 0.0 && (zb <= Db / 2.0 || zb >= L - Db / 2.0)) {
+        result.add(ErrorCode::E001_OutOfRange, Severity::Error, QStringLiteral("支管位置"),
+                   QStringLiteral("支管位置需避开主管端面（%1 < z_b < %2 mm）")
+                       .arg(QString::number(Db / 2.0), QString::number(L - Db / 2.0)),
+                   true);
+    }
+    return result;
+}
+
+CheckResult Validator::warnings(double pAbsMinMPa, double pVMPa,
+                                bool hasNegativeNetSegment, double pExtMPa)
+{
+    CheckResult result;
+    const double required = pVMPa + Rules::CavitationMargin / 1000.0;
+    if (pAbsMinMPa < required) {
+        result.add(ErrorCode::E009_CavitationRisk, Severity::Warning, QStringLiteral("汽蚀"),
+                   QStringLiteral("最小绝对压力 %1 MPa 低于介质饱和蒸气压+余量（%2 MPa），"
+                                  "存在汽蚀风险，请降低流速或抬高下游标高")
+                       .arg(QString::number(pAbsMinMPa, 'g', 4),
+                            QString::number(required, 'g', 4)),
+                   false);
+    }
+    if (hasNegativeNetSegment) {
+        result.add(ErrorCode::E010_ExternalPressure, Severity::Warning,
+                   QStringLiteral("外部环境压力"),
+                   QStringLiteral("存在管内绝压低于外部环境压力 %1 MPa 的管段，属于外压/负净压工况，"
+                                  "当前版本按内压校核，请核查外部环境压力或压力来源")
+                       .arg(QString::number(pExtMPa, 'g', 5)),
                    false);
     }
     return result;

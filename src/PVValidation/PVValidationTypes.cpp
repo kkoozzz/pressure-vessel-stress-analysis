@@ -15,8 +15,32 @@ QString codeString(ErrorCode code)
     case ErrorCode::E006_SolveFail: return QStringLiteral("PV-E006");
     case ErrorCode::E007_ResultBroken: return QStringLiteral("PV-E007");
     case ErrorCode::E008_ElbowRadius: return QStringLiteral("PV-E008");
+    case ErrorCode::E009_CavitationRisk: return QStringLiteral("PV-E009");
+    case ErrorCode::E010_ExternalPressure: return QStringLiteral("PV-E010");
     }
     return QStringLiteral("PV-E000");
+}
+
+QString normalizeNumberText(const QString &raw)
+{
+    QString out;
+    out.reserve(raw.size());
+    for (const QChar ch : raw) {
+        const ushort u = ch.unicode();
+        if (u >= 0xFF10 && u <= 0xFF19)
+            out.append(QChar(ushort('0' + (u - 0xFF10))));
+        else if (u == 0xFF0E || u == 0x3002)
+            out.append(QLatin1Char('.'));
+        else if (u == 0xFF0D || u == 0x2212)
+            out.append(QLatin1Char('-'));
+        else if (u == 0xFF0B)
+            out.append(QLatin1Char('+'));
+        else if (u == 0x3000)
+            out.append(QLatin1Char(' '));
+        else
+            out.append(ch);
+    }
+    return out;
 }
 
 void CheckResult::add(ErrorCode code, Severity sev, const QString &field,
