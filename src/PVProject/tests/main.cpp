@@ -84,6 +84,14 @@ static ProjectData makeSampleProject()
     d.mesh.elementIds.append(1);
     d.mesh.innerFaces << 1 << 6;
     d.mesh.endFaces << 1 << 1 << 1 << 2;
+    d.mesh.quality.available = true;
+    d.mesh.quality.passed = true;
+    d.mesh.quality.elementCount = 1;
+    d.mesh.quality.degenerate = 0;
+    d.mesh.quality.minVolume = 100.0;
+    d.mesh.quality.maxAspectRatio = 1.5;
+    d.mesh.quality.maxSkewness = 0.0;
+    d.mesh.quality.minJacobian = 1.0;
 
     d.material.name = QStringLiteral("20#");
     d.material.E_MPa = 2.1e5;
@@ -243,6 +251,11 @@ int main()
     check(almostEqual(loaded.mesh.h_mm, 5.0) && loaded.mesh.radialLayers == 3
               && loaded.mesh.elementType == QStringLiteral("C3D8") && loaded.mesh.nodesPerElement == 8,
           QStringLiteral("round-trip /mesh 属性（h_mm/radial_layers/element_type）一致"));
+    check(loaded.mesh.quality.available && loaded.mesh.quality.passed
+              && loaded.mesh.quality.degenerate == 0
+              && almostEqual(loaded.mesh.quality.maxAspectRatio, 1.5)
+              && almostEqual(loaded.mesh.quality.minVolume, 100.0),
+          QStringLiteral("round-trip /mesh 网格质量摘要（quality_* 属性）一致"));
 
     check(loaded.material.name == QStringLiteral("20#") && almostEqual(loaded.material.E_MPa, 2.1e5)
               && almostEqual(loaded.material.nu, 0.3) && almostEqual(loaded.material.density_t_mm3, 7.85e-9)
@@ -494,9 +507,10 @@ int main()
               && mdText.contains(QStringLiteral("## 2. 输入参数"))
               && mdText.contains(QStringLiteral("## 3. 流体压力计算"))
               && mdText.contains(QStringLiteral("## 4. 应力结果"))
-              && mdText.contains(QStringLiteral("## 5. 校核结论"))
-              && mdText.contains(QStringLiteral("## 6. 告警清单")),
-          QStringLiteral("报告含 §6 规定的六个章节"));
+              && mdText.contains(QStringLiteral("## 5. 规范校核结论"))
+              && mdText.contains(QStringLiteral("## 6. 告警清单"))
+              && mdText.contains(QStringLiteral("## 7. 导出文件清单")),
+          QStringLiteral("报告 v2.0 含规范规定的七个章节"));
     check(mdText.contains(QStringLiteral("**合格**")) && mdText.contains(QStringLiteral("ASME B31.3"))
               && mdText.contains(QStringLiteral("pressure_DN500.csv")),
           QStringLiteral("报告含校核结论、许用应力依据与压力表来源"));
@@ -506,6 +520,19 @@ int main()
     check(mdText.contains(QStringLiteral("压力来源：泵扬程 H = 407.00 m"))
               && !mdText.contains(QStringLiteral("pump_head_H =")),
           QStringLiteral("报告压力来源按界面中文描述输出，不拼接内部枚举键"));
+    check(mdText.contains(QStringLiteral("| 报告版本 | 2.0 |"))
+              && mdText.contains(QStringLiteral("## 7. 导出文件清单")),
+          QStringLiteral("报告 v2.0 标注版本号并含导出文件清单"));
+    check(mdText.contains(QStringLiteral("### 4.3 网格质量"))
+              && mdText.contains(QStringLiteral("| 质量判定 | **通过** |")),
+          QStringLiteral("报告 v2.0 含网格质量表与质量判定"));
+    check(mdText.contains(QStringLiteral("许用应力利用率"))
+              && mdText.contains(QStringLiteral("η = 72.95%")),
+          QStringLiteral("报告 v2.0 给出许用应力利用率 η = σ_eq,max/[σ]"));
+    check(mdText.contains(QStringLiteral("不适用（弯管/三通不定义直管环向应力）"))
+              && mdText.contains(QStringLiteral("### 4.4 约束反力"))
+              && mdText.contains(QStringLiteral("RF_z | —")),
+          QStringLiteral("非直管 σ_θ 标不适用，约束反力表占位待 4 号 RF 输出"));
 
     // 出口接外部环境：不得打印内部键与无效的默认 sourceValue（B-024）
     ProjectData outletData = loaded;

@@ -98,6 +98,8 @@ private:
     void onOpenPost();
     void closePostView();
     void onExport();
+    // 报告 v2.0 云图 PNG：优先 VTK 三维云图，离屏不可用时回退二维剖面云图
+    bool exportReportContourPng(const QString &path, int componentIndex);
     void appendLog(const QString &line);
     QString ensureWorkDir();
     void updateFlowButtons();

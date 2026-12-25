@@ -247,6 +247,77 @@ ContourMap buildSectionMap(const QVector<NodeResult> &nodes, StressComponent com
     return map;
 }
 
+ContourMap buildPlanarProjectionMap(const QVector<NodeResult> &nodes, StressComponent component,
+                                    int nX, int nZ)
+{
+    ContourMap map;
+    if (nodes.isEmpty() || nX < 2 || nZ < 2)
+        return map;
+
+    double xMin = std::numeric_limits<double>::infinity();
+    double xMax = -std::numeric_limits<double>::infinity();
+    double zMin = std::numeric_limits<double>::infinity();
+    double zMax = -std::numeric_limits<double>::infinity();
+    for (const NodeResult &n : nodes) {
+        xMin = std::min(xMin, n.x);
+        xMax = std::max(xMax, n.x);
+        zMin = std::min(zMin, n.z);
+        zMax = std::max(zMax, n.z);
+    }
+
+    const int width = nX;
+    const int height = nZ;
+    map.width = width;
+    map.height = height;
+    map.xMin = xMin;
+    map.xMax = xMax;
+    map.yMin = zMin;
+    map.yMax = zMax;
+    map.values.resize(width * height);
+
+    const double dx = (xMax - xMin) / std::max(1, width - 1);
+    const double dz = (zMax - zMin) / std::max(1, height - 1);
+    const double cell = std::max(dx, dz);
+    const bool useCutoff = cell > 0.0;
+    const double cutoff2 = (2.5 * cell) * (2.5 * cell);
+    constexpr int kNeighbors = 8;
+    double gridMin = std::numeric_limits<double>::infinity();
+    double gridMax = -std::numeric_limits<double>::infinity();
+
+    for (int row = 0; row < height; ++row) {
+        const double z = zMax > zMin ? zMin + row * dz : zMin;
+        for (int col = 0; col < width; ++col) {
+            const double x = xMax > xMin ? xMin + col * dx : xMin;
+            double distances[kNeighbors];
+            double values[kNeighbors];
+            for (int k = 0; k < kNeighbors; ++k) {
+                distances[k] = std::numeric_limits<double>::infinity();
+                values[k] = 0.0;
+            }
+            double nearest = std::numeric_limits<double>::infinity();
+            for (const NodeResult &n : nodes) {
+                const double ddx = x - n.x;
+                const double ddz = z - n.z;
+                const double d2 = ddx * ddx + ddz * ddz;
+                if (d2 < nearest)
+                    nearest = d2;
+                insertNeighbor(d2, componentValue(n, component), distances, values, kNeighbors);
+            }
+            if (useCutoff && nearest > cutoff2) {
+                map.values[row * width + col] = std::numeric_limits<double>::quiet_NaN();
+                continue;
+            }
+            const double v = idwValue(distances, values, kNeighbors);
+            map.values[row * width + col] = v;
+            gridMin = std::min(gridMin, v);
+            gridMax = std::max(gridMax, v);
+        }
+    }
+    map.minValue = std::isfinite(gridMin) ? gridMin : 0.0;
+    map.maxValue = std::isfinite(gridMax) ? gridMax : 0.0;
+    return map;
+}
+
 LinearizationResult linearize(const QVector<double> &s_mm, const QVector<double> &sigma_MPa)
 {
     LinearizationResult lr;

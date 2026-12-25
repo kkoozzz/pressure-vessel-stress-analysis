@@ -133,6 +133,7 @@ class CalculiXResult:
     max_displacement_mm: float
     max_von_mises_stress_MPa: float
     hoop_stress_MPa: float | None
+    hoop_stress_applicable: bool
     axial_stress_MPa: float | None
     theory_check: TheoreticalCheck
     reference_check: dict
@@ -515,15 +516,17 @@ class CalculiXAdapter:
         nodal = directory/f'result_{job_name}.csv'
         with nodal.open('w',encoding='utf-8-sig',newline='') as stream:
             writer = csv.writer(stream)
-            writer.writerow(['node_id','x_mm','y_mm','z_mm','ux_mm','uy_mm','uz_mm','sigma_theta_MPa','sigma_z_MPa','sigma_eq_MPa',
+            writer.writerow(['node_id','x_mm','y_mm','z_mm','ux_mm','uy_mm','uz_mm','sigma_theta_MPa','sigma_theta_status','sigma_z_MPa','sigma_eq_MPa',
                              'sigma_1_MPa','sigma_2_MPa','sigma_3_MPa','RF_x_N','RF_y_N','RF_z_N',
                              'sxx_MPa','syy_MPa','szz_MPa','sxy_MPa','syz_MPa','szx_MPa'])
             for n in parsed.nodes:
-                # 弯管/三通（非直管圆柱坐标）不计算 σ_θ；CSV 契约要求数值列，写 0 占位，避免后处理判为损坏。
+                # Keep the legacy numeric column for older readers. Consumers
+                # must use the adjacent status field before interpreting it.
                 sigma_theta = n.sigma_theta_MPa if n.sigma_theta_MPa is not None else 0.0
                 reactions = n.reaction_force_N or (0.0, 0.0, 0.0)
-                writer.writerow([n.node_id,*n.coordinates_mm,*n.displacement_mm,sigma_theta,n.sigma_z_MPa,n.sigma_eq_MPa,
-                                 *n.principal_stress_MPa,*reactions,*n.stress_MPa])
+                theta_status = 'available' if n.sigma_theta_MPa is not None else 'not_applicable'
+                writer.writerow([n.node_id,*n.coordinates_mm,*n.displacement_mm,sigma_theta,theta_status,
+                                 n.sigma_z_MPa,n.sigma_eq_MPa,*n.principal_stress_MPa,*reactions,*n.stress_MPa])
         pvals = [value for node in parsed.nodes for value in node.principal_stress_MPa]
         reaction_nodes = [node for node in parsed.nodes if node.reaction_force_N is not None]
         rvals = [value for node in reaction_nodes for value in node.reaction_force_N]
@@ -540,9 +543,11 @@ class CalculiXAdapter:
                                     for node in reaction_nodes), default=0.0),
             'max_component_abs_N': max((abs(value) for value in rvals), default=0.0),
         }
+        theta_applicable = bool(parsed.nodes) and all(n.sigma_theta_MPa is not None for n in parsed.nodes)
         return CalculiXResult(job_name,str(directory),str(dat),str(frd),parsed.max_displacement_mm,
-                              parsed.max_von_mises_stress_MPa,parsed.hoop_stress_MPa,parsed.axial_stress_MPa,check,
-                              reference,parsed.section,str(nodal),parsed.time,principal_extrema,reaction_summary,code_check)
+                              parsed.max_von_mises_stress_MPa,parsed.hoop_stress_MPa,theta_applicable,
+                              parsed.axial_stress_MPa,check,reference,parsed.section,str(nodal),parsed.time,
+                              principal_extrema,reaction_summary,code_check)
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -577,3 +582,5 @@ def main(argv: Sequence[str] | None = None) -> int:
 
 if __name__ == '__main__':
     raise SystemExit(main())
+
+

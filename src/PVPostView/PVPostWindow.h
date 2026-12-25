@@ -55,6 +55,9 @@ public:
 
     bool exportContourPng(const QString &path);
     bool exportContourCsv(const QString &path);
+    // 离屏二维剖面云图 PNG（纯 Qt 绘制，不依赖 OpenGL；用于无 VTK 渲染环境的报告嵌入回退）
+    bool exportContourPng2D(const QString &path, int componentIndex = 0, int width = 1280,
+                            int height = 720);
     bool exportDeflectionCsv(const QString &path);
     bool exportPressureCsv(const QString &path);
     bool exportLinearizationCsv(const QString &path);

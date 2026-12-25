@@ -1,5 +1,14 @@
 # 变更记录
 
+## V2.0 开发线更新 — 2026-12-25（报告 v2.0、基础利用率与测试修复）
+
+- `PVProject`：报告升 2.0（7 节：逐段压力表、云图嵌入、网格质量表、利用率结论表、导出文件清单；非直管 σ_θ 写“不适用”；约束反力表占位）；`/mesh` 新增 `quality_*` 属性并在旧工程读回时回退为未记录。
+- `PVCase`：导出改为 7 件，新增 `_contour_sigma_eq.png`、`_contour_disp.png`（离屏优先 VTK，失败回退 X-Z 平面投影；缺 qpng 时用内置 PNG 编码器）；`ExportRequest` 携带界面弯头/三通 ζ 与网格质量。
+- `PVPostView`：新增 `buildPlanarProjectionMap`、`exportContourPng2D`，与 6 号 `exportContourCsv` 并存。
+- 测试：新增 `src/qt_msvc_compat.h`（Qt 5.14 在 VS 2026 工具集下补 `stdext` 数组迭代器，仅测试目标预包含）；`PVProjectTests` 69/69、`PVPostViewTests` 120/120 通过。
+- 规范与记录：接口规范升 v0.7（Q-17，Q-14 顺延 v0.8）；`tests/` 增补两份记录；缺陷统计保持 25 登记 / 19 关闭 / 6 开放（B-020、B-021 记进展，反力表与分类利用率待 4/6 号）。
+- 运行包：`dist/PV_UI_V1.2/PVUI.exe` 以当前 `develop` 源码重编替换，4 个离屏自测 exit 0（默认单弯管 2.70 MPa、η=1.97%；三通 0.46 MPa、η=0.33%）。
+
 ## V1.0 基线更新 — 2026-12-24（单弯管全流程并入 release/v1.0）
 
 - `PVCase`：界面新增单弯管默认算例（90° 弯管）、PV-E010 出口边界豁免与 FastCAE 宿主接入（`FastCAEHost`）。

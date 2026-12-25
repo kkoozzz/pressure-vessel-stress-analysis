@@ -1,5 +1,6 @@
 #include "PVContourWidget.h"
 
+#include <QFile>
 #include <QImage>
 #include <QPainter>
 #include <QPen>
@@ -7,6 +8,89 @@
 #include <cmath>
 
 namespace PV {
+
+namespace {
+
+// ---- 内置 PNG 编码器（运行包缺失 qpng 图像插件时回退；仅依赖 QtCore 的 qCompress/zlib） ----
+quint32 pngCrcUpdate(quint32 crc, const QByteArray &data)
+{
+    static quint32 table[256];
+    static bool initialized = false;
+    if (!initialized) {
+        for (quint32 n = 0; n < 256; ++n) {
+            quint32 c = n;
+            for (int k = 0; k < 8; ++k)
+                c = (c & 1u) ? (0xEDB88320u ^ (c >> 1)) : (c >> 1);
+            table[n] = c;
+        }
+        initialized = true;
+    }
+    for (char ch : data)
+        crc = table[(crc ^ static_cast<uchar>(ch)) & 0xffu] ^ (crc >> 8);
+    return crc;
+}
+
+void appendBe32(QByteArray &out, quint32 v)
+{
+    out.append(static_cast<char>((v >> 24) & 0xff));
+    out.append(static_cast<char>((v >> 16) & 0xff));
+    out.append(static_cast<char>((v >> 8) & 0xff));
+    out.append(static_cast<char>(v & 0xff));
+}
+
+void appendPngChunk(QByteArray &out, const char type[4], const QByteArray &data)
+{
+    const QByteArray typeBytes(type, 4);
+    appendBe32(out, static_cast<quint32>(data.size()));
+    out.append(typeBytes);
+    out.append(data);
+    quint32 crc = pngCrcUpdate(0xFFFFFFFFu, typeBytes);
+    crc = pngCrcUpdate(crc, data) ^ 0xFFFFFFFFu;
+    appendBe32(out, crc);
+}
+
+bool saveImageAsPng(const QImage &image, const QString &path)
+{
+    if (image.isNull() || path.isEmpty())
+        return false;
+    const QImage rgb = image.convertToFormat(QImage::Format_RGB888);
+    if (rgb.isNull())
+        return false;
+    const int w = rgb.width();
+    const int h = rgb.height();
+    QByteArray raw;
+    raw.reserve(h * (1 + w * 3));
+    for (int y = 0; y < h; ++y) {
+        raw.append('\0'); // 过滤类型 0（None）
+        raw.append(reinterpret_cast<const char *>(rgb.constScanLine(y)), w * 3);
+    }
+    QByteArray z = qCompress(raw, 6);
+    if (z.size() <= 4)
+        return false;
+    z = z.mid(4); // 去掉 qCompress 的 4 字节未压缩长度前缀，得到 zlib 流
+
+    QByteArray png("\x89PNG\r\n\x1a\n", 8);
+    QByteArray ihdr;
+    appendBe32(ihdr, static_cast<quint32>(w));
+    appendBe32(ihdr, static_cast<quint32>(h));
+    ihdr.append(static_cast<char>(8)); // bit depth
+    ihdr.append(static_cast<char>(2)); // color type = RGB
+    ihdr.append(static_cast<char>(0)); // compression
+    ihdr.append(static_cast<char>(0)); // filter
+    ihdr.append(static_cast<char>(0)); // interlace
+    appendPngChunk(png, "IHDR", ihdr);
+    appendPngChunk(png, "IDAT", z);
+    appendPngChunk(png, "IEND", QByteArray());
+
+    QFile file(path);
+    if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate))
+        return false;
+    const bool ok = file.write(png) == png.size();
+    file.close();
+    return ok;
+}
+
+} // namespace
 
 namespace {
 
@@ -117,7 +201,12 @@ bool PVContourWidget::savePng(const QString &path, int width, int height)
     p.setRenderHint(QPainter::Antialiasing, true);
     draw(p, QRect(0, 0, width, height));
     p.end();
-    return img.save(path);
+    if (img.save(path))
+        return true;
+    // 运行包缺失 qpng 图像插件时 QImage::save 对 PNG 返回 false，回退内置 PNG 编码
+    if (path.endsWith(QStringLiteral(".png"), Qt::CaseInsensitive))
+        return saveImageAsPng(img, path);
+    return false;
 }
 
 void PVContourWidget::draw(QPainter &p, const QRect &bounds) const

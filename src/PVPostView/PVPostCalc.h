@@ -52,6 +52,11 @@ ContourMap buildUnwrappedMap(const QVector<NodeResult> &nodes, StressComponent c
 ContourMap buildSectionMap(const QVector<NodeResult> &nodes, StressComponent component,
                            int nR = 48, int nZ = 120);
 
+// X-Z 平面投影云图：按节点 (x,z) 投影做 IDW 插值，无节点覆盖区域记 NaN；
+// 对弯头/三通等非轴对称几何同样适用，用作报告离屏云图回退。
+ContourMap buildPlanarProjectionMap(const QVector<NodeResult> &nodes, StressComponent component,
+                                    int nX = 100, int nZ = 100);
+
 // 沿壁厚线性化结果（ASME 薄膜 + 弯曲）
 struct LinearizationResult {
     bool valid = false;
