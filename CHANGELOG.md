@@ -1,13 +1,13 @@
 # 变更记录
 
-## V2.0.1 第 8 组交叉测试整改 — 2026-12-25（`fix/v2.0.1-crosstest`，基于 `develop` `f79f9a4`）
+## V2.0.1 第 8 组交叉测试整改 — 2026-12-25（已合入 `develop` `6ccd5ab` 并打 `v2.0.1` tag；整改分支 `fix/v2.0.1-crosstest` 基于 `f79f9a4`）
 
 - 非 ASCII 路径（BUG-01/02）：`calculix_solver.py` 增加纯 ASCII 暂存目录回退（`PV_ASCII_TEMP` → `%TEMP%`（含 8.3 短路径）→ `%ProgramData%/PVStress/tmp` → `%PUBLIC%/PVStress/tmp` → `%SystemDrive%/PVStress/tmp`）；`PipeWizardDialog::ensureWorkDir()` 在 `%TEMP%` 非 ASCII 时按可写 ASCII 目录回退（`PV_WORK_DIR` / `%ProgramData%/PVStress/UI` / `%PUBLIC%/PVStress/UI` / 程序目录 `work`），不再写 `C:/PVSuite_UI`；新增 `src/PVGeometry/PVGeometryPath.h`，几何导出（`.inp/.bdf/.step`）统一 `std::filesystem::u8path` 宽路径，OCC STEP 先写 ASCII 临时文件再复制到目标。
 - CLI（BUG-05）：`main.cpp` 在进入 FITK 前拦截 `--help/-h/-?//?/--version/-libinfo` 并返回 0；主窗口标题改为 `PipeStress V2.0`；根 README 与 `dist` README 补充 `--selftest/--batch` 用法、版本口径（`PVStress 2.0` / `PipeStress V2.0` / 目录 `PV_UI_V1.2` 沿用）与非 ASCII 路径说明。
 - 自测校验（BUG-04）：`runSelfTest()` 校验失败时把几何/材料/流体的字段、范围与当前值写入摘要（`自测输入校验未通过：...`），exit 2 不再静默。
 - 文档（BUG-03）：三通数值补充环境说明（节点/单元数随机器与线程调度小幅浮动），记录第 8 组环境 21880/66425/0.0047 与本机 21859/65952/0.0048；新增 `tests/V2.0.1_第8组交叉测试整改_20261225.md`。
 - 最终包：`dist/PV_UI_V1.2/PVUI.exe` 1,179,648 字节，SHA256 `b9a889bca4d139d6995380e4df0bfd542c7a615f0d9e9634a57bff506f995134`；回归 PVProject 76/76、PVPostView 123/123、PVGeometry 163/163、PVValidation 59/59、FITK 14/14、PVFluid 81/81、CalculiX 125/125；中文 `TEMP` 默认自测 exit 0、中文 `output_dir` 批量 2/2 OK。
-- 分支状态：整改在 `fix/v2.0.1-crosstest`；`develop`、`v2.0` tag、`main`、`release/v1.0` 未动，合并与 `v2.0.1` tag 待确认。
+- 分支与标签：`fix/v2.0.1-crosstest` 已快进合入 `develop`（`6ccd5ab`，无合并冲突）并推送；注释标签 `v2.0.1` 打在 `6ccd5ab` 并推送，`fix/v2.0.1-crosstest` 同步推送；`v2.0` 仍指向 `f79f9a4`，`VERSION` 保持 `PVStress 2.0`（2.0.1 为交叉测试整改补丁标签）；`main`、`release/v1.0` 未动。
 
 ## V2.0 开发线收尾 — 2026-12-25（合并 2 号 `0188032`/`8192016`、重编最终包、打 `v2.0` tag）
 
