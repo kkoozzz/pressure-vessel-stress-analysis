@@ -1,0 +1,488 @@
+{
+  "generated_at": "2026-12-26 10:12:04",
+  "repository": "D:\\GitHub\\pressure-vessel-stress-analysis",
+  "calculix": "D:\\GitHub\\pressure-vessel-stress-analysis\\dist\\PV_UI_V1.2\\runtime\\CalculiX\\ccx.exe",
+  "work_directory": "D:\\pv_tmp\\bench_final_work",
+  "dn500_mesh": {
+    "path": "models/CalculiX/pipe_dn500_508x10_L3000.inp",
+    "nodes": 2112,
+    "elements": 1440
+  },
+  "thick_mesh": {
+    "mesh_nodes": 12096,
+    "mesh_elements": 10240,
+    "theory_applicable": false,
+    "reference_passed": true
+  },
+  "summary": {
+    "metrics": 37,
+    "passed": 37,
+    "failed": 0,
+    "all_passed": true
+  },
+  "benchmarks": [
+    {
+      "id": "MB-1",
+      "title": "闭端厚壁圆筒 Lamé 解（DN500 508×10，p=4 MPa，E=210 GPa，ν=0.3）",
+      "basis": "σr=A-B/r²，σθ=A+B/r²，σz=A，u=[(1-2ν)Ar+(1+ν)B/r]/E；A=p·ri²/(ro²-ri²)=47.8201 MPa。DN500 网格 48×3×10（径向 3 层 C3D8）。",
+      "rows": [
+        {
+          "metric": "内壁环向应力 σθ(ri)",
+          "analytic": 99.64016064257027,
+          "numeric": 100.07693764940966,
+          "unit": "MPa",
+          "error_percent": 0.4384,
+          "tolerance_percent": 1.5,
+          "passed": true,
+          "note": ""
+        },
+        {
+          "metric": "外壁环向应力 σθ(ro)",
+          "analytic": 95.64016064257028,
+          "numeric": 95.08429859038343,
+          "unit": "MPa",
+          "error_percent": 0.5812,
+          "tolerance_percent": 1.5,
+          "passed": true,
+          "note": ""
+        },
+        {
+          "metric": "轴向应力 σz",
+          "analytic": 47.82008032128514,
+          "numeric": 47.82427500000006,
+          "unit": "MPa",
+          "error_percent": 0.0088,
+          "tolerance_percent": 1.0,
+          "passed": true,
+          "note": ""
+        },
+        {
+          "metric": "外壁径向位移 u(ro)",
+          "analytic": 0.09832719372729012,
+          "numeric": 0.09821574189945172,
+          "unit": "mm",
+          "error_percent": 0.1133,
+          "tolerance_percent": 1.0,
+          "passed": true,
+          "note": ""
+        },
+        {
+          "metric": "内壁 von Mises",
+          "analytic": 89.755011968766,
+          "numeric": 89.01247212713251,
+          "unit": "MPa",
+          "error_percent": 0.8273,
+          "tolerance_percent": 1.5,
+          "passed": true,
+          "note": ""
+        }
+      ],
+      "notes": [
+        "网格 2112 节点 / 1440 单元；程序内置 Lamé 复核 reference_check.passed=True（5 项指标最大相对误差 0.827% ≤ 5%）"
+      ],
+      "passed": true
+    },
+    {
+      "id": "MB-2",
+      "title": "开端（平面应力）厚壁圆筒 Lamé 解（DN500，p=4 MPa）",
+      "basis": "去掉端盖推力、两端轴向自由：σz=0；σθ、σr 同闭端；u=[(1-ν)Ar+(1+ν)B/r]/E。",
+      "rows": [
+        {
+          "metric": "内壁环向应力 σθ(ri)",
+          "analytic": 99.64016064257027,
+          "numeric": 100.07693764940966,
+          "unit": "MPa",
+          "error_percent": 0.4384,
+          "tolerance_percent": 1.5,
+          "passed": true,
+          "note": ""
+        },
+        {
+          "metric": "外壁环向应力 σθ(ro)",
+          "analytic": 95.64016064257028,
+          "numeric": 95.08429859038343,
+          "unit": "MPa",
+          "error_percent": 0.5812,
+          "tolerance_percent": 1.5,
+          "passed": true,
+          "note": ""
+        },
+        {
+          "metric": "轴向应力残余 |σz|",
+          "analytic": 0.0,
+          "numeric": 0.00612511687500013,
+          "unit": "MPa",
+          "abs_error": 0.006125,
+          "tolerance_abs": 0.5,
+          "passed": true,
+          "note": "解析为 0；表中为跨截面节点均值，中截面节点逐点范围约 -0.48~+0.52 MPa（≤0.52% σθ）"
+        },
+        {
+          "metric": "外壁径向位移 u(ro)",
+          "analytic": 0.11567905144387072,
+          "numeric": 0.1155676986297392,
+          "unit": "mm",
+          "error_percent": 0.0963,
+          "tolerance_percent": 1.0,
+          "passed": true,
+          "note": ""
+        },
+        {
+          "metric": "内壁 von Mises",
+          "analytic": 101.69917529384145,
+          "numeric": 101.20767827020178,
+          "unit": "MPa",
+          "error_percent": 0.4833,
+          "tolerance_percent": 1.5,
+          "passed": true,
+          "note": ""
+        }
+      ],
+      "notes": [
+        "程序内置 Lamé 复核按闭端假定仅适用于 closed_end_reference，本工况 reference_check.applicable=False 属预期。"
+      ],
+      "passed": true
+    },
+    {
+      "id": "MB-3",
+      "title": "平面应变厚壁圆筒解（DN500 两端轴向固定，εz=0，p=4 MPa）",
+      "basis": "σz=ν(σr+σθ)=2νA=28.692 MPa；u=(1+ν)[(1-2ν)Ar+B/r]/E；u(ri)=0.10718 mm。",
+      "rows": [
+        {
+          "metric": "内壁环向应力 σθ(ri)",
+          "analytic": 99.64016064257027,
+          "numeric": 100.07693764940966,
+          "unit": "MPa",
+          "error_percent": 0.4384,
+          "tolerance_percent": 1.5,
+          "passed": true,
+          "note": ""
+        },
+        {
+          "metric": "外壁环向应力 σθ(ro)",
+          "analytic": 95.64016064257028,
+          "numeric": 95.08429859038343,
+          "unit": "MPa",
+          "error_percent": 0.5812,
+          "tolerance_percent": 1.5,
+          "passed": true,
+          "note": ""
+        },
+        {
+          "metric": "轴向应力 σz=2νA",
+          "analytic": 28.692048192771082,
+          "numeric": 28.697049999999994,
+          "unit": "MPa",
+          "error_percent": 0.0174,
+          "tolerance_percent": 1.0,
+          "passed": true,
+          "note": ""
+        },
+        {
+          "metric": "外壁径向位移 u(ro)",
+          "analytic": 0.10526793681392235,
+          "numeric": 0.10515641160467765,
+          "unit": "mm",
+          "error_percent": 0.1059,
+          "tolerance_percent": 1.0,
+          "passed": true,
+          "note": ""
+        },
+        {
+          "metric": "内壁 von Mises",
+          "analytic": 91.77060415308812,
+          "numeric": 91.11723290595125,
+          "unit": "MPa",
+          "error_percent": 0.712,
+          "tolerance_percent": 1.5,
+          "passed": true,
+          "note": ""
+        },
+        {
+          "metric": "最大位移（内壁径向）",
+          "analytic": 0.10716543461464909,
+          "numeric": 0.10704982529570052,
+          "unit": "mm",
+          "error_percent": 0.1079,
+          "tolerance_percent": 1.0,
+          "passed": true,
+          "note": ""
+        }
+      ],
+      "notes": [],
+      "passed": true
+    },
+    {
+      "id": "MB-4",
+      "title": "薄壁闭端圆筒薄膜解（中径口径 Dm=498 mm，工程近似，同一 DN500 闭端结果）",
+      "basis": "σθ=p·Dm/(2t)=99.60 MPa，σz=p·Dm/(4t)=49.80 MPa，u(ro)≈p·Dm²/(4Et)(1-ν/2)=0.10038 mm；薄壁解本身忽略径向应力与厚度方向梯度，允许 5% 偏差。",
+      "rows": [
+        {
+          "metric": "环向应力 σθ",
+          "analytic": 99.6,
+          "numeric": 100.07693764940966,
+          "unit": "MPa",
+          "error_percent": 0.4789,
+          "tolerance_percent": 5.0,
+          "passed": true,
+          "note": ""
+        },
+        {
+          "metric": "轴向应力 σz",
+          "analytic": 49.8,
+          "numeric": 47.82427500000006,
+          "unit": "MPa",
+          "error_percent": 3.9673,
+          "tolerance_percent": 5.0,
+          "passed": true,
+          "note": ""
+        },
+        {
+          "metric": "外壁径向位移 u(ro)",
+          "analytic": 0.10038257142857143,
+          "numeric": 0.09821574189945172,
+          "unit": "mm",
+          "error_percent": 2.1586,
+          "tolerance_percent": 5.0,
+          "passed": true,
+          "note": "薄壁解用中径；与精确 Lamé 外壁位移 0.09833 mm 相差 2.1%"
+        }
+      ],
+      "notes": [
+        "程序内置薄壁辅助公式采用外径口径 Do=508 mm：σθ=101.60 MPa、σz=50.80 MPa，数值解相对公式值偏差 1.50% / 5.86%（轴向超过 5% 容差，属外径口径保守偏差；精确基线应取 Lamé）"
+      ],
+      "passed": true
+    },
+    {
+      "id": "MB-5",
+      "title": "厚壁圆筒 Lamé 解（D=200、t=30、t/D=0.15、L=600，p=10 MPa）",
+      "basis": "厚壁比 t/D=0.15 超出薄壁公式适用范围；专用网格 64×20×8（12096 节点 / 10240 单元）验证 Lamé 解在厚壁区仍成立。",
+      "rows": [
+        {
+          "metric": "内壁环向应力 σθ(ri)",
+          "analytic": 29.215686274509807,
+          "numeric": 29.500199505000012,
+          "unit": "MPa",
+          "error_percent": 0.9738,
+          "tolerance_percent": 2.0,
+          "passed": true,
+          "note": ""
+        },
+        {
+          "metric": "外壁环向应力 σθ(ro)",
+          "analytic": 19.215686274509803,
+          "numeric": 19.09514347466269,
+          "unit": "MPa",
+          "error_percent": 0.6273,
+          "tolerance_percent": 2.0,
+          "passed": true,
+          "note": ""
+        },
+        {
+          "metric": "轴向应力 σz",
+          "analytic": 9.607843137254902,
+          "numeric": 9.612688095238228,
+          "unit": "MPa",
+          "error_percent": 0.0504,
+          "tolerance_percent": 1.0,
+          "passed": true,
+          "note": ""
+        },
+        {
+          "metric": "外壁径向位移 u(ro)",
+          "analytic": 0.0077777777777777776,
+          "numeric": 0.007772395846726929,
+          "unit": "mm",
+          "error_percent": 0.0692,
+          "tolerance_percent": 1.0,
+          "passed": true,
+          "note": "薄壁中径薄膜公式 u≈0.0097 mm，较 Lamé 0.00778 mm 偏大 25.3%"
+        },
+        {
+          "metric": "内壁 von Mises",
+          "analytic": 33.961780540566224,
+          "numeric": 33.57160959277988,
+          "unit": "MPa",
+          "error_percent": 1.1489,
+          "tolerance_percent": 2.0,
+          "passed": true,
+          "note": ""
+        }
+      ],
+      "notes": [
+        "对照：若误用薄壁外径公式，σθ=pDo/(2t)=33.333 MPa（较 Lamé 29.216 偏大 14.1%）；σz=pDo/(4t)=16.667 MPa（偏大 73.5%）。程序内置薄壁检查 applicable=False（t/D>0.1 自动判不适用），Lamé 复核 reference_check.passed=True。"
+      ],
+      "passed": true
+    },
+    {
+      "id": "MB-6",
+      "title": "闭端端盖轴向推力平衡（DN500 闭端，p=4 MPa）",
+      "basis": "端盖等效拉力 p·ri²/(ro²-ri²) 作用于两端端环；FE 端面为 48 段多边形，合力应等于 p·ri²·(Nt/2·sin(2π/Nt))；连续体理论值 F=p·π·ri²。",
+      "rows": [
+        {
+          "metric": "端盖轴向合力（对照多边形面积）",
+          "analytic": 746016.7084812471,
+          "numeric": 746016.9600000002,
+          "unit": "N",
+          "error_percent": 0.0,
+          "tolerance_percent": 0.1,
+          "passed": true,
+          "note": ""
+        },
+        {
+          "metric": "端盖轴向合力（对照 π 精确面积）",
+          "analytic": 748151.4408964877,
+          "numeric": 746016.9600000002,
+          "unit": "N",
+          "error_percent": 0.2853,
+          "tolerance_percent": 0.5,
+          "passed": true,
+          "note": "48 边形内表面面积比 π 小 0.285%，属网格离散而非求解误差"
+        },
+        {
+          "metric": "净径向反力 √(ΣFx²+ΣFy²)",
+          "analytic": 0.0,
+          "numeric": 2.842978015996635e-07,
+          "unit": "N",
+          "abs_error": 0.0,
+          "tolerance_abs": 0.01,
+          "passed": true,
+          "note": "轴对称载荷下净径向合力应为 0"
+        }
+      ],
+      "notes": [],
+      "passed": true
+    },
+    {
+      "id": "FB-1",
+      "title": "Hagen–Poiseuille 层流解（水 20 ℃，DN50，L=100 m，Q=0.25 m³/h）",
+      "basis": "v=Q/A；Re=ρvD/μ；λ=64/Re；Δp=128μLQ/(πD⁴)（Pa）。Re≈1762 处于层流区。",
+      "rows": [
+        {
+          "metric": "平均流速 v (m/s)",
+          "analytic": 0.035367765131532294,
+          "numeric": 0.035367765131532294,
+          "unit": "m/s",
+          "error_percent": 0.0,
+          "tolerance_percent": 0.1,
+          "passed": true,
+          "note": ""
+        },
+        {
+          "metric": "雷诺数 Re",
+          "analytic": 1761.681794126524,
+          "numeric": 1761.681794126524,
+          "unit": "-",
+          "error_percent": 0.0,
+          "tolerance_percent": 0.1,
+          "passed": true,
+          "note": ""
+        },
+        {
+          "metric": "沿程阻力系数 λ=64/Re",
+          "analytic": 0.03632892172319488,
+          "numeric": 0.03632892172319488,
+          "unit": "-",
+          "error_percent": 0.0,
+          "tolerance_percent": 0.1,
+          "passed": true,
+          "note": ""
+        },
+        {
+          "metric": "沿程压降 Δp (MPa)",
+          "analytic": 4.536128084709807e-05,
+          "numeric": 4.536128084709807e-05,
+          "unit": "MPa",
+          "error_percent": 0.0,
+          "tolerance_percent": 0.1,
+          "passed": true,
+          "note": "等价于 45.361 Pa"
+        }
+      ],
+      "notes": [
+        "求解器流态判定 regime=层流；局部损失 ζ=0 时为 0 MPa。"
+      ],
+      "passed": true
+    },
+    {
+      "id": "FB-2",
+      "title": "静压头（出口较入口抬高 Δz=10 m，同一流量）",
+      "basis": "Δp_elev = ρgΔz；泵/入口净压 = 沿程损失 + 静压头。",
+      "rows": [
+        {
+          "metric": "静压头 ρgΔz (MPa)",
+          "analytic": 0.09788998030000001,
+          "numeric": 0.09788998030000001,
+          "unit": "MPa",
+          "error_percent": 0.0,
+          "tolerance_percent": 0.1,
+          "passed": true,
+          "note": ""
+        },
+        {
+          "metric": "入口净压（=沿程+静压头，MPa）",
+          "analytic": 0.09793534158084712,
+          "numeric": 0.0979353415808471,
+          "unit": "MPa",
+          "error_percent": 0.0,
+          "tolerance_percent": 0.1,
+          "passed": true,
+          "note": "出口压力 -1.39e-17 MPa（接外部环境为 0）"
+        },
+        {
+          "metric": "总压降（沿程+局部）不受标高影响 (MPa)",
+          "analytic": 4.536128084709807e-05,
+          "numeric": 4.536128084709807e-05,
+          "unit": "MPa",
+          "error_percent": 0.0,
+          "tolerance_percent": 0.1,
+          "passed": true,
+          "note": ""
+        }
+      ],
+      "notes": [],
+      "passed": true
+    },
+    {
+      "id": "FB-3",
+      "title": "Darcy–Weisbach 局部损失与沿程损失（水 20 ℃，DN50，L=100 m，Q=10 m³/h，ζ=5）",
+      "basis": "Δp_local = ζ·½ρv²；Δp_friction = λ·(L/D)·½ρv²；Δp_total = Δp_friction + Δp_local。",
+      "rows": [
+        {
+          "metric": "局部损失 Δp_local (MPa)",
+          "analytic": 0.004994508914162053,
+          "numeric": 0.004994508914162053,
+          "unit": "MPa",
+          "error_percent": 0.0,
+          "tolerance_percent": 0.1,
+          "passed": true,
+          "note": ""
+        },
+        {
+          "metric": "沿程损失 Δp_friction (MPa)",
+          "analytic": 0.045338528845702615,
+          "numeric": 0.045338528845702615,
+          "unit": "MPa",
+          "error_percent": 0.0,
+          "tolerance_percent": 0.1,
+          "passed": true,
+          "note": ""
+        },
+        {
+          "metric": "总压降 Δp_total (MPa)",
+          "analytic": 0.05033303775986467,
+          "numeric": 0.050333037759864675,
+          "unit": "MPa",
+          "error_percent": 0.0,
+          "tolerance_percent": 0.1,
+          "passed": true,
+          "note": ""
+        }
+      ],
+      "notes": [
+        "Re=70467（湍流），λ=0.022694；局部损失占比 9.9%。"
+      ],
+      "passed": true
+    }
+  ]
+}

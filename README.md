@@ -120,6 +120,7 @@ PVStress 是一个面向压力管道的 Windows 桌面分析工具：在同一�
 | 检查 | 入口 | 当前结果 |
 |---|---|---|
 | 外部流体软件基准 | `.\dist\PV_UI_V1.2\runtime\Python\python.exe tests\benchmarks\test_external_fluid_benchmarks.py` | PASS：直管压降相对 Pipe Flow Expert 误差 0.035%；单弯管 17.806 kPa 与 AFT/Crane 一致 |
+| 解析解基准（结构+流体） | `.\dist\PV_UI_V1.2\runtime\Python\python.exe tests\benchmarks\test_analytical_benchmarks.py` | PASS：9 组 37 项指标全通过（Lamé 闭端/开端/平面应变 ≤0.83%，t/D=0.15 厚壁 1.15%，端盖推力 0.000%，层流/静压头/局部损失 0.000%）；见[解析解基准验证记录](03_软件测试报告/解析解基准验证记录-20261226.md) |
 | 界面全链路自测 | `.\dist\PV_UI_V1.2\selftest.bat` | 默认算例 exit=0；另测三通、多弯头、弯头+支管等模式 |
 | 求解器压力修正 | [成员 4 专项回归](03_软件测试报告/成员4-压力映射与理论校核回归-20261225.md) | `dc6ea33` 求解器 125/125，含 10 项真实求解。运行包另测 7 组，均正常退出 |
 | 当前 develop / v2.0.1 回归 | 见 [软件测试报告-V2.0](03_软件测试报告/软件测试报告-V2.0.md) §19 与 [第 8 组交叉测试整改记录](tests/V2.0.1_第8组交叉测试整改_20261225.md) | PVProject 76/76、PVPostView 123/123、PVGeometry 163/163、PVValidation 59/59、FITK 14/14、PVFluid 81/81、CalculiX 125/125；第 8 组黑盒 5 条缺陷已整改并复测 |

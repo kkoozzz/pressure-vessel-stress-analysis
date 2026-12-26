@@ -1,5 +1,11 @@
 # 变更记录
 
+## V2.0.1 解析解基准验证 — 2026-12-26
+
+- 新增 `tests/benchmarks/test_analytical_benchmarks.py`（独立实现闭式解析解，不调用被校模块公式）：结构 6 组（闭端 / 开端平面应力 / 平面应变 Lamé、薄壁中径薄膜解、t/D=0.15 厚壁 Lamé、端盖轴向推力平衡）+ 流体 3 组（Hagen–Poiseuille 层流、ρgΔz 静压头、Darcy–Weisbach 沿程/局部损失），共 37 项指标，37/37 通过、0 失败，耗时约 4 s。
+- 关键结果：DN500 闭端/开端/平面应变 16 项 Lamé 指标误差 ≤0.83%（位移 ≤0.12%）；厚壁 20 层网格（D=200、t=30、p=10 MPa）误差 ≤1.15%，同期薄壁外径公式偏差 14.1%~73.5%、程序内置薄壁检查自动判不适用；端盖轴向反力与 48 边形端环面积理论值 0.000%、与 π 精确面积差 0.285%（即多边形面积折减）；流体 10 项 0.000%。薄壁外径口径轴向偏差 5.86% 超 5% 容差（属口径偏差，精确基线取 Lamé）。
+- 文档：新增 [解析解基准验证记录](03_软件测试报告/解析解基准验证记录-20261226.md) 与证据 `tests/benchmarks/analytical_benchmark_results_20261226.json`；根 README 测试表补解析解基准入口。
+
 ## V2.0.1 第 8 组交叉测试整改 — 2026-12-25（已合入 `develop` `6ccd5ab` 并打 `v2.0.1` tag；整改分支 `fix/v2.0.1-crosstest` 基于 `f79f9a4`）
 
 - 非 ASCII 路径（BUG-01/02）：`calculix_solver.py` 增加纯 ASCII 暂存目录回退（`PV_ASCII_TEMP` → `%TEMP%`（含 8.3 短路径）→ `%ProgramData%/PVStress/tmp` → `%PUBLIC%/PVStress/tmp` → `%SystemDrive%/PVStress/tmp`）；`PipeWizardDialog::ensureWorkDir()` 在 `%TEMP%` 非 ASCII 时按可写 ASCII 目录回退（`PV_WORK_DIR` / `%ProgramData%/PVStress/UI` / `%PUBLIC%/PVStress/UI` / 程序目录 `work`），不再写 `C:/PVSuite_UI`；新增 `src/PVGeometry/PVGeometryPath.h`，几何导出（`.inp/.bdf/.step`）统一 `std::filesystem::u8path` 宽路径，OCC STEP 先写 ASCII 临时文件再复制到目标。
