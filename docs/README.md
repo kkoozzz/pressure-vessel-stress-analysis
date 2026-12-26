@@ -27,6 +27,8 @@
 
 **第 8 组交叉测试整改（v2.0.1，2026-12-25）**：第 8 组基于 `develop` `f79f9a4` 执行 14 条黑盒用例，登记 5 条缺陷（严重 2：中文 `%LOCALAPPDATA%` 求解失败 PV-E006、中文 `output_dir` 批量导出失败；一般 1：三通文档数值环境差异；轻微 2：校验阻断静默、版本/CLI 不统一）。整改记录见 [V2.0.1_第8组交叉测试整改_20261225.md](../tests/V2.0.1_第8组交叉测试整改_20261225.md)：新增几何导出 UTF-8 宽路径与 OCC STEP ASCII 中转、求解器/工作目录 ASCII 回退、自测校验原因输出、`--help/--version/-libinfo` 拦截与 `PipeStress V2.0` 标题，最终包更新为 1,179,648 字节 / SHA256 `b9a889bc…`；C++ 与 Python 套件全部通过（PVProject 76/76、PVPostView 123/123、PVGeometry 163/163、PVValidation 59/59、FITK 14/14、PVFluid 81/81、CalculiX 125/125）。整改分支 `fix/v2.0.1-crosstest` 已合入 `develop`（`6ccd5ab`）并推送，注释标签 `v2.0.1` 已打在该提交并推送（`v2.0` 仍指向 `f79f9a4`；`main`、`release/v1.0` 未动）。第 8 组反馈原文已归档于 [评审记录-RV04B-第8组回测我方.md](../02_软件评审报告/评审记录-RV04B-第8组回测我方.md)。
 
+**解析解基准验证（2026-12-26，`develop` `cf8529e`）**：新增 [解析解基准验证记录-20261226.md](../03_软件测试报告/解析解基准验证记录-20261226.md)——9 组闭式解（结构 6 组走 `calculix_solver.py` + CalculiX 2.22，流体 3 组走 PVFluid）共 37 项指标 37/37 通过、约 4 s，脚本 `tests/benchmarks/test_analytical_benchmarks.py`，证据 `tests/benchmarks/analytical_benchmark_results_20261226.json`。顺带记录内置薄壁辅助公式外径口径（DN500 4 MPa 轴向偏 5.86%，Lamé 基线 ≤0.83%），列为已知限制与后续评估，不记缺陷。已归并进测试报告 §21、改进报告 §21；缺陷口径保持 25/25 关闭、0 开放。
+
 ## 维护约定
 
 - 正式报告归入根目录 `01`~`04`，成员开发记录归 `05_软件开发成果/DevelopmentRecord/`，答辩材料归 `06`/`07`；新增文档请同步补充本索引。

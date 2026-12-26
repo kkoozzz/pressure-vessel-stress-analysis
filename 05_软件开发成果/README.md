@@ -24,7 +24,7 @@
 | [成员4-求解器联调开发记录.md](DevelopmentRecord/成员4-求解器联调开发记录.md) | 4 号 · PVSolver / OperatorsModel 求解器集成、压力与端部载荷、结果解析、理论校核、回归测试及[脚本部署验证](../src/PVSolver/README.md) |
 | [成员5-流体压力模块开发记录.md](DevelopmentRecord/成员5-流体压力模块开发记录.md) | 5 号 · PVFluid 流体与压力 |
 | [成员6-后处理与可视化提交记录.md](DevelopmentRecord/成员6-后处理与可视化提交记录.md) | 6 号 · PVPostView 后处理与云图 |
-| [成员7-集成与数据管理工作记录.md](DevelopmentRecord/成员7-集成与数据管理工作记录.md) | 7 号 · 集成、PVProject、缺陷与数据管理 |
+| [成员7-集成与数据管理工作记录.md](DevelopmentRecord/成员7-集成与数据管理工作记录.md) | 7 号（刘焱续）· 个人工作汇报：PVProject、顶层集成、接口规范、缺陷台账、版本与交付管理 |
 | [贡献记录-模板.md](DevelopmentRecord/贡献记录-模板.md) | 贡献记录模板 |
 
 ## 快速体验
