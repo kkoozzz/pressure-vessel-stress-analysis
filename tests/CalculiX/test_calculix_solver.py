@@ -1,4 +1,5 @@
 import copy
+import csv
 import json
 import math
 import os
@@ -12,9 +13,10 @@ from unittest.mock import patch
 MODULE = Path(__file__).resolve().parents[2] / 'src' / 'OperatorsModel'
 sys.path.insert(0,str(MODULE))
 from calculix_solver import (CalculiXAdapter, CalculiXInputError, CalculiXExecutionError,
-                             CalculiXResultError, parse_calculix_results, verify_against_thin_wall)
+                             CalculiXResultError, parse_calculix_results, verify_against_thin_wall,
+                             build_code_check)
 from calculix_mesh import read_mesh, closed_end_reference, HEX_FACES, MeshError
-from calculix_results import read_frd, von_mises
+from calculix_results import read_frd, von_mises, principal_stresses
 from parameter_settings import ParameterSettings
 
 CONFIG = MODULE/'analysis_config.json'
@@ -23,12 +25,15 @@ MESH = Path(__file__).resolve().parents[2]/'models'/'CalculiX'/'pipe_dn500_508x1
 
 
 def frd_fixture(*, displacement=(.1,-.2,.3), stress=(10.,20.,30.,4.,5.,6.), labels=None,
-                geometry=(244.,0.,1500.), time=1.):
+                geometry=(244.,0.,1500.), time=1., reaction=None):
     def row(values):
         return ' -1'+f'{1:10d}'+''.join(f'{v:12.5E}' for v in values)+'\n'
     text = '    2C'+f'{1:30d}'+'\n'+row(geometry)+' -3\n'
     stress_labels = labels or ['SXX','SYY','SZZ','SXY','SYZ','SZX']
-    for name, components, values in [('DISP',['D1','D2','D3'],displacement),('STRESS',stress_labels,stress)]:
+    datasets = [('DISP',['D1','D2','D3'],displacement),('STRESS',stress_labels,stress)]
+    if reaction is not None:
+        datasets.append(('FORC',['F1','F2','F3'],reaction))
+    for name, components, values in datasets:
         text += f'  100CL  101 {time}        1                     0    1           1\n'
         text += f' -4  {name:<12}{len(components)}    1\n'
         text += ''.join(f' -5  {label:<8}    1\n' for label in components)
@@ -113,6 +118,22 @@ class ResultParserTests(unittest.TestCase):
             self.assertIsNone(result.hoop_stress_MPa)
             self.assertIsNone(result.nodes[0].radial_displacement_mm)
 
+    def test_FRD16_principal_stress_eigenvalues(self):
+        values = principal_stresses(10., 20., 30., 4., 5., 6.)
+        self.assertEqual(tuple(sorted(values, reverse=True)), values)
+        self.assertAlmostEqual(sum(values), 60., places=10)
+
+    def test_FRD17_reaction_force_dataset_and_label_order(self):
+        with tempfile.TemporaryDirectory() as directory:
+            p = Path(directory) / 'test.frd'
+            p.write_text(frd_fixture(reaction=(1., 2., 3.)), encoding='ascii')
+            result = parse_calculix_results(None, p)
+            self.assertEqual(result.nodes[0].reaction_force_N, (1., 2., 3.))
+
+    def test_FRD18_reaction_force_is_optional_for_old_results(self):
+        result = self.parse(frd_fixture())
+        self.assertIsNone(result.nodes[0].reaction_force_N)
+
     def test_DAT01_real_header_and_tensor_shear(self):
         with tempfile.TemporaryDirectory() as directory:
             p=Path(directory)/'job.dat'
@@ -151,6 +172,7 @@ class AdapterTests(unittest.TestCase):
         self.assertIn('left_end, 3, 3, 0.',text)
         self.assertNotIn('left_end, 1, 3',text)
         self.assertNotIn(str(MESH.parent),text)
+        self.assertIn('*NODE FILE\nU\nRF', text)
 
     def test_INP03_configured_displacement_is_honored(self):
         case=self.settings.active_load_case()
@@ -354,6 +376,12 @@ class AdapterTests(unittest.TestCase):
         (Path(self.temporary.name)/'pipe_pressure.frd').write_text(frd_fixture(time=.5))
         with self.assertRaises(CalculiXResultError): self.adapter.read_results()
 
+    def test_RUN09_requested_reaction_force_missing_is_e007(self):
+        self.settings.config['analysis']['requested_outputs'].append('reaction_force')
+        (Path(self.temporary.name)/'pipe_pressure.frd').write_text(frd_fixture())
+        with self.assertRaisesRegex(CalculiXResultError, 'reaction force'):
+            self.adapter.read_results()
+
     def test_RUN08_keep_files_true_retains_owned_directory(self):
         adapter=CalculiXAdapter(self.settings)
         target=adapter.work_directory
@@ -379,6 +407,19 @@ class AdapterTests(unittest.TestCase):
     def test_NUM05_zero_load_check(self):
         self.settings.active_load_case()['internal_pressure_MPa']=0
         self.assertTrue(verify_against_thin_wall(self.settings,0.,0.).passed)
+
+    def test_CODE01_utilization_is_working_over_allowable(self):
+        check = build_code_check(self.settings, 89.0)
+        self.assertAlmostEqual(check['utilization_ratio'], 89.0 / 156.7)
+        self.assertTrue(check['passed'])
+        self.assertIn('持续载荷', check['stress_classification'])
+
+    def test_CODE02_missing_allowable_is_not_pass(self):
+        self.settings.config['material']['allowable_stress_MPa'] = 0.0
+        check = build_code_check(self.settings, 1.0)
+        self.assertIsNone(check['utilization_ratio'])
+        self.assertFalse(check['passed'])
+        self.assertIn('待定', check['note'])
 
 
 @unittest.skipUnless(os.environ.get('CCX_EXECUTABLE'),'Set CCX_EXECUTABLE to run real CalculiX integration tests')
@@ -443,13 +484,17 @@ class RealCalculiXTests(unittest.TestCase):
                 self.assertTrue(Path(result.nodal_file).is_file())
                 self.assertEqual(len(Path(result.nodal_file).read_text(encoding='utf-8-sig').splitlines()),2113)
                 self.assertTrue(result.reference_check['passed'])
+                with Path(result.nodal_file).open(encoding='utf-8-sig', newline='') as stream:
+                    self.last_hoop_statuses={row['sigma_theta_status'] for row in csv.DictReader(stream)}
                 return result
 
     def test_REAL01_dn500_lame_correctness(self):
         result=self.calculate()
+        self.assertTrue(result.hoop_stress_applicable)
         self.assertLess(max(r['relative_error_percent'] for r in result.reference_check['metrics']),1.)
         self.assertAlmostEqual(result.section['sample_z_mm'],1500.)
         self.assertEqual(result.section['inner_node_count'],48)
+        self.assertEqual(self.last_hoop_statuses, {'available'})
 
     def test_REAL02_pressure_linearity(self):
         a,b=self.calculate(4.),self.calculate(2.)

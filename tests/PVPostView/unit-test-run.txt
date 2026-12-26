@@ -1,4 +1,4 @@
-PVPostView tests — data dir: C:/Users/20626/Desktop/123/pressure-vessel-stress-analysis/src/PVPostView/tests/data
+﻿PVPostView tests — data dir: C:/Users/20626/Desktop/123/pressure-vessel-stress-analysis/src/PVPostView/tests/data
 PASS  A01 frd: 打开真实 dn500.frd 成功
 PASS  A02 frd: 节点数 = 2112
 PASS  A03 frd: 节点号 1..2112 升序
@@ -86,8 +86,37 @@ PASS  H01 回归: dn500 结果四项极值与 v1 基线一致
 PASS  H02 回归: 中截面 σm/σb 与手工积分一致（97.39 / −2.49 MPa）
 PASS  H03 回归: 起点挠度 |u|(z=0) ≈ 0.100 mm
 PASS  H04 回归: CSV 与 FRD 两条通路极值一致
-PASS: 87 FAIL: 0 total: 87
-
---- 运行环境 ---
-OS: Windows 11 (x64) | 编译器: MSVC 14.44 (Visual Studio 17 2022, v143) | CMake 4.5.2 | Qt 5.15.2 msvc2019_64
-测试样本: 4 号分支 feature/solve-calculix 真实 CalculiX 证据 p39945/dn500.frd + result_dn500.csv（复制到 src/PVPostView/tests/data/）
+PASS  I01 网格: 读取 dn500_tet.msh（2112 节点 / 8640 四面体）
+PASS  I02 网格: Gmsh 节点坐标与 FRD 结果节点一致
+PASS  I03 网格: 结构化直管节点云自动生成 8640 个四面体
+PASS  I04 网格异常: 网格缺失返回 PV-E007 固定文案
+PASS  I05 网格异常: 损坏的 .msh 返回 PV-E007
+PASS  I06 网格: 读取 CalculiX INP（C3D4 四面体）
+PASS  I07 网格: 读取 Gmsh v4.1 四面体网格
+PASS  I08 网格异常: 不支持的网格后缀返回 PV-E007
+PASS  I09 VTK 场景: 四面体网格表面云图（1248 表面节点 / 2496 三角形，σ_eq 83.132~88.892）
+PASS  I10 VTK 场景: 无网格文件时自动四面体回退（σ_θ 极值正确）
+PASS  I11 VTK 场景: 手动色标范围 80~90 MPa 生效
+PASS  I12 VTK 场景异常: 空结果构建失败并返回原因
+PASS  I13 VTK 场景: 色标标题与单位正确
+PASS  J01 CSV 新字段: 读取 sigma_1/2/3、RF_x/y/z 与 sigma_theta_applicable=1
+PASS  J02 CSV 新字段: 主应力/最大反力汇总正确
+PASS  J03 新分量: 主应力/位移分量/反力的 key、单位、色标标题与取值
+PASS  J04 CSV 弯管: sigma_theta_applicable=0 时标记 σ_θ 不适用
+PASS  J05 CSV 旧格式回归: 10 列 CSV 仍可读取，新字段标记为不可用
+PASS  J06 主应力: 由张量计算的 σ1≥σ2≥σ3 且与 Mises 应力一致
+PASS  J07 主应力: FRD 与 CSV 两条通路主应力一致
+PASS  J08 任意路径: 3D 斜线 σ(s)=50+3s 精确分类膜/弯/峰应力
+PASS  J09 任意路径: 采样曲线首尾 s 与 σ 数值正确
+PASS  J10 任意路径: DN500 中截面内外壁路径膜/弯/峰应力与截面线性化一致
+PASS  J11 任意路径异常: 空节点/重合起止点/NaN 拒绝，采样点数限制在 [2,501]
+PASS  J12 任意路径 CSV: BOM/表头/行数与 σ_m/σ_b 数值和界面结果一致
+PASS  J13 云图 CSV: 导出全部 2112 节点 σ_eq，节点 1 数值与结果一致
+PASS  J14 云图 CSV 异常: 空节点/空路径拒绝导出
+PASS  J15 变形放大: warp×100 显示包围盒按 uz 扩展，色标数值不变
+PASS  J16 变形放大: 默认关闭时保持原始几何包围盒
+PASS  J17 剖切: 开关/轴向/位置参数生效并夹紧到 [0,1]，不影响原始表面统计
+PASS  J18 探针: 最近节点拾取/按节点号读数/非法节点号
+PASS  J19 探针一致性: DN500 节点 1 探针读数与云图 CSV 数值一致
+PASS  J20 新分量云图: σ1 与 RF_x 可构建 VTK 场景且色标范围正确
+PASS: 120 FAIL: 0 total: 120

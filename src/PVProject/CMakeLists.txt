@@ -44,3 +44,7 @@ target_link_libraries(PVProject PUBLIC Qt5::Core ${HDF5_CPP_LIBRARY} ${HDF5_C_LI
 
 add_executable(PVProjectTests tests/main.cpp)
 target_link_libraries(PVProjectTests PRIVATE PVProject)
+if(MSVC)
+    # Qt 5.14 与 VS 2026 工具集兼容：补 stdext 数组迭代器（见 src/qt_msvc_compat.h）
+    target_compile_options(PVProjectTests PRIVATE "/FI${CMAKE_CURRENT_SOURCE_DIR}/../qt_msvc_compat.h")
+endif()

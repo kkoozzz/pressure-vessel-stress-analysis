@@ -12,7 +12,9 @@
 #include <QFileInfo>
 #include <QTextStream>
 
+#include <algorithm>
 #include <cmath>
+#include <limits>
 
 using namespace PV;
 
@@ -606,6 +608,384 @@ int main(int argc, char *argv[])
         check(PVVtkScene::scalarBarTitle(StressComponent::SigmaEq) == QLatin1String("sigma_eq [MPa]")
                   && PVVtkScene::scalarBarTitle(StressComponent::Displacement) == QLatin1String("|u| [mm]"),
               QStringLiteral("I13 VTK 场景: 色标标题与单位正确"));
+    }
+
+    // ======================= J. V2-P1-04（B-022）新字段/变形/剖切/探针/任意路径/云图 CSV =======================
+    {
+        // 新 CSV 字段：主应力 + 支座反力 + sigma_theta_applicable
+        const QByteArray newCsv =
+            "node_id,x_mm,y_mm,z_mm,ux_mm,uy_mm,uz_mm,sigma_theta_MPa,sigma_z_MPa,sigma_eq_MPa,"
+            "sigma_1_MPa,sigma_2_MPa,sigma_3_MPa,RF_x_N,RF_y_N,RF_z_N,sigma_theta_applicable\n"
+            "1,10,0,0,0.1,0,0,95,40,80,100,60,20,12.5,-3.5,0.5,1\n"
+            "2,20,0,0,0.2,0,0,90,45,85,105,50,10,20,-4,1,1\n";
+        const QString p = writeTemp(QStringLiteral("result_newfields.csv"), newCsv);
+        PostResultSet rs;
+        const PostStatus s = readResultCsvFile(p, rs);
+        check(s.ok() && rs.nodes.size() == 2 && rs.hasPrincipal && rs.hasReaction
+                  && approx(rs.nodes.at(0).sigma1, 100.0, 1e-9)
+                  && approx(rs.nodes.at(0).sigma2, 60.0, 1e-9)
+                  && approx(rs.nodes.at(0).sigma3, 20.0, 1e-9)
+                  && approx(rs.nodes.at(0).rfx, 12.5, 1e-9)
+                  && approx(rs.nodes.at(1).rfy, -4.0, 1e-9)
+                  && rs.sigmaThetaApplicable,
+              QStringLiteral("J01 CSV 新字段: 读取 sigma_1/2/3、RF_x/y/z 与 sigma_theta_applicable=1"));
+        check(approx(rs.maxSigma1, 105.0, 1e-9) && approx(rs.maxSigma2, 60.0, 1e-9)
+                  && approx(rs.maxSigma3, 20.0, 1e-9)
+                  && approx(rs.maxReaction, std::sqrt(20.0 * 20.0 + 4.0 * 4.0 + 1.0), 1e-9),
+              QStringLiteral("J02 CSV 新字段: 主应力/最大反力汇总正确"));
+        check(PVVtkScene::scalarBarTitle(StressComponent::Sigma1) == QLatin1String("sigma_1 [MPa]")
+                  && componentUnit(StressComponent::RFx) == QLatin1String("N")
+                  && componentKey(StressComponent::Ux) == QLatin1String("u_x")
+                  && componentValue(rs.nodes.at(0), StressComponent::RFz) == 0.5,
+              QStringLiteral("J03 新分量: 主应力/位移分量/反力的 key、单位、色标标题与取值"));
+    }
+    {
+        const QByteArray noThetaCsv =
+            "node_id,x_mm,y_mm,z_mm,ux_mm,uy_mm,uz_mm,sigma_theta_MPa,sigma_z_MPa,sigma_eq_MPa,"
+            "sigma_theta_applicable\n"
+            "1,10,0,0,0,0,0,0,40,80,0\n2,20,0,0,0,0,0,0,45,85,0\n";
+        const QString p = writeTemp(QStringLiteral("result_bend_no_theta.csv"), noThetaCsv);
+        PostResultSet rs;
+        const PostStatus s = readResultCsvFile(p, rs);
+        check(s.ok() && !rs.sigmaThetaApplicable && !rs.nodes.at(0).sigmaThetaApplicable,
+              QStringLiteral("J04 CSV 弯管: sigma_theta_applicable=0 时标记 σ_θ 不适用"));
+    }
+    {
+        // 4 号求解器 CSV 写法：sigma_theta_status = available / not_applicable（B-017 联调）
+        const QByteArray naCsv =
+            "node_id,x_mm,y_mm,z_mm,ux_mm,uy_mm,uz_mm,sigma_theta_MPa,sigma_theta_status,sigma_z_MPa,sigma_eq_MPa\n"
+            "1,10,0,0,0,0,0,0,not_applicable,40,80\n2,20,0,0,0,0,0,0,not_applicable,45,85\n";
+        PostResultSet rsNa;
+        const PostStatus sNa = readResultCsvFile(writeTemp(QStringLiteral("result_status_na.csv"), naCsv), rsNa);
+        check(sNa.ok() && !rsNa.sigmaThetaApplicable && !rsNa.nodes.at(0).sigmaThetaApplicable,
+              QStringLiteral("K01 CSV 兼容: sigma_theta_status=not_applicable 标记 σ_θ 不适用"));
+        const QByteArray okCsv =
+            "node_id,x_mm,y_mm,z_mm,ux_mm,uy_mm,uz_mm,sigma_theta_MPa,sigma_theta_status,sigma_z_MPa,sigma_eq_MPa\n"
+            "1,10,0,0,0,0,0,95,available,40,80\n2,20,0,0,0,0,0,90,available,45,85\n";
+        PostResultSet rsOk;
+        const PostStatus sOk = readResultCsvFile(writeTemp(QStringLiteral("result_status_ok.csv"), okCsv), rsOk);
+        check(sOk.ok() && rsOk.sigmaThetaApplicable && rsOk.nodes.at(0).sigmaThetaApplicable
+                  && approx(rsOk.nodes.at(0).sigmaTheta, 95.0, 1e-9),
+              QStringLiteral("K02 CSV 兼容: sigma_theta_status=available 保留 σ_θ 数值"));
+    }
+    {
+        // B-021 最不利截面线性化：3 个 z 截面，σ_eq 沿壁厚线性分布
+        PostResultSet rs;
+        int id = 1;
+        for (double z : {0.0, 100.0, 200.0}) {
+            const double outer = (z == 200.0) ? 160.0 : 120.0;
+            for (double r : {50.0, 60.0}) {
+                NodeResult n;
+                n.nodeId = id++;
+                n.x = r;
+                n.y = 0.0;
+                n.z = z;
+                n.sigmaEq = (r == 50.0) ? 100.0 : outer;
+                rs.nodes.append(n);
+                NodeResult mirrored = n;
+                mirrored.nodeId = id++;
+                mirrored.x = -r;
+                rs.nodes.append(mirrored);
+            }
+        }
+        const WorstSectionLinearization w = linearizeWorstSections(rs.nodes, StressComponent::SigmaEq);
+        check(w.valid && w.sections == 3 && approx(w.maxSigmaM, 130.0, 1e-6)
+                  && approx(w.maxSigmaMB, 160.0, 1e-6) && approx(w.atZSigmaMB, 200.0, 1e-9),
+              QStringLiteral("K03 最不利截面线性化: 取 σ_m 与 σ_m+|σ_b| 最大截面"));
+    }
+    {
+        // 旧 10 列 CSV 回归：无新字段也能读，标记 hasPrincipal/hasReaction=false
+        const QByteArray legacy =
+            "node_id,x_mm,y_mm,z_mm,ux_mm,uy_mm,uz_mm,sigma_theta_MPa,sigma_z_MPa,sigma_eq_MPa\n"
+            "1,10,0,0,0.1,0,0,95,40,80\n";
+        const QString p = writeTemp(QStringLiteral("result_legacy10.csv"), legacy);
+        PostResultSet rs;
+        const PostStatus s = readResultCsvFile(p, rs);
+        check(s.ok() && rs.nodes.size() == 1 && !rs.hasPrincipal && !rs.hasReaction
+                  && rs.sigmaThetaApplicable,
+              QStringLiteral("J05 CSV 旧格式回归: 10 列 CSV 仍可读取，新字段标记为不可用"));
+    }
+    {
+        // 现有 16 列 CSV（含张量）应自动计算主应力且与 Mises 恒等式一致
+        const NodeResult &n = csv.nodes.first();
+        const double eqFromPrincipal = std::sqrt(
+            0.5 * ((n.sigma1 - n.sigma2) * (n.sigma1 - n.sigma2)
+                   + (n.sigma2 - n.sigma3) * (n.sigma2 - n.sigma3)
+                   + (n.sigma3 - n.sigma1) * (n.sigma3 - n.sigma1)));
+        check(csv.hasPrincipal && frd.hasPrincipal
+                  && n.sigma1 >= n.sigma2 && n.sigma2 >= n.sigma3
+                  && approx(eqFromPrincipal, n.sigmaEq, 1e-3),
+              QStringLiteral("J06 主应力: 由张量计算的 σ1≥σ2≥σ3 且与 Mises 应力一致"));
+        check(approx(frd.nodes.at(0).sigma1, csv.nodes.at(0).sigma1, 1e-3)
+                  && approx(frd.maxSigma1, csv.maxSigma1, 1e-2),
+              QStringLiteral("J07 主应力: FRD 与 CSV 两条通路主应力一致"));
+    }
+    {
+        // 任意 3D 斜线路径：11 个节点 d=0..14.142 mm，σ=50+3d，精确线性
+        PostResultSet rs;
+        for (int i = 0; i <= 10; ++i) {
+            const double t = i / 10.0;
+            NodeResult n;
+            n.nodeId = i + 1;
+            n.x = 10.0 * t;
+            n.y = 10.0 * t;
+            n.z = 0.0;
+            n.sigmaEq = 50.0 + 3.0 * (std::sqrt(200.0) * t);
+            rs.nodes.append(n);
+        }
+        const PathLinearizationResult pr =
+            linearizeAlongPath(rs.nodes, StressComponent::SigmaEq, 0, 0, 0, 10, 10, 0, 11);
+        const double len = std::sqrt(200.0);
+        check(pr.valid && pr.sampleCount == 11 && approx(pr.length, len, 1e-9)
+                  && approx(pr.sigmaMembrane, 50.0 + 1.5 * len, 1e-6)
+                  && approx(pr.sigmaBending, 1.5 * len, 1e-6)
+                  && approx(pr.sigmaPeak, 50.0 + 3.0 * len, 1e-6)
+                  && approx(pr.sigmaStartFit, 50.0, 1e-6)
+                  && approx(pr.sigmaEndFit, 50.0 + 3.0 * len, 1e-6),
+              QStringLiteral("J08 任意路径: 3D 斜线 σ(s)=50+3s 精确分类膜/弯/峰应力"));
+        check(pr.curve.size() == 11 && approx(pr.curve.first().x(), 0.0, 1e-9)
+                  && approx(pr.curve.last().x(), len, 1e-9)
+                  && approx(pr.curve.last().y(), 50.0 + 3.0 * len, 1e-6),
+              QStringLiteral("J09 任意路径: 采样曲线首尾 s 与 σ 数值正确"));
+    }
+    {
+        // 真实 DN500：从 z=1500 截面内壁节点到同方向外壁节点任意路径
+        const NodeResult *inner = nullptr;
+        QVector<const NodeResult *> midNodes;
+        for (const NodeResult &n : frd.nodes) {
+            if (approx(n.z, 1500.0, 0.5))
+                midNodes.append(&n);
+        }
+        for (const NodeResult *n : midNodes) {
+            if (!inner || n->radius() < inner->radius())
+                inner = n;
+        }
+        const NodeResult *outer = nullptr;
+        double bestDot = -2.0;
+        if (inner) {
+            const double ir = std::max(1e-9, inner->radius());
+            for (const NodeResult *n : midNodes) {
+                const double r = std::max(1e-9, n->radius());
+                const double dot = (n->x / r) * (inner->x / ir) + (n->y / r) * (inner->y / ir);
+                if (dot > bestDot && n != inner) {
+                    bestDot = dot;
+                    outer = n;
+                }
+            }
+        }
+        PathLinearizationResult pr;
+        if (inner && outer) {
+            pr = linearizeAlongPath(frd.nodes, StressComponent::SigmaTheta,
+                                    inner->x, inner->y, inner->z, outer->x, outer->y, outer->z, 21);
+        }
+        const LinearizationResult sec = linearizeSection(frd.nodes, StressComponent::SigmaTheta, 1500.0);
+        check(pr.valid && approx(pr.length, 10.0, 1e-2)
+                  && approx(pr.sigmaMembrane, sec.sigmaM, 1.5)
+                  && approx(pr.sigmaBending, sec.sigmaB, 1.5)
+                  && pr.sigmaPeak > 0.0 && std::fabs(pr.sigmaMembrane) <= pr.sigmaPeak
+                  && std::fabs(pr.sigmaBending) <= pr.sigmaPeak,
+              QStringLiteral("J10 任意路径: DN500 中截面内外壁路径膜/弯/峰应力与截面线性化一致"));
+    }
+    {
+        const PathLinearizationResult badEmpty =
+            linearizeAlongPath(QVector<NodeResult>(), StressComponent::SigmaEq, 0, 0, 0, 1, 0, 0);
+        const PathLinearizationResult badZero =
+            linearizeAlongPath(frd.nodes, StressComponent::SigmaEq, 1, 2, 3, 1, 2, 3);
+        const PathLinearizationResult badNan =
+            linearizeAlongPath(frd.nodes, StressComponent::SigmaEq, 0, 0, 0,
+                               std::numeric_limits<double>::quiet_NaN(), 0, 0);
+        const PathLinearizationResult clamped =
+            linearizeAlongPath(frd.nodes, StressComponent::SigmaEq, 244, 0, 1500, 254, 0, 1500, 1);
+        check(!badEmpty.valid && !badEmpty.error.isEmpty() && !badZero.valid
+                  && !badZero.error.isEmpty() && !badNan.valid && clamped.valid
+                  && clamped.sampleCount == 2,
+              QStringLiteral("J11 任意路径异常: 空节点/重合起止点/NaN 拒绝，采样点数限制在 [2,501]"));
+    }
+    {
+        PostResultSet rs;
+        for (int i = 0; i <= 10; ++i) {
+            const double t = i / 10.0;
+            NodeResult n;
+            n.nodeId = i + 1;
+            n.x = 10.0 * t;
+            n.y = 10.0 * t;
+            n.sigmaEq = 50.0 + 3.0 * std::sqrt(200.0) * t;
+            rs.nodes.append(n);
+        }
+        const PathLinearizationResult pr =
+            linearizeAlongPath(rs.nodes, StressComponent::SigmaEq, 0, 0, 0, 10, 10, 0, 11);
+        const QString p = tempDir() + QStringLiteral("/path_export.csv");
+        const PostStatus ws = writePathLinearizationCsv(p, pr);
+        const QByteArray bytes = readAll(p);
+        const QStringList lines = QString::fromUtf8(bytes).split(QLatin1Char('\n'), Qt::SkipEmptyParts);
+        bool okVal = false;
+        double csvM = 0.0, csvB = 0.0, csvS = 0.0;
+        if (lines.size() >= 2) {
+            const QStringList f = lines.at(1).trimmed().split(QLatin1Char(','));
+            if (f.size() == 4) {
+                csvS = f.at(0).toDouble(&okVal);
+                csvM = f.at(2).toDouble();
+                csvB = f.at(3).toDouble();
+            }
+        }
+        const PathLinearizationResult invalid;
+        check(ws.ok() && bytes.startsWith("\xEF\xBB\xBF")
+                  && bytes.contains("s_mm,sigma_MPa,sigma_m_MPa,sigma_b_MPa")
+                  && lines.size() == 12 && approx(csvS, 0.0, 1e-9)
+                  && approx(csvM, pr.sigmaMembrane, 1e-6) && approx(csvB, pr.sigmaBending, 1e-6)
+                  && !writePathLinearizationCsv(tempDir() + QStringLiteral("/bad_path.csv"), invalid).ok(),
+              QStringLiteral("J12 任意路径 CSV: BOM/表头/行数与 σ_m/σ_b 数值和界面结果一致"));
+    }
+    {
+        const QString p = tempDir() + QStringLiteral("/contour_export.csv");
+        const PostStatus ws = writeContourCsv(p, frd.nodes, StressComponent::SigmaEq);
+        const QByteArray bytes = readAll(p);
+        const QStringList lines = QString::fromUtf8(bytes).split(QLatin1Char('\n'), Qt::SkipEmptyParts);
+        bool okV = false;
+        double v1 = 0.0;
+        if (lines.size() >= 2) {
+            const QStringList f = lines.at(1).trimmed().split(QLatin1Char(','));
+            if (f.size() >= 5 && f.at(0).toInt() == 1)
+                v1 = f.at(4).toDouble(&okV);
+        }
+        check(ws.ok() && bytes.startsWith("\xEF\xBB\xBF")
+                  && lines.first().contains("node_id,x_mm,y_mm,z_mm,sigma_eq_MPa")
+                  && lines.size() == 2113 && okV && approx(v1, frd.nodes.first().sigmaEq, 1e-4)
+                  && contourCsvValueColumn(StressComponent::Ux) == QLatin1String("ux_mm")
+                  && contourCsvValueColumn(StressComponent::RFx) == QLatin1String("RF_x_N"),
+              QStringLiteral("J13 云图 CSV: 导出全部 2112 节点 σ_eq，节点 1 数值与结果一致"));
+        check(!writeContourCsv(tempDir() + QStringLiteral("/empty_contour.csv"),
+                               QVector<NodeResult>(), StressComponent::SigmaEq).ok()
+                  && !writeContourCsv(QString(), frd.nodes, StressComponent::SigmaEq).ok(),
+              QStringLiteral("J14 云图 CSV 异常: 空节点/空路径拒绝导出"));
+    }
+    {
+        // 变形放大（warp）：显示包围盒随位移场扩展，原始数值不变
+        PostMeshData mesh;
+        readMeshFile(dataDir + QStringLiteral("/dn500_tet.msh"), mesh);
+        PVVtkScene scene;
+        scene.setWarp(true, 100.0);
+        QString err;
+        const bool ok = scene.build(frd, mesh, StressComponent::SigmaEq, ColorPalette::Rainbow,
+                                    true, 0.0, 1.0, false, true, &err);
+        double b[6] = {0, 0, 0, 0, 0, 0};
+        bool okB = ok && scene.bounds(b);
+        double expectedMaxZ = -std::numeric_limits<double>::max();
+        double expectedMinZ = std::numeric_limits<double>::max();
+        for (const NodeResult &n : frd.nodes) {
+            expectedMaxZ = std::max(expectedMaxZ, n.z + n.uz * 100.0);
+            expectedMinZ = std::min(expectedMinZ, n.z + n.uz * 100.0);
+        }
+        check(okB && scene.warpEnabled() && approx(scene.warpScale(), 100.0, 1e-9)
+                  && approx(b[5], expectedMaxZ, 1e-6) && approx(b[4], expectedMinZ, 1e-6)
+                  && approx(scene.scalarMax(), 88.892, 0.01),
+              QStringLiteral("J15 变形放大: warp×100 显示包围盒按 uz 扩展，色标数值不变"));
+        PVVtkScene noWarp;
+        const bool okNo = noWarp.build(frd, mesh, StressComponent::SigmaEq, ColorPalette::Rainbow,
+                                       true, 0.0, 1.0, false, true, nullptr);
+        double b0[6] = {0, 0, 0, 0, 0, 0};
+        check(okNo && noWarp.bounds(b0) && !noWarp.warpEnabled()
+                  && approx(b0[5], 3000.0, 1e-3),
+              QStringLiteral("J16 变形放大: 默认关闭时保持原始几何包围盒"));
+    }
+    {
+        // 剖切平面：状态与参数校验
+        PostMeshData mesh;
+        readMeshFile(dataDir + QStringLiteral("/dn500_tet.msh"), mesh);
+        PVVtkScene scene;
+        const bool ok = scene.build(frd, mesh, StressComponent::SigmaEq, ColorPalette::Rainbow,
+                                    true, 0.0, 1.0, false, true, nullptr);
+        scene.setSlicePlane(true, 2, 0.5);
+        const bool sliceState = ok && scene.sliceEnabled() && scene.sliceAxis() == 2
+                                && approx(scene.sliceFraction(), 0.5, 1e-9);
+        scene.setSlicePlane(true, 9, -1.0);
+        const bool clampState = scene.sliceAxis() == 2 && approx(scene.sliceFraction(), 0.0, 1e-9);
+        scene.setSlicePlane(false, 2, 0.5);
+        check(sliceState && clampState && !scene.sliceEnabled()
+                  && scene.surfaceCells() == 2496,
+              QStringLiteral("J17 剖切: 开关/轴向/位置参数生效并夹紧到 [0,1]，不影响原始表面统计"));
+    }
+    {
+        // 探针：小型四面体场景 + DN500 节点读数
+        PostResultSet tiny;
+        double coords[4][3] = {{0, 0, 0}, {10, 0, 0}, {0, 10, 0}, {0, 0, 10}};
+        double vals[4] = {11.5, 22.5, 33.5, 44.5};
+        for (int i = 0; i < 4; ++i) {
+            NodeResult n;
+            n.nodeId = 100 + i;
+            n.x = coords[i][0]; n.y = coords[i][1]; n.z = coords[i][2];
+            n.sigmaEq = vals[i];
+            tiny.nodes.append(n);
+        }
+        PostMeshData tet;
+        for (int i = 0; i < 4; ++i) {
+            PostMeshNode mn;
+            mn.id = 100 + i;
+            mn.x = coords[i][0]; mn.y = coords[i][1]; mn.z = coords[i][2];
+            tet.nodes.append(mn);
+        }
+        PostMeshCell c;
+        c.type = PostMeshCellType::Tet4;
+        c.nodes = QVector<int>({0, 1, 2, 3});
+        tet.cells.append(c);
+        PVVtkScene tscene;
+        const bool tok = tscene.build(tiny, tet, StressComponent::SigmaEq, ColorPalette::Rainbow,
+                                      true, 0.0, 1.0, false, false, nullptr);
+        ProbeResult pr;
+        const bool hit = tok && tscene.probeNearest(0.0, 0.0, 0.0, pr);
+        ProbeResult prBad;
+        check(hit && pr.valid && pr.nodeId == 100 && approx(pr.value, 11.5, 1e-9)
+                  && approx(pr.x, 0.0, 1e-9) && approx(pr.distance, 0.0, 1e-9)
+                  && !tscene.probeByNodeId(999, prBad),
+              QStringLiteral("J18 探针: 最近节点拾取/按节点号读数/非法节点号"));
+        PostMeshData mesh;
+        readMeshFile(dataDir + QStringLiteral("/dn500_tet.msh"), mesh);
+        PVVtkScene scene;
+        const bool ok = scene.build(frd, mesh, StressComponent::SigmaEq, ColorPalette::Rainbow,
+                                    true, 0.0, 1.0, false, true, nullptr);
+        ProbeResult p1;
+        const bool okProbe = ok && scene.probeByNodeId(1, p1);
+        const QString contourPath = tempDir() + QStringLiteral("/contour_probe_check.csv");
+        writeContourCsv(contourPath, frd.nodes, StressComponent::SigmaEq);
+        const QStringList clines = QString::fromUtf8(readAll(contourPath)).split(QLatin1Char('\n'), Qt::SkipEmptyParts);
+        double csvNode1 = 0.0;
+        if (clines.size() > 1) {
+            const QStringList f = clines.at(1).trimmed().split(QLatin1Char(','));
+            if (f.size() >= 5)
+                csvNode1 = f.at(4).toDouble();
+        }
+        check(okProbe && p1.valid && p1.nodeId == 1 && approx(p1.value, csvNode1, 1e-6)
+                  && approx(p1.value, 88.89004, 1e-3) && approx(p1.x, frd.nodes.first().x, 1e-9),
+              QStringLiteral("J19 探针一致性: DN500 节点 1 探针读数与云图 CSV 数值一致"));
+    }
+    {
+        // 新分量可构建 VTK 场景（主应力 / 反力）
+        PostResultSet rs;
+        NodeResult n1;
+        n1.nodeId = 1; n1.x = 0; n1.y = 0; n1.z = 0; n1.sigma1 = 100; n1.rfx = 12.5;
+        NodeResult n2 = n1;
+        n2.nodeId = 2; n2.x = 10; n2.y = 0; n2.z = 0; n2.sigma1 = 80; n2.rfx = -2.5;
+        rs.nodes = {n1, n2};
+        rs.hasPrincipal = true;
+        rs.hasReaction = true;
+        PostMeshData mesh;
+        PostMeshNode a, b, c, d;
+        a.id = 1; b.id = 3; c.id = 4; d.id = 2;
+        b.x = 10; c.y = 10; d.x = 10; d.z = 10;
+        mesh.nodes = {a, b, c, d};
+        PostMeshCell cell;
+        cell.type = PostMeshCellType::Tet4;
+        cell.nodes = QVector<int>({0, 1, 2, 3});
+        mesh.cells.append(cell);
+        PVVtkScene s1, s2;
+        const bool ok1 = s1.build(rs, mesh, StressComponent::Sigma1, ColorPalette::Rainbow,
+                                  true, 0.0, 1.0, false, true, nullptr);
+        const bool ok2 = s2.build(rs, mesh, StressComponent::RFx, ColorPalette::Rainbow,
+                                  true, 0.0, 1.0, false, true, nullptr);
+        check(ok1 && ok2 && approx(s1.scalarMin(), 80.0, 1e-9)
+                  && approx(s1.scalarMax(), 100.0, 1e-9)
+                  && approx(s2.scalarMin(), -2.5, 1e-9) && approx(s2.scalarMax(), 12.5, 1e-9),
+              QStringLiteral("J20 新分量云图: σ1 与 RF_x 可构建 VTK 场景且色标范围正确"));
     }
 
     printLine(QStringLiteral("PASS: %1 FAIL: %2 total: %3").arg(g_pass).arg(g_fail).arg(g_pass + g_fail));

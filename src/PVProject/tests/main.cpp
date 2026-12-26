@@ -84,6 +84,14 @@ static ProjectData makeSampleProject()
     d.mesh.elementIds.append(1);
     d.mesh.innerFaces << 1 << 6;
     d.mesh.endFaces << 1 << 1 << 1 << 2;
+    d.mesh.quality.available = true;
+    d.mesh.quality.passed = true;
+    d.mesh.quality.elementCount = 1;
+    d.mesh.quality.degenerate = 0;
+    d.mesh.quality.minVolume = 100.0;
+    d.mesh.quality.maxAspectRatio = 1.5;
+    d.mesh.quality.maxSkewness = 0.0;
+    d.mesh.quality.minJacobian = 1.0;
 
     d.material.name = QStringLiteral("20#");
     d.material.E_MPa = 2.1e5;
@@ -243,6 +251,11 @@ int main()
     check(almostEqual(loaded.mesh.h_mm, 5.0) && loaded.mesh.radialLayers == 3
               && loaded.mesh.elementType == QStringLiteral("C3D8") && loaded.mesh.nodesPerElement == 8,
           QStringLiteral("round-trip /mesh 属性（h_mm/radial_layers/element_type）一致"));
+    check(loaded.mesh.quality.available && loaded.mesh.quality.passed
+              && loaded.mesh.quality.degenerate == 0
+              && almostEqual(loaded.mesh.quality.maxAspectRatio, 1.5)
+              && almostEqual(loaded.mesh.quality.minVolume, 100.0),
+          QStringLiteral("round-trip /mesh 网格质量摘要（quality_* 属性）一致"));
 
     check(loaded.material.name == QStringLiteral("20#") && almostEqual(loaded.material.E_MPa, 2.1e5)
               && almostEqual(loaded.material.nu, 0.3) && almostEqual(loaded.material.density_t_mm3, 7.85e-9)
@@ -479,11 +492,11 @@ int main()
     check(rLines.size() > 0
               && rLines[0]
                      == QStringLiteral(
-                         "node_id,x_mm,y_mm,z_mm,ux_mm,uy_mm,uz_mm,sigma_theta_MPa,sigma_z_MPa,sigma_eq_MPa"),
-          QStringLiteral("result CSV 表头与 §5.3 完全一致"));
+                         "node_id,x_mm,y_mm,z_mm,ux_mm,uy_mm,uz_mm,sigma_theta_MPa,sigma_theta_status,sigma_z_MPa,sigma_eq_MPa,sigma_1_MPa,sigma_2_MPa,sigma_3_MPa,RF_x_N,RF_y_N,RF_z_N"),
+          QStringLiteral("result CSV 表头与接口规范 v0.8 完全一致"));
     check(rLines.size() > 1
-              && rLines[1] == QStringLiteral("1,0,0,0,0.001,0,0,99.94,47,99.94"),
-          QStringLiteral("result CSV 第 1 节点坐标/位移/应力正确"));
+              && rLines[1] == QStringLiteral("1,0,0,0,0.001,0,0,99.94,available,47,99.94,0,0,0,0,0,0"),
+          QStringLiteral("result CSV 第 1 节点坐标/位移/应力/适用性状态正确"));
 
     // ---------- 9. 校核报告导出 ----------
     const QString reportMd = base + QStringLiteral("/DN500_report.md");
@@ -494,9 +507,10 @@ int main()
               && mdText.contains(QStringLiteral("## 2. 输入参数"))
               && mdText.contains(QStringLiteral("## 3. 流体压力计算"))
               && mdText.contains(QStringLiteral("## 4. 应力结果"))
-              && mdText.contains(QStringLiteral("## 5. 校核结论"))
-              && mdText.contains(QStringLiteral("## 6. 告警清单")),
-          QStringLiteral("报告含 §6 规定的六个章节"));
+              && mdText.contains(QStringLiteral("## 5. 规范校核结论"))
+              && mdText.contains(QStringLiteral("## 6. 告警清单"))
+              && mdText.contains(QStringLiteral("## 7. 导出文件清单")),
+          QStringLiteral("报告 v2.0 含规范规定的七个章节"));
     check(mdText.contains(QStringLiteral("**合格**")) && mdText.contains(QStringLiteral("ASME B31.3"))
               && mdText.contains(QStringLiteral("pressure_DN500.csv")),
           QStringLiteral("报告含校核结论、许用应力依据与压力表来源"));
@@ -506,6 +520,78 @@ int main()
     check(mdText.contains(QStringLiteral("压力来源：泵扬程 H = 407.00 m"))
               && !mdText.contains(QStringLiteral("pump_head_H =")),
           QStringLiteral("报告压力来源按界面中文描述输出，不拼接内部枚举键"));
+    check(mdText.contains(QStringLiteral("| 报告版本 | 2.0 |"))
+              && mdText.contains(QStringLiteral("## 7. 导出文件清单")),
+          QStringLiteral("报告 v2.0 标注版本号并含导出文件清单"));
+    check(mdText.contains(QStringLiteral("### 4.3 网格质量"))
+              && mdText.contains(QStringLiteral("| 质量判定 | **通过** |")),
+          QStringLiteral("报告 v2.0 含网格质量表与质量判定"));
+    check(mdText.contains(QStringLiteral("许用应力利用率"))
+              && mdText.contains(QStringLiteral("η = 72.95%")),
+          QStringLiteral("报告 v2.0 给出许用应力利用率 η = σ_eq,max/[σ]"));
+    check(mdText.contains(QStringLiteral("不适用（弯管/三通不定义直管环向应力）"))
+              && mdText.contains(QStringLiteral("### 4.4 约束反力"))
+              && mdText.contains(QStringLiteral("RF_z | —")),
+          QStringLiteral("非直管 σ_θ 标不适用，无 RF 结果时约束反力表输出占位"));
+
+    // ---------- 9.1 B-017 / B-021：支座反力、主应力、适用性标记与分类利用率 ----------
+    ProjectData rich = loaded;
+    rich.result.hoopStressApplicable = false;
+    rich.result.reactionForce.clear();
+    rich.result.sigma1.clear();
+    rich.result.sigma2.clear();
+    rich.result.sigma3.clear();
+    for (int i = 0; i < 8; ++i) {
+        rich.result.reactionForce << 100.0 + i << -20.0 << 45.0;
+        rich.result.sigma1 << 110.0 + i;
+        rich.result.sigma2 << 0.0;
+        rich.result.sigma3 << -30.0;
+    }
+    rich.result.membraneBendingAvailable = true;
+    rich.result.linearizationSections = 12;
+    rich.result.maxMembrane_MPa = 60.0;
+    rich.result.maxMembraneBending_MPa = 120.0;
+
+    const QString richCsv = base + QStringLiteral("/rich_result.csv");
+    check(PVReportWriter::writeResultCsv(rich, richCsv, &err), QStringLiteral("带反力/主应力的结果 CSV 导出成功"));
+    const QStringList richLines = QString::fromUtf8(readAll(richCsv).mid(3))
+                                      .split(QLatin1Char('\n'), QString::SkipEmptyParts);
+    check(richLines.size() == 9
+              && richLines[0].contains(QStringLiteral("sigma_theta_status"))
+              && richLines[1].contains(QStringLiteral("not_applicable"))
+              && richLines[1].endsWith(QStringLiteral(",110,0,-30,100,-20,45")),
+          QStringLiteral("结果 CSV 写 sigma_theta_status=not_applicable 与主应力/反力列"));
+
+    const QString richMdPath = base + QStringLiteral("/rich_report.md");
+    check(PVReportWriter::writeReport(rich, QStringLiteral("rich"), richMdPath, &err),
+          QStringLiteral("带反力/分类的结果报告导出成功"));
+    const QString richMd = QString::fromUtf8(readAll(richMdPath));
+    check(richMd.contains(QStringLiteral("| RF_x | 107 |"))
+              && richMd.contains(QStringLiteral("| RF_y | 20 |"))
+              && richMd.contains(QStringLiteral("| RF_z | 45 |"))
+              && richMd.contains(QStringLiteral("| σ1 最大值 | 117 MPa |")),
+          QStringLiteral("报告 §4.1/§4.4 输出版主应力与支座反力"));
+    check(richMd.contains(QStringLiteral("σ_m = 60.00 MPa"))
+              && richMd.contains(QStringLiteral("η_m = 43.80%"))
+              && richMd.contains(QStringLiteral("σ_m + σ_b = 120.00 MPa"))
+              && richMd.contains(QStringLiteral("η_m+b = 58.39%"))
+              && richMd.contains(QStringLiteral("共 12 个截面"))
+              && richMd.contains(QStringLiteral("| 薄膜+弯曲应力分类 |"))
+              && richMd.contains(QStringLiteral("通过")),
+          QStringLiteral("报告 §5 输出薄膜+弯曲分类利用率与通过判定"));
+
+    const QString richH5 = base + QStringLiteral("/rich_project.h5");
+    check(PVProjectIO::save(rich, richH5).ok(), QStringLiteral("带反力/适用性标记工程保存成功"));
+    ProjectData richLoaded;
+    const ProjectIoResult richRes = PVProjectIO::load(richH5, &richLoaded);
+    check(richRes.ok() && richLoaded.result.hoopStressApplicable == false
+              && richLoaded.result.membraneBendingAvailable == true
+              && richLoaded.result.linearizationSections == 12
+              && almostEqual(richLoaded.result.maxMembrane_MPa, 60.0)
+              && almostEqual(richLoaded.result.maxMembraneBending_MPa, 120.0)
+              && richLoaded.result.sigma1.size() == 8
+              && richLoaded.result.reactionForce.size() == 24,
+          QStringLiteral("HDF5 往返保留适用性标记、线性化分类汇总、主应力与反力"));
 
     // 出口接外部环境：不得打印内部键与无效的默认 sourceValue（B-024）
     ProjectData outletData = loaded;

@@ -1,656 +1,704 @@
 {
-  "finished_utc": "2026-12-23T09:31:16.041702+00:00",
-  "git_commit": "4d5b73147f0d33484fd464f65973ab5a99324b6a",
-  "git_worktree_dirty": false,
+  "finished_utc": "2026-12-25T07:24:21.146204+00:00",
+  "git_commit": "d5ee300348776912695672cd1a465f7c6372b6d1",
+  "git_worktree_dirty": true,
   "python": "3.14.6",
   "platform": "Windows-11-10.0.26300-SP0",
   "real_ccx_enabled": true,
-  "tests_run": 107,
+  "tests_run": 115,
   "failures": 0,
   "errors": 0,
   "skipped": 0,
   "tests": [
     {
+      "test": "test_c3d10_elbow.C3D10ElbowTests.test_C3D10_mesh_fragment_contract",
+      "status": "PASS",
+      "detail": "",
+      "seconds": 0.1814053000016429
+    },
+    {
+      "test": "test_c3d10_elbow.C3D10ElbowTests.test_REAL07_C3D10_elbow_mesh_completes",
+      "status": "PASS",
+      "detail": "",
+      "seconds": 1.0539062999996531
+    },
+    {
+      "test": "test_calculix_solver.AdapterTests.test_CODE01_utilization_is_working_over_allowable",
+      "status": "PASS",
+      "detail": "",
+      "seconds": 0.0008535000015399419
+    },
+    {
+      "test": "test_calculix_solver.AdapterTests.test_CODE02_missing_allowable_is_not_pass",
+      "status": "PASS",
+      "detail": "",
+      "seconds": 0.0007159999986470211
+    },
+    {
       "test": "test_calculix_solver.AdapterTests.test_INP01_real_mesh_contract",
       "status": "PASS",
       "detail": "",
-      "seconds": 0.015481500002351822
+      "seconds": 0.011999199999991106
     },
     {
       "test": "test_calculix_solver.AdapterTests.test_INP02_deck_has_safe_include_and_closed_end_load",
       "status": "PASS",
       "detail": "",
-      "seconds": 0.03685760000007576
+      "seconds": 0.03278180000052089
     },
     {
       "test": "test_calculix_solver.AdapterTests.test_INP03_configured_displacement_is_honored",
       "status": "PASS",
       "detail": "",
-      "seconds": 0.022352999996655853
+      "seconds": 0.019949900000938214
     },
     {
       "test": "test_calculix_solver.AdapterTests.test_INP04_mutated_invalid_material_revalidated",
       "status": "PASS",
       "detail": "",
-      "seconds": 0.0010628999989421573
+      "seconds": 0.0008604000031482428
     },
     {
       "test": "test_calculix_solver.AdapterTests.test_INP05_missing_mesh",
       "status": "PASS",
       "detail": "",
-      "seconds": 0.0009927999999490567
+      "seconds": 0.0007777999999234453
     },
     {
       "test": "test_calculix_solver.AdapterTests.test_INP06_missing_surface",
       "status": "PASS",
       "detail": "",
-      "seconds": 0.01305060000231606
+      "seconds": 0.012289900001633214
     },
     {
       "test": "test_calculix_solver.AdapterTests.test_INP07_multiple_active_cases_rejected",
       "status": "PASS",
       "detail": "",
-      "seconds": 0.0009181999994325452
+      "seconds": 0.0008067999988270458
     },
     {
       "test": "test_calculix_solver.AdapterTests.test_INP08_no_active_case_rejected",
       "status": "PASS",
       "detail": "",
-      "seconds": 0.0008328000003530178
+      "seconds": 0.0008062000015343074
     },
     {
       "test": "test_calculix_solver.AdapterTests.test_INP09_job_path_traversal_rejected",
       "status": "PASS",
       "detail": "",
-      "seconds": 0.0009724000010464806
+      "seconds": 0.0009816000019782223
     },
     {
       "test": "test_calculix_solver.AdapterTests.test_INP10_mesh_dimensions_must_match",
       "status": "PASS",
       "detail": "",
-      "seconds": 0.01331690000006347
+      "seconds": 0.011912900001334492
     },
     {
       "test": "test_calculix_solver.AdapterTests.test_INP11_unsupported_nonlinear_rejected",
       "status": "PASS",
       "detail": "",
-      "seconds": 0.0009336000002804212
+      "seconds": 0.0008538999973097816
     },
     {
       "test": "test_calculix_solver.AdapterTests.test_INP12_wrong_units_rejected",
       "status": "PASS",
       "detail": "",
-      "seconds": 0.0008091999989119358
+      "seconds": 0.0007872000023780856
     },
     {
       "test": "test_calculix_solver.AdapterTests.test_INP13_reference_does_not_ignore_user_constraints",
       "status": "PASS",
       "detail": "",
-      "seconds": 0.013205899998865789
+      "seconds": 0.011628699998254888
     },
     {
       "test": "test_calculix_solver.AdapterTests.test_INP14_duplicate_surface_rejected",
       "status": "PASS",
       "detail": "",
-      "seconds": 0.013429599999653874
+      "seconds": 0.011542099997313926
     },
     {
       "test": "test_calculix_solver.AdapterTests.test_INP15_mesh_missing_connectivity_node_rejected",
       "status": "PASS",
       "detail": "",
-      "seconds": 0.0025898000021697953
+      "seconds": 0.0019954999988840427
     },
     {
       "test": "test_calculix_solver.AdapterTests.test_INP16_nested_include_rejected",
       "status": "PASS",
       "detail": "",
-      "seconds": 0.002107700001943158
+      "seconds": 0.0020351999992271885
     },
     {
       "test": "test_calculix_solver.AdapterTests.test_INP17_elbow_cannot_use_closed_end_reference",
       "status": "PASS",
       "detail": "",
-      "seconds": 0.013574699998571305
+      "seconds": 0.012181800000689691
     },
     {
       "test": "test_calculix_solver.AdapterTests.test_INP18_elbow_requires_explicit_pressure_end_faces",
       "status": "PASS",
       "detail": "",
-      "seconds": 0.013371200002438854
+      "seconds": 0.01208760000008624
     },
     {
       "test": "test_calculix_solver.AdapterTests.test_INP19_tee_configured_mode_writes_explicit_end_pressure",
       "status": "PASS",
       "detail": "",
-      "seconds": 0.029044599999906495
+      "seconds": 0.026625700000295183
     },
     {
       "test": "test_calculix_solver.AdapterTests.test_INP20_end_section_is_required",
       "status": "PASS",
       "detail": "",
-      "seconds": 0.01892020000013872
+      "seconds": 0.017995499998505693
     },
     {
       "test": "test_calculix_solver.AdapterTests.test_INP21_invalid_end_diameters_rejected",
       "status": "PASS",
       "detail": "",
-      "seconds": 0.0823168999995687
+      "seconds": 0.0755901000011363
     },
     {
       "test": "test_calculix_solver.AdapterTests.test_INP22_open_end_has_no_cap_load",
       "status": "PASS",
       "detail": "",
-      "seconds": 0.02793559999918216
+      "seconds": 0.026624400001310278
     },
     {
       "test": "test_calculix_solver.AdapterTests.test_INP23_overlapping_end_and_wall_faces_rejected",
       "status": "PASS",
       "detail": "",
-      "seconds": 0.018110799999703886
+      "seconds": 0.017633600000408478
     },
     {
       "test": "test_calculix_solver.AdapterTests.test_INP24_end_must_be_listed_in_pressure_faces",
       "status": "PASS",
       "detail": "",
-      "seconds": 0.019754400000238093
+      "seconds": 0.018914299998868955
     },
     {
       "test": "test_calculix_solver.AdapterTests.test_INP25_unknown_end_condition_rejected",
       "status": "PASS",
       "detail": "",
-      "seconds": 0.01748539999971399
+      "seconds": 0.017298200000368524
     },
     {
       "test": "test_calculix_solver.AdapterTests.test_INP26_null_end_faces_rejected",
       "status": "PASS",
       "detail": "",
-      "seconds": 0.000954999999521533
+      "seconds": 0.0008832999992591795
     },
     {
       "test": "test_calculix_solver.AdapterTests.test_NUM01_thin_wall_outer_diameter",
       "status": "PASS",
       "detail": "",
-      "seconds": 0.0008677000005263835
+      "seconds": 0.0007784000008541625
     },
     {
       "test": "test_calculix_solver.AdapterTests.test_NUM02_incomplete_check_never_passes",
       "status": "PASS",
       "detail": "",
-      "seconds": 0.0007346999991568737
+      "seconds": 0.0007218999999167863
     },
     {
       "test": "test_calculix_solver.AdapterTests.test_NUM03_nonfinite_check_never_passes",
       "status": "PASS",
       "detail": "",
-      "seconds": 0.0007007999993220437
+      "seconds": 0.0007460999986506067
     },
     {
       "test": "test_calculix_solver.AdapterTests.test_NUM04_wrong_boundary_theory_inapplicable",
       "status": "PASS",
       "detail": "",
-      "seconds": 0.0007123999967006966
+      "seconds": 0.0007503000015276484
     },
     {
       "test": "test_calculix_solver.AdapterTests.test_NUM05_zero_load_check",
       "status": "PASS",
       "detail": "",
-      "seconds": 0.0007440000008500647
+      "seconds": 0.0007164000016928185
     },
     {
       "test": "test_calculix_solver.AdapterTests.test_RUN01_missing_executable",
       "status": "PASS",
       "detail": "",
-      "seconds": 0.004040800002258038
+      "seconds": 0.004010799999377923
     },
     {
       "test": "test_calculix_solver.AdapterTests.test_RUN02_nonzero_return_and_log",
       "status": "PASS",
       "detail": "",
-      "seconds": 0.04382819999955245
+      "seconds": 0.041292499998235144
     },
     {
       "test": "test_calculix_solver.AdapterTests.test_RUN03_error_even_with_zero_exit",
       "status": "PASS",
       "detail": "",
-      "seconds": 0.04259819999788306
+      "seconds": 0.039697300002444535
     },
     {
       "test": "test_calculix_solver.AdapterTests.test_RUN04_timeout_preserves_evidence",
       "status": "PASS",
       "detail": "",
-      "seconds": 0.042419399997015717
+      "seconds": 0.04190090000338387
     },
     {
       "test": "test_calculix_solver.AdapterTests.test_RUN05_stale_result_cannot_mask_failure",
       "status": "PASS",
       "detail": "",
-      "seconds": 0.04561480000120355
+      "seconds": 0.040863999998691725
     },
     {
       "test": "test_calculix_solver.AdapterTests.test_RUN06_missing_result",
       "status": "PASS",
       "detail": "",
-      "seconds": 0.0009191999997710809
+      "seconds": 0.0008070000003499445
     },
     {
       "test": "test_calculix_solver.AdapterTests.test_RUN07_unfinished_static_time_rejected",
       "status": "PASS",
       "detail": "",
-      "seconds": 0.002413500002148794
+      "seconds": 0.001912399999127956
     },
     {
       "test": "test_calculix_solver.AdapterTests.test_RUN08_keep_files_true_retains_owned_directory",
       "status": "PASS",
       "detail": "",
-      "seconds": 0.001447599999664817
+      "seconds": 0.001130399999965448
+    },
+    {
+      "test": "test_calculix_solver.AdapterTests.test_RUN09_requested_reaction_force_missing_is_e007",
+      "status": "PASS",
+      "detail": "",
+      "seconds": 0.005562800000916468
     },
     {
       "test": "test_calculix_solver.RealCalculiXTests.test_REAL01_dn500_lame_correctness",
       "status": "PASS",
       "detail": "",
-      "seconds": 0.35404170000037993
+      "seconds": 0.38026819999868167
     },
     {
       "test": "test_calculix_solver.RealCalculiXTests.test_REAL02_pressure_linearity",
       "status": "PASS",
       "detail": "",
-      "seconds": 0.6706842999992659
+      "seconds": 0.7444981000007829
     },
     {
       "test": "test_calculix_solver.RealCalculiXTests.test_REAL03_modulus_scaling",
       "status": "PASS",
       "detail": "",
-      "seconds": 0.6653164999988803
+      "seconds": 0.7591509000012593
     },
     {
       "test": "test_calculix_solver.RealCalculiXTests.test_REAL04_zero_pressure",
       "status": "PASS",
       "detail": "",
-      "seconds": 0.3283475999996881
+      "seconds": 0.4086978999985149
     },
     {
       "test": "test_calculix_solver.RealCalculiXTests.test_REAL05_corrupt_deck_reports_real_solver_failure",
       "status": "PASS",
       "detail": "",
-      "seconds": 0.10956820000137668
+      "seconds": 0.09262160000071162
     },
     {
       "test": "test_calculix_solver.RealCalculiXTests.test_REAL06_configured_end_thrust_matches_straight_reference",
       "status": "PASS",
       "detail": "",
-      "seconds": 0.6338347999990219
+      "seconds": 0.7196049000012863
     },
     {
       "test": "test_calculix_solver.ResultParserTests.test_DAT01_real_header_and_tensor_shear",
       "status": "PASS",
       "detail": "",
-      "seconds": 0.001921399998536799
+      "seconds": 0.0023636999976588413
     },
     {
       "test": "test_calculix_solver.ResultParserTests.test_DAT02_numeric_noise_is_ignored",
       "status": "PASS",
       "detail": "",
-      "seconds": 0.0013450000005832408
+      "seconds": 0.0013772999991488177
     },
     {
       "test": "test_calculix_solver.ResultParserTests.test_FRD01_geometry_is_never_displacement",
       "status": "PASS",
       "detail": "",
-      "seconds": 0.0019553999991330784
+      "seconds": 0.0017404999998689163
     },
     {
       "test": "test_calculix_solver.ResultParserTests.test_FRD02_fixed_width_adjacent_negative_fields",
       "status": "PASS",
       "detail": "",
-      "seconds": 0.0019132999987050425
+      "seconds": 0.0013588999972853344
     },
     {
       "test": "test_calculix_solver.ResultParserTests.test_FRD03_von_mises_includes_every_shear",
       "status": "PASS",
       "detail": "",
-      "seconds": 0.0044124000014562625
+      "seconds": 0.0013560000006691553
     },
     {
       "test": "test_calculix_solver.ResultParserTests.test_FRD04_component_labels_govern_order",
       "status": "PASS",
       "detail": "",
-      "seconds": 0.003095500000199536
+      "seconds": 0.0026734999992186204
     },
     {
       "test": "test_calculix_solver.ResultParserTests.test_FRD05_hoop_is_coordinate_transformation",
       "status": "PASS",
       "detail": "",
-      "seconds": 0.001993199999560602
+      "seconds": 0.004963499999576015
     },
     {
       "test": "test_calculix_solver.ResultParserTests.test_FRD06_missing_stress_rejected",
       "status": "PASS",
       "detail": "",
-      "seconds": 0.0013283000007504597
+      "seconds": 0.0016223000020545442
     },
     {
       "test": "test_calculix_solver.ResultParserTests.test_FRD07_truncated_last_dataset_rejected",
       "status": "PASS",
       "detail": "",
-      "seconds": 0.0015279999970516656
+      "seconds": 0.0013101999975333456
     },
     {
       "test": "test_calculix_solver.ResultParserTests.test_FRD08_duplicate_node_rejected",
       "status": "PASS",
       "detail": "",
-      "seconds": 0.001259500000742264
+      "seconds": 0.0012805999976990279
     },
     {
       "test": "test_calculix_solver.ResultParserTests.test_FRD09_mismatched_node_ids_rejected",
       "status": "PASS",
       "detail": "",
-      "seconds": 0.0014282000011007767
+      "seconds": 0.003952499999286374
     },
     {
       "test": "test_calculix_solver.ResultParserTests.test_FRD10_nonfinite_rejected",
       "status": "PASS",
       "detail": "",
-      "seconds": 0.001688699998339871
+      "seconds": 0.004902200002106838
     },
     {
       "test": "test_calculix_solver.ResultParserTests.test_FRD11_missing_component_rejected",
       "status": "PASS",
       "detail": "",
-      "seconds": 0.0015806000010343269
+      "seconds": 0.0013843999986420386
     },
     {
       "test": "test_calculix_solver.ResultParserTests.test_FRD12_latest_time_is_selected",
       "status": "PASS",
       "detail": "",
-      "seconds": 0.004864200000156416
+      "seconds": 0.0014020999988133553
     },
     {
       "test": "test_calculix_solver.ResultParserTests.test_FRD13_incomplete_latest_time_does_not_use_old_result",
       "status": "PASS",
       "detail": "",
-      "seconds": 0.001426700000592973
+      "seconds": 0.0014966000017011538
     },
     {
       "test": "test_calculix_solver.ResultParserTests.test_FRD14_missing_end_marker_rejected",
       "status": "PASS",
       "detail": "",
-      "seconds": 0.0019475000008242205
+      "seconds": 0.001448399998480454
     },
     {
       "test": "test_calculix_solver.ResultParserTests.test_FRD15_curved_pipe_no_false_cylindrical_hoop",
       "status": "PASS",
       "detail": "",
-      "seconds": 0.001561799999763025
+      "seconds": 0.0013367999999900348
+    },
+    {
+      "test": "test_calculix_solver.ResultParserTests.test_FRD16_principal_stress_eigenvalues",
+      "status": "PASS",
+      "detail": "",
+      "seconds": 5.5199998314492404e-05
+    },
+    {
+      "test": "test_calculix_solver.ResultParserTests.test_FRD17_reaction_force_dataset_and_label_order",
+      "status": "PASS",
+      "detail": "",
+      "seconds": 0.002042200001596939
+    },
+    {
+      "test": "test_calculix_solver.ResultParserTests.test_FRD18_reaction_force_is_optional_for_old_results",
+      "status": "PASS",
+      "detail": "",
+      "seconds": 0.001753099997586105
     },
     {
       "test": "test_parameter_settings.ParameterSettingsTests.test_active_case",
       "status": "PASS",
       "detail": "",
-      "seconds": 0.0003859999997075647
+      "seconds": 0.000320099999953527
     },
     {
       "test": "test_parameter_settings.ParameterSettingsTests.test_cross_section_area",
       "status": "PASS",
       "detail": "",
-      "seconds": 0.00026079999952344224
+      "seconds": 0.00024620000112918206
     },
     {
       "test": "test_parameter_settings.ParameterSettingsTests.test_excessive_wall_thickness_is_rejected",
       "status": "PASS",
       "detail": "",
-      "seconds": 0.0003696999992826022
+      "seconds": 0.00036019999970449135
     },
     {
       "test": "test_parameter_settings.ParameterSettingsTests.test_fastcae_payload",
       "status": "PASS",
       "detail": "",
-      "seconds": 0.00026869999783230014
+      "seconds": 0.0002953999974124599
     },
     {
       "test": "test_parameter_settings.ParameterSettingsTests.test_hoop_stress",
       "status": "PASS",
       "detail": "",
-      "seconds": 0.00032789999750093557
+      "seconds": 0.00022600000011152588
     },
     {
       "test": "test_parameter_settings.ParameterSettingsTests.test_inner_diameter",
       "status": "PASS",
       "detail": "",
-      "seconds": 0.0002432000001135748
+      "seconds": 0.00022309999985736795
     },
     {
       "test": "test_parameter_settings.ParameterSettingsTests.test_invalid_poisson_ratio_is_rejected",
       "status": "PASS",
       "detail": "",
-      "seconds": 0.0003476999991107732
+      "seconds": 0.00045680000039283186
     },
     {
       "test": "test_parameter_settings.ParameterSettingsTests.test_longitudinal_stress",
       "status": "PASS",
       "detail": "",
-      "seconds": 0.0005203000000619795
+      "seconds": 0.0003262999998696614
     },
     {
       "test": "test_parameter_settings.ParameterSettingsTests.test_missing_material_is_rejected",
       "status": "PASS",
       "detail": "",
-      "seconds": 0.0003741000000445638
+      "seconds": 0.00033909999910974875
     },
     {
       "test": "test_parameter_settings.ParameterSettingsTests.test_negative_pressure_is_rejected",
       "status": "PASS",
       "detail": "",
-      "seconds": 0.00036080000063520856
+      "seconds": 0.0003462000022409484
     },
     {
       "test": "test_parameter_settings.ParameterSettingsTests.test_non_active_case_returns_warning",
       "status": "PASS",
       "detail": "",
-      "seconds": 0.00032140000257641077
+      "seconds": 0.00031379999927594326
     },
     {
       "test": "test_parameter_settings.ParameterSettingsTests.test_safety_factor",
       "status": "PASS",
       "detail": "",
-      "seconds": 0.00022329999774228781
+      "seconds": 0.00024560000019846484
     },
     {
       "test": "test_parameter_settings.ParameterSettingsTests.test_save_and_reload",
       "status": "PASS",
       "detail": "",
-      "seconds": 0.0028609000000869855
+      "seconds": 0.0032209999990300275
     },
     {
       "test": "test_parameter_settings.ParameterSettingsTests.test_set_analysis",
       "status": "PASS",
       "detail": "",
-      "seconds": 0.0002769999991869554
+      "seconds": 0.0002716999988479074
     },
     {
       "test": "test_parameter_settings.ParameterSettingsTests.test_set_material",
       "status": "PASS",
       "detail": "",
-      "seconds": 0.0002727999999478925
+      "seconds": 0.0002753999979177024
     },
     {
       "test": "test_parameter_settings.ParameterSettingsTests.test_set_model",
       "status": "PASS",
       "detail": "",
-      "seconds": 0.0002725000013015233
+      "seconds": 0.00025379999715369195
     },
     {
       "test": "test_parameter_settings.ParameterSettingsTests.test_summary_contains_project_name",
       "status": "PASS",
       "detail": "",
-      "seconds": 0.00025489999825367704
+      "seconds": 0.00023940000028233044
     },
     {
       "test": "test_parameter_settings.ParameterSettingsTests.test_thick_wall_returns_warning",
       "status": "PASS",
       "detail": "",
-      "seconds": 0.00033830000029411167
+      "seconds": 0.00031820000003790483
     },
     {
       "test": "test_parameter_settings.ParameterSettingsTests.test_valid_configuration",
       "status": "PASS",
       "detail": "",
-      "seconds": 0.00023129999681259505
+      "seconds": 0.0002243999988422729
     },
     {
       "test": "test_pipe_solver.PipePressureSolverTests.test_closed_end_axial_stress",
       "status": "PASS",
       "detail": "",
-      "seconds": 0.0002705000006244518
+      "seconds": 0.0002640999991854187
     },
     {
       "test": "test_pipe_solver.PipePressureSolverTests.test_inner_hoop_stress_is_larger",
       "status": "PASS",
       "detail": "",
-      "seconds": 0.0002506000018911436
+      "seconds": 0.00023990000045159832
     },
     {
       "test": "test_pipe_solver.PipePressureSolverTests.test_lame_boundary_conditions",
       "status": "PASS",
       "detail": "",
-      "seconds": 0.00026539999817032367
+      "seconds": 0.00024299999859067611
     },
     {
       "test": "test_pipe_solver.PipePressureSolverTests.test_open_end_axial_stress",
       "status": "PASS",
       "detail": "",
-      "seconds": 0.00029690000155824237
+      "seconds": 0.0002454999994370155
     },
     {
       "test": "test_pipe_solver.PipePressureSolverTests.test_open_end_displacement_satisfies_hookes_law",
       "status": "PASS",
       "detail": "",
-      "seconds": 0.0002899999999499414
+      "seconds": 0.0002444000019750092
     },
     {
       "test": "test_pipe_solver.PipePressureSolverTests.test_result_can_be_serialized",
       "status": "PASS",
       "detail": "",
-      "seconds": 0.0002896999976655934
+      "seconds": 0.000271100001555169
     },
     {
       "test": "test_pipe_solver.PipePressureSolverTests.test_result_has_requested_points",
       "status": "PASS",
       "detail": "",
-      "seconds": 0.00026649999927030876
+      "seconds": 0.0002856999999494292
     },
     {
       "test": "test_pipe_solver.PipePressureSolverTests.test_safety_factor_is_positive",
       "status": "PASS",
       "detail": "",
-      "seconds": 0.00034410000080242753
+      "seconds": 0.00026870000147027895
     },
     {
       "test": "test_pressure_result.PressureResultAdapterTests.test_adapter_propagates_missing_pressure_result_as_pv_e007",
       "status": "PASS",
       "detail": "",
-      "seconds": 0.002048900001682341
+      "seconds": 0.0022448000017902814
     },
     {
       "test": "test_pressure_result.PressureResultAdapterTests.test_adapter_rejects_nonuniform_pressure_without_averaging",
       "status": "PASS",
       "detail": "",
-      "seconds": 0.002942600000096718
+      "seconds": 0.002743900000496069
     },
     {
       "test": "test_pressure_result.PressureResultAdapterTests.test_adapter_uses_uniform_pressure_from_csv",
       "status": "PASS",
       "detail": "",
-      "seconds": 0.003066200002649566
+      "seconds": 0.002515800002584001
     },
     {
       "test": "test_pressure_result.PressureResultReaderTests.test_missing_external_pressure_is_input_error",
       "status": "PASS",
       "detail": "",
-      "seconds": 0.0011267999980191234
+      "seconds": 0.0011006999993696809
     },
     {
       "test": "test_pressure_result.PressureResultReaderTests.test_missing_result_is_pv_e007",
       "status": "PASS",
       "detail": "",
-      "seconds": 0.0013073000009171665
+      "seconds": 0.0012772000009135809
     },
     {
       "test": "test_pressure_result.PressureResultReaderTests.test_nonuniform_result_has_explicit_status_and_is_rejected",
       "status": "PASS",
       "detail": "",
-      "seconds": 0.002740200001426274
+      "seconds": 0.0020222000021021813
     },
     {
       "test": "test_pressure_result.PressureResultReaderTests.test_pressure_relation_error_is_pv_e005",
       "status": "PASS",
       "detail": "",
-      "seconds": 0.0029548999991675373
+      "seconds": 0.0029017000015301164
     },
     {
       "test": "test_pressure_result.PressureResultReaderTests.test_valid_uniform_result_is_read_with_units_and_status",
       "status": "PASS",
       "detail": "",
-      "seconds": 0.0022069000006013084
+      "seconds": 0.002422499997919658
     },
     {
       "test": "test_pressure_result.PressureResultReaderTests.test_wrong_header_is_pv_e005",
       "status": "PASS",
       "detail": "",
-      "seconds": 0.0025986000000557397
+      "seconds": 0.0058282000027247705
     },
     {
       "test": "test_pressure_result_contract.PressureResultContractTests.test_contract_fixture_has_canonical_header_and_rows",
       "status": "PASS",
       "detail": "",
-      "seconds": 0.00026219999926979654
+      "seconds": 0.00024370000028284267
     },
     {
       "test": "test_pressure_result_contract.PressureResultContractTests.test_inconsistent_absolute_pressure_is_rejected",
       "status": "PASS",
       "detail": "",
-      "seconds": 0.0013197999978729058
+      "seconds": 0.001464299999497598
     },
     {
       "test": "test_pressure_result_contract.PressureResultContractTests.test_inconsistent_net_pressure_is_rejected",
       "status": "PASS",
       "detail": "",
-      "seconds": 0.0016790000008768402
+      "seconds": 0.0018028000013146084
     },
     {
       "test": "test_pressure_result_contract.PressureResultContractTests.test_missing_column_is_rejected",
       "status": "PASS",
       "detail": "",
-      "seconds": 0.0013214999999036081
+      "seconds": 0.0014730999973835424
     },
     {
       "test": "test_pressure_result_contract.PressureResultContractTests.test_non_integer_segment_is_rejected",
       "status": "PASS",
       "detail": "",
-      "seconds": 0.0013513000012608245
+      "seconds": 0.0013569000002462417
     },
     {
       "test": "test_pressure_result_contract.PressureResultContractTests.test_non_monotonic_positions_are_rejected",
       "status": "PASS",
       "detail": "",
-      "seconds": 0.0016782999991846737
+      "seconds": 0.0014148999980534427
     },
     {
       "test": "test_pressure_result_contract.PressureResultContractTests.test_non_monotonic_segments_are_rejected",
       "status": "PASS",
       "detail": "",
-      "seconds": 0.001407299998390954
+      "seconds": 0.0013230999975348823
     },
     {
       "test": "test_pressure_result_contract.PressureResultContractTests.test_non_numeric_value_is_rejected",
       "status": "PASS",
       "detail": "",
-      "seconds": 0.0014363999980560038
+      "seconds": 0.0018387000018265098
     },
     {
       "test": "test_pressure_result_contract.PressureResultContractTests.test_pressure_relations_and_metadata_are_explicit",
       "status": "PASS",
       "detail": "",
-      "seconds": 0.0002523000002838671
+      "seconds": 0.00023990000045159832
     }
   ]
 }

@@ -1,0 +1,26 @@
+﻿# B-022 CLI 实测输出（2026-12-25，dn500.frd + dn500_tet.msh）
+# 命令1: PVPostViewDemo.exe src\PVPostView\tests\data\dn500.frd --component sigma_theta --path "211.31,-122,1500,219.97,-127,1500" --probe-node 1 --warp 100 --slice z:50 --export-dir <out>
+vtk-scene: mesh=dn500_tet.msh, surface_points=1248, surface_cells=2496, scalar_range=[94.9506, 99.9411] MPa
+probe: node=1, component=sigma_theta, value=99.93930000 MPa, xyz=(244.000, 0.000, 0.000) mm
+display-bounds: warp=x100.0 slice=Z@50% bounds=[-426.47,426.47,-426.47 ~ 426.47,0.00,3027.29] mm
+exported: C:/Users/20626/Desktop/123/pvpost_v2_out/dn500_contour3d_sigma_theta.png
+exported: C:/Users/20626/Desktop/123/pvpost_v2_out/dn500_contour_sigma_theta.csv
+exported: C:/Users/20626/Desktop/123/pvpost_v2_out/dn500_path_sigma_theta.csv
+path: L=10.000 mm, sigma_m=97.3930 MPa, sigma_b=-2.3341 MPa, sigma_peak=99.9394 MPa, fit=[99.7271, 95.0589] MPa, samples=21
+exported: C:/Users/20626/Desktop/123/pvpost_v2_out/dn500_deflection.csv
+exported: C:/Users/20626/Desktop/123/pvpost_v2_out/dn500_linearization_sigma_theta.csv
+linearization z=1500.0 mm: t=10.00 mm, sigma_m=97.391 MPa, sigma_b=-2.382 MPa, inner=99.772 MPa, outer=95.009 MPa
+summary: nodes=2112, sigma_eq_max=88.892 MPa, sigma_theta_max=99.941 MPa, sigma_z_max=48.273 MPa, |u|_max=0.2907 mm
+
+# 命令2: PVPostViewDemo.exe src\PVPostView\tests\data\dn500.frd --component sigma_1 --export-dir <out>
+vtk-scene: mesh=dn500_tet.msh, surface_points=1248, surface_cells=2496, scalar_range=[94.9506, 99.9411] MPa
+exported: C:/Users/20626/Desktop/123/pvpost_v2_out/dn500_contour3d_sigma_1.png
+exported: C:/Users/20626/Desktop/123/pvpost_v2_out/dn500_contour_sigma_1.csv
+exported: C:/Users/20626/Desktop/123/pvpost_v2_out/dn500_deflection.csv
+exported: C:/Users/20626/Desktop/123/pvpost_v2_out/dn500_linearization_sigma_1.csv
+linearization z=1500.0 mm: t=10.00 mm, sigma_m=97.391 MPa, sigma_b=-2.382 MPa, inner=99.772 MPa, outer=95.009 MPa
+summary: nodes=2112, sigma_eq_max=88.892 MPa, sigma_theta_max=99.941 MPa, sigma_z_max=48.273 MPa, |u|_max=0.2907 mm
+
+# 命令3: PVPostViewDemo.exe src\PVPostView\tests\data\dn500.frd --component sigma_1 --probe-node 1 --shot <out>\ui_v2_sigma1_probe.png
+probe: node=1, component=sigma_1, value=99.93930000 MPa, xyz=(244.000, 0.000, 0.000) mm
+shot: C:\Users\20626\Desktop\123\pvpost_v2_out\ui_v2_sigma1_probe.png

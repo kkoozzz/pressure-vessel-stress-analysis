@@ -58,7 +58,10 @@ int main()
     {
         PVModelBuilder bb;
         BuildResult rb = bb.buildBentPipe(100.0, 5.0, 150.0, 90.0, 150.0, 150.0);
-        const std::string gmsh = "E:/APPRadioss/FITK_Component/FITKGmshExeDriver/gmsh/gmsh.exe";
+        const QString gmshEnv = qEnvironmentVariable("PV_GMSH_EXE");
+        const QString gmshPath = gmshEnv.isEmpty()
+            ? QStringLiteral("E:/APPRadioss/FITK_Component/FITKGmshExeDriver/gmsh/gmsh.exe") : gmshEnv;
+        const std::string gmsh = gmshPath.toStdString();
         if (rb.ok && std::ifstream(gmsh).good())
         {
             MeshParams mp; mp.h = 40.0; mp.secondOrder = true;

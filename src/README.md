@@ -20,8 +20,10 @@ src/
 > 目录名说明：3 号已按 `文件夹表.csv` 将建模/网格模块迁至 `PVGeometry/`（关键类 `PVModelBuilder`、静态库目标仍为 `PVModelBuilder`，测试程序 `PVGeometryTests`）；其余实际目录为 `PVPostView/PVProject`；`PVCase` 按 2 号迁移后的目录名，但 CMake 目标仍叫 `PVUI`。
 
 - `PVUI`（位于 `PVCase/`）是**唯一**的程序入口；其余 C++ 模块编成静态库，由界面 `PVUI` 链接使用。
-- `OperatorsModel`、`PVFluid` 是 Python 模块，不参与 CMake 编译，按接口规范用「子进程 + JSON/CSV 文件」方式调用（统一用系统 Python 3.10+，不要用 FastCAE 自带的 Python 3.7）。
+- `OperatorsModel`、`PVFluid` 是 Python 模块，不参与 CMake 编译，按接口规范用「子进程 + JSON/CSV 文件」方式调用（使用运行包 Python 3.11 或外部 Python 3.10+，与 FastCAE 自带的 Python 3.7 隔离）。
 - 模块未合入时，顶层脚本会自动跳过并打印 `[PV] 跳过（尚未合入）: xxx`，不影响其它模块构建。
+
+独立复算 DN500 或构建求解进程测试见 [PVSolver 部署说明](PVSolver/README.md)。该模块的验证脚本会单独创建 ASCII 构建目录。
 
 ## 提交规则
 
@@ -57,11 +59,13 @@ cmake --build X:/_build_tmp
 
 ## V1.0 总装结果（2026-12-23）
 
+> 本节为 V1.0 时点快照（当时 PVValidation 32 项）；V2.0 最终口径见根 `README.md` 与 `tests/V2.0_最终集成检查记录_20261225.md`，1 号扩展后 PVValidation 为 59/59（C++ 421、自动化 617）。
+
 6 个 C++ 模块全部纳入（`[PV] 纳入模块` 6 项，0 error），产出 7 个可执行文件：
 
 | 可执行文件 | 来源 | 测试结果 |
 |---|---|---|
-| `PVValidationTests.exe` | PVValidation | 32 / 32 通过 |
+| `PVValidationTests.exe` | PVValidation | 59 / 59 通过（2026-12-25 1 号补流体/弯头/支管校验、PV-E009/E010 与 T-011b 后；`tests/PVValidation/unit-test-run.txt`） |
 | `PVGeometryTests.exe` | PVGeometry（需 OCC DLL + `PV_GMSH_EXE`，多弯头/三通/组合网格调 gmsh） | 163 / 163 通过（v0.6：直管+弯头/三通/多弯头+组合建模+FITK 接入+BDF 视图导出+单弯头结构化 C3D8） |
 | `PVGeometryFITKMeshTests.exe` | PVGeometry FITK 网格转换（需 `PV_FASTCAE_SOURCE_DIR`） | 14 / 14 通过（C3D8→Hex8、C3D4→Tet4、C3D10→Tet10） |
 | `PVProjectTests.exe` | PVProject（需 HDF5 DLL） | 61 / 61 通过 |
@@ -77,12 +81,12 @@ C++ 合计 **377** 项（PVValidation 32 + PVGeometry 163 + FITK 14 + PVPostView
 
 | 模块目录 | 负责人 | 状态 | 说明 |
 |---|---|---|---|
-| PVValidation | 1 号 | ✅ 已合入 | 错误码 / 校验 / 日志 / SolverGuard，32 项测试 |
+| PVValidation | 1 号 | ✅ 已合入 | 错误码 E001~E010 / 校验（数字/几何/材料/网格/弯头/流体/支管）/ 日志 / SolverGuard，59 项测试（含 T-011b 全角归一化） |
 | PVGeometry | 3 号 | ✅ 已合入 | 直管/弯头/三通/多弯头/弯头+支管组合建模（v0.4）+ FITK 组件接入（v0.5）+ BDF 网格视图（v0.5.1）+ gmsh C3D10 线性化修复与单弯头结构化 C3D8（v0.6）+ 导入；Q-10 h 口径与网格质量检查，163 项 + FITK 14 项测试 |
 | PVCase（PVUI） | 2 号 / 7 号联调 | ✅ V1.0 已联调 | 2 号 FastCAE 单页工作台；已链接 PVFluid（Python 桥）、PVGeometry、PVSolver、PVPostView、PVProject，详见 `05_软件开发成果/Version_V1.0/V1.0_版本说明.md` |
 | PVSolver / OperatorsModel | 4 号 | ✅ 已合入 | Python 求解链 + Qt 进程封装，真实 DN500 算例跑通，7 项 QtTest |
 | PVFluid | 5 号 | ✅ 已迁入并合入 | Python 纯标准库，逐段压力/汽蚀/外压，77 项 unittest |
-| PVPostView | 6 号 | ✅ 已合入 | FRD/CSV 读取、云图、路径线性化、曲线，87 项测试 |
+| PVPostView | 6 号 | ✅ 已合入（B-022 在 `develop`） | FastCAE VTK 9.4 三维表面云图（通用 .msh/.inp 网格）、路径线性化、曲线；B-022：变形放大、剖切、探针、任意路径线性化、云图 CSV、新 CSV 字段（主应力/反力/σ_θ 适用标记），120 项测试（6 号独立构建） |
 | PVProject | 7 号 | ✅ 已合入 | HDF5 六组 + CSV/报告导出，61 项测试 |
 
 ## V1.0 集成联调补充（2026-12-23，7 号）
@@ -90,7 +94,7 @@ C++ 合计 **377** 项（PVValidation 32 + PVGeometry 163 + FITK 14 + PVPostView
 - 界面基线以 2 号 `feature/ui-workbench` 单页工作台为准（顶部：计算压力 / 生成网格 / 运行求解 / 应力云图 / 导出报告）。
 - `PVPostView` 在顶层模块表中排在 `PVCase` 之前（PVUI 需链接 PVPostView）；`PVCase/CMakeLists.txt` 现在
   `target_link_libraries(PVUI ... PVModelBuilder PVSolver PVPostView PVProject)`，不再支持脱离顶层单独构建。
-- 运行 PVUI 联调功能需要系统 Python 3.10+，可选环境变量：`PV_PYTHON_EXECUTABLE`、`PV_FLUID_BRIDGE`、
+- 运行 PVUI 联调功能可用随包 Python，缺少随包解释器时需外部 Python 3.10+，可选环境变量：`PV_PYTHON_EXECUTABLE`、`PV_FLUID_BRIDGE`、
   `PV_ADAPTER_SCRIPT`、`CCX_EXECUTABLE`、`PV_GMSH_EXE`（默认值见 `05_软件开发成果/Version_V1.0/V1.0_版本说明.md` §3）。
 - 无界面自测：`QT_QPA_PLATFORM=offscreen PVUI.exe --selftest`（走完 5→3→4→6→7 全链路，exit=0 为通过）。
 - `PVProject` 的命名空间由 `PV` 改为 `PVProj`（避免与 `PVGeometry`/`PVPostView` 的 `PV::MeshData`、

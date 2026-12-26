@@ -1,5 +1,6 @@
 // FR-02 模型导入：STEP/IGES 几何（OCC 读取 + 度量）与 BDF/INP 网格（解析为 MeshData）
 #include "PVModelBuilder.h"
+#include "PVGeometryPath.h"
 
 #include <IGESControl_Reader.hxx>
 #include <IFSelect_ReturnStatus.hxx>
@@ -55,8 +56,8 @@ BuildResult PVModelBuilder::importGeometry(const std::string& path, GeometryInfo
     BuildResult r;
     info = GeometryInfo{};
     std::error_code ec;
-    if (!std::filesystem::exists(path, ec)) { r.message = "几何文件不存在: " + path; return r; }
-    const std::string ext = toLower(std::filesystem::path(path).extension().string());
+    if (!std::filesystem::exists(pvpath::fromUtf8(path), ec)) { r.message = "几何文件不存在: " + path; return r; }
+    const std::string ext = toLower(pvpath::fromUtf8(path).extension().string());
     TopoDS_Shape shape;
     if (ext == ".step" || ext == ".stp") {
         STEPControl_Reader reader;
@@ -99,7 +100,7 @@ BuildResult PVModelBuilder::importGeometry(const std::string& path, GeometryInfo
 
 BuildResult PVModelBuilder::importMeshInp(const std::string& path, MeshData& out) const {
     BuildResult r;
-    std::ifstream in(path);
+    std::ifstream in = pvpath::openIn(path);
     if (!in) { r.message = "INP 文件不存在或无法打开: " + path; return r; }
 
     MeshData m;
@@ -192,7 +193,7 @@ BuildResult PVModelBuilder::importMeshInp(const std::string& path, MeshData& out
 
 BuildResult PVModelBuilder::importMeshBdf(const std::string& path, MeshData& out) const {
     BuildResult r;
-    std::ifstream in(path);
+    std::ifstream in = pvpath::openIn(path);
     if (!in) { r.message = "BDF 文件不存在或无法打开: " + path; return r; }
     MeshData m;
     std::vector<int> rawType;  // 每单元节点数

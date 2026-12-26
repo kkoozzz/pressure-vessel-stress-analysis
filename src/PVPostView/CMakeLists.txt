@@ -63,6 +63,7 @@ add_library(PVPostView STATIC
     PVPostCalc.cpp
     PVVtkScene.cpp
     PVVtkWidget.cpp
+    PVContourWidget.cpp
     PVCurveWidget.cpp
     PVPostWindow.cpp
 )
@@ -85,3 +86,7 @@ add_executable(PVPostViewTests tests/main.cpp)
 target_link_libraries(PVPostViewTests PRIVATE PVPostView)
 target_compile_definitions(PVPostViewTests PRIVATE
     PVPOST_TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/data")
+if(MSVC)
+    # Qt 5.14 与 VS 2026 工具集兼容：补 stdext 数组迭代器（见 src/qt_msvc_compat.h）
+    target_compile_options(PVPostViewTests PRIVATE "/FI${CMAKE_CURRENT_SOURCE_DIR}/../qt_msvc_compat.h")
+endif()

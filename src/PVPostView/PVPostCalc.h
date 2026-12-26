@@ -52,6 +52,11 @@ ContourMap buildUnwrappedMap(const QVector<NodeResult> &nodes, StressComponent c
 ContourMap buildSectionMap(const QVector<NodeResult> &nodes, StressComponent component,
                            int nR = 48, int nZ = 120);
 
+// X-Z 平面投影云图：按节点 (x,z) 投影做 IDW 插值，无节点覆盖区域记 NaN；
+// 对弯头/三通等非轴对称几何同样适用，用作报告离屏云图回退。
+ContourMap buildPlanarProjectionMap(const QVector<NodeResult> &nodes, StressComponent component,
+                                    int nX = 100, int nZ = 100);
+
 // 沿壁厚线性化结果（ASME 薄膜 + 弯曲）
 struct LinearizationResult {
     bool valid = false;
@@ -77,6 +82,51 @@ QVector<QPointF> thicknessStressCurve(const QVector<NodeResult> &nodes, StressCo
 // 直管截面线性化：取最接近 zTarget 的截面，按壁厚曲线积分得到 σ_m / σ_b
 LinearizationResult linearizeSection(const QVector<NodeResult> &nodes, StressComponent component,
                                      double zTarget_mm);
+
+// 最不利截面线性化汇总（B-021 报告分类利用率）：在节点 z 截面中等距抽取至多 maxSections 个，
+// 逐截面沿壁厚线性化，取 σ_m 最大与 σ_m + |σ_b| 最大的截面。
+struct WorstSectionLinearization {
+    bool valid = false;
+    int sections = 0;
+    double maxSigmaM = 0.0;   // max σ_m（MPa）
+    double atZSigmaM = 0.0;   // 取到 max σ_m 的截面 z（mm）
+    double maxSigmaMB = 0.0;  // max(σ_m + |σ_b|)（MPa）
+    double atZSigmaMB = 0.0;  // 取到 max(σ_m + |σ_b|) 的截面 z（mm）
+};
+
+WorstSectionLinearization linearizeWorstSections(const QVector<NodeResult> &nodes, StressComponent component,
+                                                 int maxSections = 48);
+
+// 任意起止点路径线性化（V2-P1-04 / B-022）
+// 沿三维线段 P0→P1 等距采样 samples 点，每个采样点取最近 k 个节点的反距离加权值得到 σ(s)，
+// 再按沿路径膜/弯/峰应力分类：σ_m（膜）、σ_b（弯）、σ_peak=max|σ|（峰）。
+struct PathLinearizationResult {
+    bool valid = false;
+    QString error;
+    double length = 0.0;          // 路径长度 mm
+    double sigmaMembrane = 0.0;   // 薄膜应力 σ_m（MPa）
+    double sigmaBending = 0.0;    // 弯曲应力 σ_b（MPa）
+    double sigmaPeak = 0.0;       // 峰值应力 σ_peak = max|σ|（MPa）
+    double sigmaStartFit = 0.0;   // 线性拟合起点值 σ_m − σ_b
+    double sigmaEndFit = 0.0;     // 线性拟合终点值 σ_m + σ_b
+    QVector<QPointF> curve;       // (s_mm, σ_MPa) 采样曲线
+    double startX = 0.0, startY = 0.0, startZ = 0.0;
+    double endX = 0.0, endY = 0.0, endZ = 0.0;
+    int sampleCount = 0;
+};
+
+PathLinearizationResult linearizeAlongPath(const QVector<NodeResult> &nodes, StressComponent component,
+                                           double x0, double y0, double z0,
+                                           double x1, double y1, double z1, int samples = 21);
+
+// 任意路径线性化 CSV（UTF-8 BOM）：s_mm,sigma_MPa,sigma_m_MPa,sigma_b_MPa
+PostStatus writePathLinearizationCsv(const QString &path, const PathLinearizationResult &result);
+
+// 云图节点值 CSV（UTF-8 BOM）：node_id,x_mm,y_mm,z_mm,<valueColumn>
+// 例如 sigma_eq_MPa / displacement_mm / sigma_1_MPa / ux_mm / RF_x_N
+QString contourCsvValueColumn(StressComponent component);
+PostStatus writeContourCsv(const QString &path, const QVector<NodeResult> &nodes,
+                           StressComponent component);
 
 // 挠度沿管轴分布：每个 z 截面取最大合位移 |u|，返回 (z_mm, |u|_max_mm)
 QVector<QPointF> deflectionAlongAxis(const QVector<NodeResult> &nodes);

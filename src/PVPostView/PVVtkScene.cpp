@@ -8,12 +8,15 @@
 #include <vtkCamera.h>
 #include <vtkCellArray.h>
 #include <vtkCellType.h>
+#include <vtkClipPolyData.h>
 #include <vtkDataSetSurfaceFilter.h>
 #include <vtkDoubleArray.h>
 #include <vtkIdList.h>
 #include <vtkLookupTable.h>
+#include <vtkMapper.h>
 #include <vtkNew.h>
 #include <vtkOutlineFilter.h>
+#include <vtkPlane.h>
 #include <vtkPNGWriter.h>
 #include <vtkPoints.h>
 #include <vtkPolyData.h>
@@ -39,6 +42,10 @@ struct PVVtkScene::Data {
     vtkSmartPointer<vtkLookupTable> lut;
     vtkSmartPointer<vtkUnstructuredGrid> grid;
     vtkSmartPointer<vtkPolyData> surface;
+    vtkSmartPointer<vtkPolyDataMapper> mapper;
+    vtkSmartPointer<vtkPlane> clipPlane;
+    vtkSmartPointer<vtkClipPolyData> clipFilter;
+    vtkSmartPointer<vtkPolyData> rawSurface;
     double minValue = 0.0;
     double maxValue = 0.0;
     double lastMin = 0.0;
@@ -48,6 +55,16 @@ struct PVVtkScene::Data {
     bool valid = false;
     bool radialExaggeration = true;
     double radialScale = 1.0;
+    // V2-P1-04
+    bool warpEnabled = false;
+    double warpScale = 100.0;
+    bool sliceEnabled = false;
+    int sliceAxis = 2;
+    double sliceFraction = 0.5;
+    PostResultSet resultSet;
+    StressComponent component = StressComponent::SigmaEq;
+    QVector<double> deformedPositions; // 3 * mesh node count（显示坐标）
+    QVector<int> meshToResult;         // 网格节点 -> resultSet.nodes 下标，-1 未匹配
 };
 
 namespace {
@@ -92,6 +109,34 @@ bool vtkCellInfo(PostMeshCellType type, int &vtkType, int &needNodes)
     return false;
 }
 
+// 剖切管线：启用时用 vtkClipPolyData 裁出半个表面，关闭时恢复原始表面
+void applySlicePipeline(vtkPolyDataMapper *mapper, vtkPlane *plane, vtkClipPolyData *clipFilter,
+                        vtkPolyData *rawSurface, vtkUnstructuredGrid *grid, bool enabled, int axis,
+                        double fraction)
+{
+    if (!mapper || !plane || !clipFilter || !rawSurface || !grid)
+        return;
+    if (!enabled) {
+        mapper->SetInputData(rawSurface);
+        mapper->Modified();
+        return;
+    }
+    double b[6];
+    grid->GetBounds(b);
+    const int a = std::max(0, std::min(2, axis));
+    const double f = std::max(0.0, std::min(1.0, fraction));
+    double origin[3] = {0.5 * (b[0] + b[1]), 0.5 * (b[2] + b[3]), 0.5 * (b[4] + b[5])};
+    origin[a] = b[2 * a] + f * (b[2 * a + 1] - b[2 * a]);
+    double normal[3] = {0.0, 0.0, 0.0};
+    normal[a] = 1.0;
+    plane->SetOrigin(origin);
+    plane->SetNormal(normal);
+    clipFilter->SetClipFunction(plane);
+    clipFilter->Update();
+    mapper->SetInputData(clipFilter->GetOutput());
+    mapper->Modified();
+}
+
 } // namespace
 
 PVVtkScene::PVVtkScene()
@@ -112,6 +157,12 @@ bool PVVtkScene::build(const PostResultSet &result, const PostMeshData &mesh, St
     d->valid = false;
     d->surfacePoints = 0;
     d->surfaceCells = 0;
+    d->mapper = nullptr;
+    d->clipPlane = nullptr;
+    d->clipFilter = nullptr;
+    d->rawSurface = nullptr;
+    d->deformedPositions.clear();
+    d->meshToResult.clear();
     d->renderer->RemoveAllViewProps();
 
     if (!result.valid()) {
@@ -168,9 +219,13 @@ bool PVVtkScene::build(const PostResultSet &result, const PostMeshData &mesh, St
     double vmax = -std::numeric_limits<double>::max();
     int matchedById = 0;
     int matchedByCoord = 0;
+    d->deformedPositions.resize(nMeshNodes * 3);
+    d->meshToResult.resize(nMeshNodes);
     for (int i = 0; i < nMeshNodes; ++i) {
         const PostMeshNode &mn = useMesh->nodes.at(i);
-        points->SetPoint(i, cx + (mn.x - cx) * radialScale, cy + (mn.y - cy) * radialScale, mn.z);
+        double px = cx + (mn.x - cx) * radialScale;
+        double py = cy + (mn.y - cy) * radialScale;
+        double pz = mn.z;
         int ridx = -1;
         const auto it = resultById.constFind(mn.id);
         if (it != resultById.constEnd()) {
@@ -192,14 +247,26 @@ bool PVVtkScene::build(const PostResultSet &result, const PostMeshData &mesh, St
             if (ridx >= 0)
                 ++matchedByCoord;
         }
+        d->meshToResult[i] = ridx;
         if (ridx >= 0) {
-            const double v = componentValue(result.nodes.at(ridx), component);
+            const NodeResult &rn = result.nodes.at(ridx);
+            // 变形放大（warp）：显示坐标叠加 scale × 位移分量；数值/色标仍用原始结果
+            if (d->warpEnabled && std::isfinite(d->warpScale) && d->warpScale != 0.0) {
+                px += rn.ux * d->warpScale;
+                py += rn.uy * d->warpScale;
+                pz += rn.uz * d->warpScale;
+            }
+            const double v = componentValue(rn, component);
             if (std::isfinite(v)) {
                 values[i] = v;
                 vmin = std::min(vmin, v);
                 vmax = std::max(vmax, v);
             }
         }
+        d->deformedPositions[i * 3 + 0] = px;
+        d->deformedPositions[i * 3 + 1] = py;
+        d->deformedPositions[i * 3 + 2] = pz;
+        points->SetPoint(i, px, py, pz);
     }
     Q_UNUSED(matchedById);
     Q_UNUSED(matchedByCoord);
@@ -263,7 +330,7 @@ bool PVVtkScene::build(const PostResultSet &result, const PostMeshData &mesh, St
     vtkSmartPointer<vtkLookupTable> lut = vtkSmartPointer<vtkLookupTable>::New();
     buildLookupTable(lut, palette, rangeMin, rangeMax);
 
-    vtkNew<vtkPolyDataMapper> mapper;
+    vtkSmartPointer<vtkPolyDataMapper> mapper = vtkSmartPointer<vtkPolyDataMapper>::New();
     mapper->SetInputData(surface);
     mapper->SetLookupTable(lut);
     mapper->SetScalarRange(rangeMin, rangeMax);
@@ -272,6 +339,16 @@ bool PVVtkScene::build(const PostResultSet &result, const PostMeshData &mesh, St
     mapper->SetColorModeToMapScalars();
     mapper->SetScalarModeToUsePointData();
     mapper->SelectColorArray(arrayName.constData());
+
+    // 剖切（V2-P1-04）：vtkClipPolyData 裁出半个表面，不改变颜色/色标/探针数值
+    vtkSmartPointer<vtkPlane> clipPlane = vtkSmartPointer<vtkPlane>::New();
+    vtkSmartPointer<vtkClipPolyData> clipFilter = vtkSmartPointer<vtkClipPolyData>::New();
+    clipFilter->SetInputData(surface);
+    clipFilter->SetClipFunction(clipPlane);
+    d->clipPlane = clipPlane;
+    d->clipFilter = clipFilter;
+    d->rawSurface = surface;
+    d->mapper = mapper;
 
     vtkNew<vtkActor> actor;
     actor->SetMapper(mapper);
@@ -315,12 +392,16 @@ bool PVVtkScene::build(const PostResultSet &result, const PostMeshData &mesh, St
     d->grid = grid;
     d->surface = surface;
     d->lut = lut;
+    d->resultSet = result;
+    d->component = component;
     d->minValue = rangeMin;
     d->maxValue = rangeMax;
     d->lastMin = vmin;
     d->lastMax = vmax;
     d->surfacePoints = static_cast<int>(surface->GetNumberOfPoints());
     d->surfaceCells = static_cast<int>(surface->GetNumberOfCells());
+    applySlicePipeline(d->mapper, d->clipPlane, d->clipFilter, d->rawSurface, d->grid,
+                       d->sliceEnabled, d->sliceAxis, d->sliceFraction);
     d->valid = true;
     resetCamera();
     return true;
@@ -334,6 +415,13 @@ void PVVtkScene::clear()
     d->surfacePoints = 0;
     d->surfaceCells = 0;
     d->radialScale = 1.0;
+    d->mapper = nullptr;
+    d->clipPlane = nullptr;
+    d->clipFilter = nullptr;
+    d->rawSurface = nullptr;
+    d->deformedPositions.clear();
+    d->meshToResult.clear();
+    d->resultSet = PostResultSet();
 }
 
 vtkRenderer *PVVtkScene::renderer() const
@@ -379,6 +467,122 @@ bool PVVtkScene::radialExaggeration() const
 double PVVtkScene::radialScale() const
 {
     return d->radialScale;
+}
+
+void PVVtkScene::setWarp(bool enabled, double scale)
+{
+    d->warpEnabled = enabled;
+    d->warpScale = std::isfinite(scale) ? scale : 0.0;
+}
+
+bool PVVtkScene::warpEnabled() const
+{
+    return d->warpEnabled;
+}
+
+double PVVtkScene::warpScale() const
+{
+    return d->warpScale;
+}
+
+void PVVtkScene::setSlicePlane(bool enabled, int axis, double fraction)
+{
+    d->sliceEnabled = enabled;
+    d->sliceAxis = std::max(0, std::min(2, axis));
+    d->sliceFraction = std::isfinite(fraction) ? std::max(0.0, std::min(1.0, fraction)) : 0.5;
+    if (!d->mapper || !d->clipPlane || !d->grid)
+        return;
+    applySlicePipeline(d->mapper, d->clipPlane, d->clipFilter, d->rawSurface, d->grid,
+                       d->sliceEnabled, d->sliceAxis, d->sliceFraction);
+    if (d->renderer)
+        d->renderer->ResetCameraClippingRange();
+}
+
+bool PVVtkScene::sliceEnabled() const
+{
+    return d->sliceEnabled;
+}
+
+int PVVtkScene::sliceAxis() const
+{
+    return d->sliceAxis;
+}
+
+double PVVtkScene::sliceFraction() const
+{
+    return d->sliceFraction;
+}
+
+bool PVVtkScene::bounds(double *out6) const
+{
+    if (!out6 || !d->grid)
+        return false;
+    d->grid->GetBounds(out6);
+    return true;
+}
+
+bool PVVtkScene::probeNearest(double x, double y, double z, ProbeResult &out) const
+{
+    out = ProbeResult();
+    if (!d->valid || d->resultSet.nodes.isEmpty() || d->meshToResult.isEmpty()
+        || d->deformedPositions.size() != d->meshToResult.size() * 3)
+        return false;
+    int bestMesh = -1;
+    double bestD2 = std::numeric_limits<double>::max();
+    for (int i = 0; i < d->meshToResult.size(); ++i) {
+        const int ridx = d->meshToResult.at(i);
+        if (ridx < 0 || ridx >= d->resultSet.nodes.size())
+            continue;
+        const double dx = x - d->deformedPositions.at(i * 3 + 0);
+        const double dy = y - d->deformedPositions.at(i * 3 + 1);
+        const double dz = z - d->deformedPositions.at(i * 3 + 2);
+        const double d2 = dx * dx + dy * dy + dz * dz;
+        if (d2 < bestD2) {
+            bestD2 = d2;
+            bestMesh = i;
+        }
+    }
+    if (bestMesh < 0)
+        return false;
+    const int ridx = d->meshToResult.at(bestMesh);
+    const NodeResult &rn = d->resultSet.nodes.at(ridx);
+    out.valid = true;
+    out.nodeId = rn.nodeId;
+    out.meshNodeIndex = bestMesh;
+    out.x = rn.x;
+    out.y = rn.y;
+    out.z = rn.z;
+    out.distance = std::sqrt(bestD2);
+    out.value = componentValue(rn, d->component);
+    out.component = d->component;
+    return true;
+}
+
+bool PVVtkScene::probeByNodeId(int nodeId, ProbeResult &out) const
+{
+    out = ProbeResult();
+    if (!d->valid || d->resultSet.nodes.isEmpty())
+        return false;
+    for (int ridx = 0; ridx < d->resultSet.nodes.size(); ++ridx) {
+        const NodeResult &rn = d->resultSet.nodes.at(ridx);
+        if (rn.nodeId != nodeId)
+            continue;
+        out.valid = true;
+        out.nodeId = rn.nodeId;
+        out.x = rn.x;
+        out.y = rn.y;
+        out.z = rn.z;
+        out.value = componentValue(rn, d->component);
+        out.component = d->component;
+        for (int i = 0; i < d->meshToResult.size(); ++i) {
+            if (d->meshToResult.at(i) == ridx) {
+                out.meshNodeIndex = i;
+                break;
+            }
+        }
+        return true;
+    }
+    return false;
 }
 
 void PVVtkScene::resetCamera(vtkRenderer *ren, int preset)
@@ -441,6 +645,24 @@ QString PVVtkScene::scalarBarTitle(StressComponent component)
         return QStringLiteral("sigma_z [MPa]");
     case StressComponent::Displacement:
         return QStringLiteral("|u| [mm]");
+    case StressComponent::Sigma1:
+        return QStringLiteral("sigma_1 [MPa]");
+    case StressComponent::Sigma2:
+        return QStringLiteral("sigma_2 [MPa]");
+    case StressComponent::Sigma3:
+        return QStringLiteral("sigma_3 [MPa]");
+    case StressComponent::Ux:
+        return QStringLiteral("u_x [mm]");
+    case StressComponent::Uy:
+        return QStringLiteral("u_y [mm]");
+    case StressComponent::Uz:
+        return QStringLiteral("u_z [mm]");
+    case StressComponent::RFx:
+        return QStringLiteral("RF_x [N]");
+    case StressComponent::RFy:
+        return QStringLiteral("RF_y [N]");
+    case StressComponent::RFz:
+        return QStringLiteral("RF_z [N]");
     case StressComponent::SigmaEq:
     default:
         return QStringLiteral("sigma_eq [MPa]");

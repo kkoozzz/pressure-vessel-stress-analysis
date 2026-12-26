@@ -1,0 +1,388 @@
+{
+  "commit": "dc6ea332f31f40d7283808d70b6d130b8515220b",
+  "ccx": "2.22",
+  "qt_qpa_platform": "offscreen",
+  "selftest": {
+    "DEFAULT": {
+      "log": [
+        "3 号 PVGeometry：弯管 buildBentPipe(D=508.0,t=10.0,L1=1901.5,90°,Rb=762.0,L2=1901.5) → 结构化六面体 C3D8 网格 11040 节点 / 8704 单元，h=100.000 mm（轴向/环向特征尺寸，壁厚径向多层）",
+        "4 号求解完成：max|u|=0.2340 mm，max σ_vm=2.74 MPa，σ_θ=—（弯管不定义直管 σ_θ），参考校核=不适用（弯管 configured 工况）",
+        "6 号 PVPostView 读取结果：11040 个节点，max σ_eq=2.74 MPa，max |u|=0.2340 mm",
+        "7 号导出：云图 pipe_ui_contour_sigma_eq.png 回退平面投影云图导出 成功",
+        "7 号导出：云图 pipe_ui_contour_disp.png 回退平面投影云图导出 成功"
+      ],
+      "export_count": 7,
+      "runs": [
+        {
+          "max_displacement_mm": 0.23399476159948537,
+          "max_von_mises_stress_MPa": 2.741991345107967,
+          "applied_pressure": {
+            "source": "pressure_profile",
+            "uniform_MPa": null,
+            "min_MPa": 0.0,
+            "max_MPa": 0.017805649698176582
+          },
+          "end_DLOAD_count_min_max_MPa": {
+            "LEFT_END": [
+              128,
+              -0.212866899685,
+              -0.212866899685
+            ],
+            "RIGHT_END": [
+              128,
+              -0.0,
+              -0.0
+            ]
+          }
+        }
+      ],
+      "report": [
+        "| 许用应力利用率 | η = σ_eq,max / [σ] × 100% | η = 2.01% | ≤ 100%，合格 |",
+        "| 薄膜+弯曲应力分类 | σ_m ≤ [σ]（η_m ≤ 100%）；σ_m + σ_b ≤ 1.5[σ]（η_m+b ≤ 100%），σ_eq 沿壁厚线性化、取最不利截面 | σ_m = 1.26 MPa，η_m = 0.92%；σ_m + σ_b = 1.55 MPa，η_m+b = 0.75%；共 31 个截面 | 通过 |"
+      ]
+    },
+    "INDEP": {
+      "log": [
+        "3 号 PVGeometry：弯管 buildBentPipe(D=508.0,t=10.0,L1=1901.5,90°,Rb=762.0,L2=1901.5) → 结构化六面体 C3D8 网格 11040 节点 / 8704 单元，h=100.000 mm（轴向/环向特征尺寸，壁厚径向多层）",
+        "4 号求解完成：max|u|=0.2340 mm，max σ_vm=2.74 MPa，σ_θ=—（弯管不定义直管 σ_θ），参考校核=不适用（弯管 configured 工况）",
+        "3 号 PVGeometry：弯管 buildBentPipe(D=508.0,t=10.0,L1=1901.5,90°,Rb=762.0,L2=1901.5) → 结构化六面体 C3D8 网格 16640 节点 / 13184 单元，h=50.000 mm（轴向/环向特征尺寸，壁厚径向多层）",
+        "4 号求解完成：max|u|=0.2352 mm，max σ_vm=2.74 MPa，σ_θ=—（弯管不定义直管 σ_θ），参考校核=不适用（弯管 configured 工况）",
+        "网格无关性对照：网格无关性对照结果；基准网格：h=100.000 mm，11040 节点 / 8704 单元，全局 max σ_vm=2.74 MPa（有效区 2.22 MPa）；加密网格：h=50.000 mm，16640 节点 / 13184 单元，全局 max σ_vm=2.74 MPa（有效区 2.25 MPa）；相对差：全局 0.02 %，有效区 1.28 %（判据 ≤ 5%）；判定：网格无关性通过；按全局 max σ_vm 判定通过",
+        "6 号 PVPostView 读取结果：16640 个节点，max σ_eq=2.74 MPa，max |u|=0.2352 mm",
+        "7 号导出：云图 pipe_ui_contour_sigma_eq.png 回退平面投影云图导出 成功",
+        "7 号导出：云图 pipe_ui_contour_disp.png 回退平面投影云图导出 成功"
+      ],
+      "export_count": 7,
+      "runs": [
+        {
+          "max_displacement_mm": 0.23399476159948537,
+          "max_von_mises_stress_MPa": 2.741991345107967,
+          "applied_pressure": {
+            "source": "pressure_profile",
+            "uniform_MPa": null,
+            "min_MPa": 0.0,
+            "max_MPa": 0.017805649698176582
+          },
+          "end_DLOAD_count_min_max_MPa": {
+            "LEFT_END": [
+              128,
+              -0.212866899685,
+              -0.212866899685
+            ],
+            "RIGHT_END": [
+              128,
+              -0.0,
+              -0.0
+            ]
+          }
+        },
+        {
+          "max_displacement_mm": 0.23518387169616883,
+          "max_von_mises_stress_MPa": 2.742460779377346,
+          "applied_pressure": {
+            "source": "pressure_profile",
+            "uniform_MPa": null,
+            "min_MPa": 0.0,
+            "max_MPa": 0.017805649698176582
+          },
+          "end_DLOAD_count_min_max_MPa": {
+            "LEFT_END": [
+              128,
+              -0.212866899685,
+              -0.212866899685
+            ],
+            "RIGHT_END": [
+              128,
+              -0.0,
+              -0.0
+            ]
+          }
+        }
+      ]
+    },
+    "Q": {
+      "log": [
+        "3 号 PVGeometry：弯管 buildBentPipe(D=508.0,t=10.0,L1=1901.5,90°,Rb=762.0,L2=1901.5) → 结构化六面体 C3D8 网格 11040 节点 / 8704 单元，h=100.000 mm（轴向/环向特征尺寸，壁厚径向多层）",
+        "4 号求解完成：max|u|=0.1042 mm，max σ_vm=1.22 MPa，σ_θ=—（弯管不定义直管 σ_θ），参考校核=不适用（弯管 configured 工况）",
+        "6 号 PVPostView 读取结果：11040 个节点，max σ_eq=1.22 MPa，max |u|=0.1042 mm",
+        "7 号导出：云图 pipe_ui_contour_sigma_eq.png 回退平面投影云图导出 成功",
+        "7 号导出：云图 pipe_ui_contour_disp.png 回退平面投影云图导出 成功"
+      ],
+      "export_count": 7,
+      "runs": [
+        {
+          "max_displacement_mm": 0.10419352283688271,
+          "max_von_mises_stress_MPa": 1.2209589314571558,
+          "applied_pressure": {
+            "source": "pressure_profile",
+            "uniform_MPa": null,
+            "min_MPa": 0.0,
+            "max_MPa": 0.007928522283559485
+          },
+          "end_DLOAD_count_min_max_MPa": {
+            "LEFT_END": [
+              128,
+              -0.0947856431072,
+              -0.0947856431072
+            ],
+            "RIGHT_END": [
+              128,
+              -0.0,
+              -0.0
+            ]
+          }
+        }
+      ]
+    },
+    "TEE": {
+      "log": [
+        "3 号 PVGeometry：三通 buildTee(D=508.0,t=10.0,L1=2500.0,L2=2500.0,branchZ=2500.0,Db=108.0,tb=6.0,Lb=1000.0) → gmsh C3D4 网格 21859 节点 / 65952 单元，h=30.000 mm（特征尺寸）",
+        "4 号求解完成：max|u|=0.0048 mm，max σ_vm=0.45 MPa，σ_θ=—（弯管不定义直管 σ_θ），参考校核=不适用（弯管 configured 工况）",
+        "6 号 PVPostView 读取结果：21859 个节点，max σ_eq=0.45 MPa，max |u|=0.0048 mm",
+        "7 号导出：云图 pipe_ui_contour_sigma_eq.png 回退平面投影云图导出 成功",
+        "7 号导出：云图 pipe_ui_contour_disp.png 回退平面投影云图导出 成功"
+      ],
+      "export_count": 7,
+      "runs": [
+        {
+          "max_displacement_mm": 0.004793566771586268,
+          "max_von_mises_stress_MPa": 0.45421944029867845,
+          "applied_pressure": {
+            "source": "pressure_profile",
+            "uniform_MPa": null,
+            "min_MPa": 0.0,
+            "max_MPa": 0.017805649698176582
+          },
+          "end_DLOAD_count_min_max_MPa": {
+            "LEFT_END": [
+              106,
+              -0.212866899685,
+              -0.212866899685
+            ],
+            "RIGHT_END": [
+              106,
+              -0.0,
+              -0.0
+            ],
+            "BRANCH_END": [
+              23,
+              -0.0341726410425,
+              -0.0328517041281
+            ]
+          }
+        }
+      ],
+      "report": [
+        "| 许用应力利用率 | η = σ_eq,max / [σ] × 100% | η = 0.33% | ≤ 100%，合格 |",
+        "| 薄膜+弯曲应力分类 | σ_m ≤ [σ]（η_m ≤ 100%）；σ_m + σ_b ≤ 1.5[σ]（η_m+b ≤ 100%），σ_eq 沿壁厚线性化、取最不利截面 | σ_m = 0.35 MPa，η_m = 0.25%；σ_m + σ_b = 0.35 MPa，η_m+b = 0.17%；共 30 个截面 | 通过 |"
+      ]
+    },
+    "PATH": {
+      "log": [
+        "3 号 PVGeometry：多弯头路径 buildPipePath(D=508.0,t=10.0,2 个弯头,θ=90°,Rb=762.0,弯间=1000.0) → gmsh C3D4 网格 3969 节点 / 11839 单元，h=100.000 mm",
+        "4 号求解完成：max|u|=0.7134 mm，max σ_vm=3.15 MPa，σ_θ=—（弯管不定义直管 σ_θ），参考校核=不适用（弯管 configured 工况）",
+        "6 号 PVPostView 读取结果：3969 个节点，max σ_eq=3.15 MPa，max |u|=0.7134 mm",
+        "7 号导出：云图 pipe_ui_contour_sigma_eq.png 回退平面投影云图导出 成功",
+        "7 号导出：云图 pipe_ui_contour_disp.png 回退平面投影云图导出 成功"
+      ],
+      "export_count": 7,
+      "runs": [
+        {
+          "max_displacement_mm": 0.7133841216555706,
+          "max_von_mises_stress_MPa": 3.1467400214104058,
+          "applied_pressure": {
+            "source": "pressure_profile",
+            "uniform_MPa": null,
+            "min_MPa": 0.0,
+            "max_MPa": 0.019085515346463754
+          },
+          "end_DLOAD_count_min_max_MPa": {
+            "LEFT_END": [
+              32,
+              -0.22816771921,
+              -0.22816771921
+            ],
+            "RIGHT_END": [
+              32,
+              -0.0,
+              -0.0
+            ]
+          }
+        }
+      ]
+    },
+    "BENTTEE": {
+      "log": [
+        "3 号 PVGeometry：弯头+支管组合 buildPipeWithTee(D=508.0,t=10.0,1 个弯头,θ=90°,Rb=762.0,弯间=0.0,teeS=950.0,Db=108.0,tb=6.0,Lb=1000.0) → gmsh C3D4 网格 22217 节点 / 67635 单元，h=30.000 mm",
+        "4 号求解完成：max|u|=0.2350 mm，max σ_vm=2.43 MPa，σ_θ=—（弯管不定义直管 σ_θ），参考校核=不适用（弯管 configured 工况）",
+        "6 号 PVPostView 读取结果：22217 个节点，max σ_eq=2.43 MPa，max |u|=0.2350 mm",
+        "7 号导出：云图 pipe_ui_contour_sigma_eq.png 回退平面投影云图导出 成功",
+        "7 号导出：云图 pipe_ui_contour_disp.png 回退平面投影云图导出 成功"
+      ],
+      "export_count": 7,
+      "runs": [
+        {
+          "max_displacement_mm": 0.23495140650105895,
+          "max_von_mises_stress_MPa": 2.434139663864503,
+          "applied_pressure": {
+            "source": "pressure_profile",
+            "uniform_MPa": null,
+            "min_MPa": 0.0,
+            "max_MPa": 0.017805649698176582
+          },
+          "end_DLOAD_count_min_max_MPa": {
+            "LEFT_END": [
+              106,
+              -0.212866899685,
+              -0.212866899685
+            ],
+            "RIGHT_END": [
+              106,
+              -0.0,
+              -0.0
+            ],
+            "BRANCH_END": [
+              23,
+              -0.0549528816292,
+              -0.0536319447179
+            ]
+          }
+        }
+      ]
+    },
+    "COMBINED": {
+      "log": [
+        "3 号 PVGeometry：弯头+支管组合 buildPipeWithTee(D=508.0,t=10.0,2 个弯头,θ=90°,Rb=762.0,弯间=1000.0,teeS=1000.0,Db=108.0,tb=6.0,Lb=1000.0) → gmsh C3D4 网格 43039 节点 / 130371 单元，h=30.000 mm",
+        "4 号求解完成：max|u|=1.3651 mm，max σ_vm=5.59 MPa，σ_θ=—（弯管不定义直管 σ_θ），参考校核=不适用（弯管 configured 工况）",
+        "6 号 PVPostView 读取结果：43039 个节点，max σ_eq=5.59 MPa，max |u|=1.3651 mm",
+        "7 号导出：云图 pipe_ui_contour_sigma_eq.png 回退平面投影云图导出 成功",
+        "7 号导出：云图 pipe_ui_contour_disp.png 回退平面投影云图导出 成功"
+      ],
+      "export_count": 7,
+      "runs": [
+        {
+          "max_displacement_mm": 1.3651096540738228,
+          "max_von_mises_stress_MPa": 5.587715741309272,
+          "applied_pressure": {
+            "source": "pressure_profile",
+            "uniform_MPa": null,
+            "min_MPa": 0.0,
+            "max_MPa": 0.019085515346463754
+          },
+          "end_DLOAD_count_min_max_MPa": {
+            "LEFT_END": [
+              106,
+              -0.22816771921,
+              -0.22816771921
+            ],
+            "RIGHT_END": [
+              106,
+              -0.0,
+              -0.0
+            ],
+            "BRANCH_END": [
+              23,
+              -0.0650178596971,
+              -0.0643099169335
+            ]
+          }
+        }
+      ]
+    }
+  },
+  "csv_2_MPa": {
+    "applied_pressure": {
+      "source": "pressure_result",
+      "uniform_MPa": 2.0,
+      "min_MPa": 2.0,
+      "max_MPa": 2.0
+    },
+    "max_displacement_mm": 0.14555566039931253,
+    "max_von_mises_stress_MPa": 44.507060302875416,
+    "reference_check": {
+      "method": "Lame closed ends, zero external pressure, linear elasticity",
+      "applicable": true,
+      "tolerance_percent": 5.0,
+      "passed": true,
+      "metrics": [
+        {
+          "metric": "inner_hoop_MPa",
+          "reference": 49.82008032128515,
+          "actual": 50.03845090129326,
+          "relative_error_percent": 0.4383184021379751,
+          "passed": true
+        },
+        {
+          "metric": "outer_hoop_MPa",
+          "reference": 47.82008032128515,
+          "actual": 47.54215153903754,
+          "relative_error_percent": 0.5811968118420283,
+          "passed": true
+        },
+        {
+          "metric": "axial_MPa",
+          "reference": 23.91004016064257,
+          "actual": 23.912125,
+          "relative_error_percent": 0.008719514243483096,
+          "passed": true
+        },
+        {
+          "metric": "outer_radial_displacement_mm",
+          "reference": 0.04916359686364506,
+          "actual": 0.04910790357374664,
+          "relative_error_percent": 0.11328156085260659,
+          "passed": true
+        },
+        {
+          "metric": "inner_von_mises_MPa",
+          "reference": 44.87750598438301,
+          "actual": 44.50621013201351,
+          "relative_error_percent": 0.8273540256419647,
+          "passed": true
+        }
+      ]
+    },
+    "theory_check": {
+      "hoop_stress_theory_MPa": 50.8,
+      "axial_stress_theory_MPa": 25.4,
+      "hoop_stress_calculix_MPa": 50.03845090129326,
+      "axial_stress_calculix_MPa": 23.912125,
+      "hoop_relative_error_percent": 1.499112399029011,
+      "axial_relative_error_percent": 5.857775590551177,
+      "tolerance_percent": 5.0,
+      "passed": false,
+      "note": "Outer-diameter thin-wall approximation. Lamé is the primary 3D reference.",
+      "applicable": true
+    }
+  },
+  "profile_4_to_2_MPa": {
+    "applied_pressure": {
+      "source": "pressure_profile",
+      "uniform_MPa": null,
+      "min_MPa": 2.0,
+      "max_MPa": 4.0
+    },
+    "max_displacement_mm": 0.10656509708624114,
+    "max_von_mises_stress_MPa": 90.42916663811427,
+    "reference_check": {
+      "method": "Lame closed ends",
+      "applicable": false,
+      "passed": false,
+      "tolerance_percent": 5.0,
+      "metrics": [],
+      "note": "Nonuniform pressure profile. Uniform cylinder solutions do not apply."
+    },
+    "theory_check": {
+      "hoop_stress_theory_MPa": null,
+      "axial_stress_theory_MPa": null,
+      "hoop_stress_calculix_MPa": 75.058065257897,
+      "axial_stress_calculix_MPa": 23.913300000000003,
+      "hoop_relative_error_percent": null,
+      "axial_relative_error_percent": null,
+      "tolerance_percent": 5.0,
+      "passed": false,
+      "note": "Nonuniform pressure profile. Uniform cylinder solutions do not apply.",
+      "applicable": false
+    }
+  }
+}

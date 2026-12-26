@@ -1,0 +1,75 @@
+Git 750789049271375e09b6ef4dfb8902d6d2035661
+Windows 11 x64 | Qt 5.14.2 | MinGW GCC 7.3.0 x64 | CMake 4.3.1 | CalculiX 2.22
+
+[PowerShell 7.7 | test_launcher.ps1]
+PASS bundled runtime, relative output, DN500 reference and 2112 nodes
+PASS invalid override reports PV-E004 without fallback
+PASS explicit solver overrides environment, absolute output
+
+[run_dn500.ps1 | Python 3.11.9 (bundled)]
+{"max_displacement_mm": 0.29111034986796674, "max_von_mises_stress_MPa": 89.01424323296393, "hoop_stress_MPa": 100.07693764940966, "axial_stress_MPa": 47.82427500000006}
+reference_check.passed = True
+theory_check.passed = False
+
+[verify.ps1 | Python 3.11.9 (bundled), FITK object enabled | build and QtTest excerpts]
+-- The CXX compiler identification is GNU 7.3.0
+-- Configuring done (0.6s)
+-- Generating done (0.2s)
+[ 36%] Built target PVSolver
+[ 90%] Built target PVSolverFITK
+[100%] Built target pv_solver_tests
+Config: Using QtTest library 5.14.2, Qt 5.14.2 (x86_64-little_endian-llp64 shared (dynamic) release build; by GCC 7.3.0)
+PASS   : ProcessTests::initTestCase()
+PASS   : ProcessTests::invalidOptions()
+PASS   : ProcessTests::realSolver()
+PASS   : ProcessTests::missingExecutable()
+PASS   : ProcessTests::malformedJson()
+PASS   : ProcessTests::cancellation()
+PASS   : ProcessTests::cleanupTestCase()
+Totals: 7 passed, 0 failed, 0 skipped, 0 blacklisted, 734ms
+
+[PowerShell 5.1 | test_launcher.ps1]
+PASS bundled runtime, relative output, DN500 reference and 2112 nodes
+PASS invalid override reports PV-E004 without fallback
+PASS explicit solver overrides environment, absolute output
+
+[run_dn500.ps1 | Python 3.14.6 (external)]
+{"max_displacement_mm": 0.29111034986796674, "max_von_mises_stress_MPa": 89.01424323296393, "hoop_stress_MPa": 100.07693764940966, "axial_stress_MPa": 47.824275}
+reference_check.passed = True
+theory_check.passed = False
+
+[verify.ps1 | Python 3.14.6 (external), Qt only | build and QtTest excerpts]
+-- The CXX compiler identification is GNU 7.3.0
+-- Configuring done (0.6s)
+-- Generating done (0.2s)
+[ 50%] Built target PVSolver
+[100%] Built target pv_solver_tests
+Config: Using QtTest library 5.14.2, Qt 5.14.2 (x86_64-little_endian-llp64 shared (dynamic) release build; by GCC 7.3.0)
+PASS   : ProcessTests::initTestCase()
+PASS   : ProcessTests::invalidOptions()
+PASS   : ProcessTests::realSolver()
+PASS   : ProcessTests::missingExecutable()
+PASS   : ProcessTests::malformedJson()
+PASS   : ProcessTests::cancellation()
+PASS   : ProcessTests::cleanupTestCase()
+Totals: 7 passed, 0 failed, 0 skipped, 0 blacklisted, 745ms
+
+[unittest discovery | Python 3.14.6 | real ccx cases and totals]
+test_REAL07_C3D10_elbow_mesh_completes (test_c3d10_elbow.C3D10ElbowTests.test_REAL07_C3D10_elbow_mesh_completes) ... ok
+test_REAL01_dn500_lame_correctness (test_calculix_solver.RealCalculiXTests.test_REAL01_dn500_lame_correctness) ... ok
+test_REAL02_pressure_linearity (test_calculix_solver.RealCalculiXTests.test_REAL02_pressure_linearity) ... ok
+test_REAL03_modulus_scaling (test_calculix_solver.RealCalculiXTests.test_REAL03_modulus_scaling) ... ok
+test_REAL04_zero_pressure (test_calculix_solver.RealCalculiXTests.test_REAL04_zero_pressure) ... ok
+test_REAL05_corrupt_deck_reports_real_solver_failure (test_calculix_solver.RealCalculiXTests.test_REAL05_corrupt_deck_reports_real_solver_failure) ... ok
+test_REAL06_configured_end_thrust_matches_straight_reference (test_calculix_solver.RealCalculiXTests.test_REAL06_configured_end_thrust_matches_straight_reference) ... ok
+test_REAL08_csv_overrides_config_in_both_checks_and_reread (test_pressure_result.AppliedPressureTests.test_REAL08_csv_overrides_config_in_both_checks_and_reread) ... ok
+test_REAL09_variable_profile_disables_uniform_checks_only (test_pressure_result.AppliedPressureTests.test_REAL09_variable_profile_disables_uniform_checks_only) ... ok
+test_REAL10_constant_profiles_including_zero_are_uniform (test_pressure_result.AppliedPressureTests.test_REAL10_constant_profiles_including_zero_are_uniform) ... ok
+----------------------------------------------------------------------
+Ran 125 tests in 6.609s
+
+OK
+
+[run.bat --selftest | offscreen | clean environment]
+4 号求解完成：max|u|=0.2340 mm，max σ_vm=2.74 MPa，σ_θ=—（弯管不定义直管 σ_θ），参考校核=不适用（弯管 configured 工况）
+6 号 PVPostView 读取结果：11040 个节点，max σ_eq=2.74 MPa，max |u|=0.2340 mm

@@ -1,0 +1,53 @@
+PASS  T01 简支偏置集中力 弯矩极值  :: M_max=384000.0 theory=384000.0, x=4.0
+PASS  T02 简支偏置集中力 支反力/剪力  :: V_max=96000.0 RA=96000.0, V_min=-24000.0 -RB=-24000.0
+PASS  T03 简支偏置集中力 荷载点挠度  :: w(x=4)=0.021333333333 theory=0.021333333333333326
+PASS  T04 简支偏置集中力 σ_max  :: sigma=11999999.999999996 theory=11999999.999999996
+PASS  T05 采样点数量与端点
+PASS  T06 悬臂均布 固端弯矩  :: M_min=-144000.0 theory=-144000.0
+PASS  T07 悬臂均布 自由端挠度  :: w_max=0.017773714286 theory=0.01777371428571429
+PASS  T08 悬臂均布 固端剪力/应力  :: V_max=48000.0, sigma=13824000.0 vs 13824000.0
+PASS  T09 悬臂偏置集中力 固端弯矩  :: M_min=-150000.0 theory=-150000.0
+PASS  T10 悬臂偏置集中力 自由端挠度  :: w_tip=0.015428571429 theory=0.01542857142857143, w_max_x=6.0
+PASS  T11 组合=1.0*LC1-0.5*LC2 数组逐点线性叠加
+PASS  T12 组合 meta 标记  :: meta={'solver': 'superposition-v1', 'base_solver': 'analytic-stub-v0', 'combined': True, 'terms': [{'case': 'LC1', 'factor': 1.0}, {'case': 'LC2', 'factor': -0.5}], 'elapsed_ms': 1, 'n_points': 11, 'warnings': [], 'plot_points': [{'x': 7.5, 'M': 281250.0, 'V': 0.0, 'w': 0.030390421549, 'sigma': 8789062.499999998}, {'x': 10.0, 'M': 250000.0, 'V': -25000.0, 'w': 0.032552083333, 'sigma': 7812499.999999998}, {'x': 10.0, 'M': 250000.0, 'V': 25000.0, 'w': 0.032552083333, 'sigma': 7812499.999999998}]}
+PASS  T13 组合极值  :: M_max=281250.0 @x=7.5 expected=281250.0 @x=7.5
+PASS  E-q=0  :: rc=2 codes=['E_INVALID_VALUE'] expected=E_INVALID_VALUE
+PASS  E-P<0  :: rc=2 codes=['E_INVALID_VALUE'] expected=E_INVALID_VALUE
+PASS  E-x<0  :: rc=2 codes=['E_INVALID_LOAD_X'] expected=E_INVALID_LOAD_X
+PASS  E-x>L  :: rc=2 codes=['E_INVALID_LOAD_X'] expected=E_INVALID_LOAD_X
+PASS  E-L=0  :: rc=2 codes=['E_INVALID_VALUE'] expected=E_INVALID_VALUE
+PASS  E-continuous  :: rc=2 codes=['E_UNSUPPORTED_TYPE'] expected=E_UNSUPPORTED_TYPE
+PASS  E-n_points=4  :: rc=2 codes=['E_INVALID_VALUE'] expected=E_INVALID_VALUE
+PASS  E-n_points=10002  :: rc=2 codes=['E_INVALID_VALUE'] expected=E_INVALID_VALUE
+PASS  E-重复case_id  :: rc=2 codes=['E_INVALID_VALUE'] expected=E_INVALID_VALUE
+PASS  E-组合引用不存在工况  :: rc=2 codes=['E_INVALID_VALUE'] expected=E_INVALID_VALUE
+PASS  E-组合terms为空  :: rc=2 codes=['E_MISSING_FIELD'] expected=E_MISSING_FIELD
+PASS  E-组合id与工况重复  :: rc=2 codes=['E_INVALID_VALUE'] expected=E_INVALID_VALUE
+PASS  E-nu=0.5  :: rc=2 codes=['E_INVALID_VALUE'] expected=E_INVALID_VALUE
+PASS  E-缺bridge  :: rc=2 codes=['E_MISSING_FIELD'] expected=E_MISSING_FIELD
+PASS  T14 单工况失败其余继续  :: rc=2, results=[('OK', True, None), ('BAD', False, {'code': 'E_INVALID_LOAD_X', 'message': '集中力位置 x=99.0 超出梁长范围 [0, 20.0]'})]
+PASS  T15 端点集中力 x=0  :: rc=0 M_max=0.0 w_max=0.0 sigma_max=0.0
+PASS  T15 端点集中力 x=L  :: rc=0 M_max=0.0 w_max=0.0 sigma_max=0.0
+PASS  T16 beam_fem 跨中挠度与解析解一致  :: rel_err_w_max=3.2788172177333774e-12
+PASS  T17 n_points=5 合法
+PASS  T18 n_points=10001 合法
+PASS  T19 后处理 CSV/SVG/摘要输出  :: rc=0, files=18, sample=['COMB1.csv', 'COMB1_M.svg', 'COMB1_V.svg', 'COMB1_sigma.svg', 'COMB1_summary.txt', 'COMB1_w.svg', 'LC1.csv', 'LC1_M.svg']
+PASS  T20 组合 CSV 行数与表头  :: lines=12, header=x,M,V,w,sigma
+PASS  T21 后处理 --case 过滤  :: rc=0, files=['COMB1.csv', 'COMB1_M.svg', 'COMB1_V.svg', 'COMB1_sigma.svg', 'COMB1_summary.txt', 'COMB1_w.svg']
+PASS  T22 req_cli 列出预设  :: rc=0
+PASS  T23 req_cli 生成悬臂均布预设可求解  :: rc=0
+PASS  T24 req_cli --check 合法样例
+PASS  T25 --vtk 输出 VTK 文件  :: rc=0, exists=True
+PASS  T26 非网格点 M_max_x 精确定位  :: M_max=375000.0 @ 7.5
+PASS  T27 非网格点 w_max_x 精确定位  :: w_max_x=9.295639517779 theory=9.29563951777906
+PASS  T28 plot_points 含荷载尖角两侧  :: plot_x=[7.5, 7.5, 9.295639517779]
+PASS  T29 组合依赖失败返回 E_COMBINATION_BASE_FAILED  :: rc=2 ids=[('BAD', False, {'code': 'E_INVALID_LOAD_X', 'message': '集中力位置 x=99.0 超出梁长范围 [0, 20.0]'}), ('GOOD', True, None), ('COMB1', False, {'code': 'E_COMBINATION_BASE_FAILED', 'message': '荷载组合 COMB1 依赖的工况 BAD 未成功求解，无法叠加'})]
+PASS  T30 beam_fem 组合元数据  :: meta keys=['solver', 'base_solver', 'combined', 'terms', 'elapsed_ms', 'n_points', 'warnings', 'fem', 'error'], base_solver=beam-fem-eb2-v1
+PASS  T31 畸形输入 malformed  :: rc=2 code=E_INVALID_JSON
+PASS  T31 畸形输入 toplevel_array  :: rc=2 code=E_INVALID_JSON
+FAIL  T32 后处理单工况失败仅导成功工况  :: rc=2 files=[]
+PASS  T33 后处理 --no-plot --no-csv  :: rc=0 files=['LC1_summary.txt']
+PASS  T34 输出目录不存在退出码 3  :: rc=3
+
+SUMMARY 49/50 passed
+FAILED: T32 后处理单工况失败仅导成功工况 rc=2 files=[]

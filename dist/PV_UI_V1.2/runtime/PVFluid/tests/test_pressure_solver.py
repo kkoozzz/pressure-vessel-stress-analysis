@@ -12,6 +12,7 @@ from fluid_pressure import (
     DATA_DIR,
     DEFAULT_P_EXT_KPA,
     ERROR_EXTERNAL_PRESSURE,
+    G,
     Fitting,
     FlowRegime,
     PressureCase,
@@ -220,6 +221,24 @@ class TestPressureSources(unittest.TestCase):
             solve(PressureCase(source="unknown"))
 
 
+    def test_seawater_and_crude_oil_solve(self):
+        sea = solve(PressureCase(liquid_id="seawater", temperature_c=20.0, zeta=2.0))
+        self.assertAlmostEqual(sea.density_kg_m3, 1024.9, places=6)
+        self.assertAlmostEqual(sea.viscosity_pa_s, 0.001077, places=9)
+        self.assertAlmostEqual(sea.vapor_pressure_kpa, 2.291, places=6)
+        self.assertIs(sea.regime, FlowRegime.TURBULENT)
+
+        crude = solve(PressureCase(liquid_id="crude_oil", temperature_c=20.0, zeta=2.0))
+        self.assertAlmostEqual(crude.density_kg_m3, 860.0, places=6)
+        self.assertAlmostEqual(crude.viscosity_pa_s, 0.010, places=9)
+        self.assertIs(crude.regime, FlowRegime.TURBULENT)
+
+        # 温度超出介质数据范围时拒绝（不做外推）
+        with self.assertRaises(ValueError):
+            solve(PressureCase(liquid_id="crude_oil", temperature_c=5.0))
+        with self.assertRaises(ValueError):
+            solve(PressureCase(liquid_id="seawater", temperature_c=80.0))
+
 class TestExternalPressureAndPExt(unittest.TestCase):
     def test_pump_head_too_low_triggers_PV_E010(self):
         r = solve(PressureCase(source="pump_head", pump_head_m=1.0, zeta=5.0))
@@ -277,15 +296,20 @@ class TestSegmentsAndLocalLosses(unittest.TestCase):
         dpf2, dpm2 = f * (30.0 / 0.05) * q_pa, 1.5 * q_pa
         drop1 = (dpf1 + dpm1) / 1e6
         drop2 = (dpf2 + dpm2) / 1e6
+        # v2.2 起各段 z_m 参与位差项：相邻节点压差 = 本段沿程+局部 + ρg(段末 z − 段初 z)
+        lift1 = r.density_kg_m3 * G * 2.0 / 1e6
+        lift2 = r.density_kg_m3 * G * 3.0 / 1e6
         self.assertAlmostEqual(r.rows[1].dpf_pa, dpf1, places=9)
         self.assertAlmostEqual(r.rows[1].dpm_pa, dpm1, places=9)
         self.assertAlmostEqual(r.rows[2].dpf_pa, dpf2, places=9)
         self.assertAlmostEqual(r.rows[2].dpm_pa, dpm2, places=9)
         self.assertEqual(r.rows[0].dpf_pa, 0.0)
         self.assertEqual(r.rows[0].dpm_pa, 0.0)
-        self.assertAlmostEqual(r.rows[0].p_g_mpa - r.rows[1].p_g_mpa, drop1, places=10)
-        self.assertAlmostEqual(r.rows[1].p_g_mpa - r.rows[2].p_g_mpa, drop2, places=10)
+        self.assertAlmostEqual(r.rows[0].p_g_mpa - r.rows[1].p_g_mpa, drop1 + lift1, places=10)
+        self.assertAlmostEqual(r.rows[1].p_g_mpa - r.rows[2].p_g_mpa, drop2 + lift2, places=10)
         self.assertAlmostEqual(r.total_drop_mpa, drop1 + drop2, places=12)
+        self.assertAlmostEqual(r.elevation_delta_m, 5.0, places=12)
+        self.assertAlmostEqual(r.elevation_drop_mpa, lift1 + lift2, places=12)
         self.assertAlmostEqual(r.local_drop_mpa, 2.0 * q_pa / 1e6, places=12)
         self.assertAlmostEqual(sum(row.dpf_pa for row in r.rows), r.friction_drop_mpa * 1e6, places=6)
         self.assertAlmostEqual(sum(row.dpm_pa for row in r.rows), r.local_drop_mpa * 1e6, places=6)
@@ -323,6 +347,201 @@ class TestSegmentsAndLocalLosses(unittest.TestCase):
             with self.subTest(case=case):
                 with self.assertRaises(ValueError):
                     solve(case)
+
+
+class TestElevationHead(unittest.TestCase):
+    """v2.2：出口相对入口高差 elevation_delta_m / 分段标高 z_m 参与位差项 ρgΔz。"""
+
+    def test_pump_head_with_rising_elevation(self):
+        base = solve(PressureCase(zeta=2.0, pump_head_m=60.0))
+        lift = solve(PressureCase(zeta=2.0, pump_head_m=60.0, elevation_delta_m=10.0))
+        static_mpa = base.density_kg_m3 * G * 10.0 / 1e6  # 水 20 ℃ 约 0.0979 MPa
+        self.assertAlmostEqual(lift.elevation_drop_mpa, static_mpa, places=12)
+        self.assertAlmostEqual(lift.elevation_delta_m, 10.0, places=12)
+        # 入口压力只由泵扬程决定（不变）；出口多扣一个 ρgΔz
+        self.assertAlmostEqual(lift.inlet_p_g_mpa, base.inlet_p_g_mpa, places=12)
+        self.assertAlmostEqual(lift.total_drop_mpa, base.total_drop_mpa, places=12)
+        self.assertAlmostEqual(lift.outlet_p_g_mpa, base.outlet_p_g_mpa - static_mpa, places=12)
+        self.assertAlmostEqual(
+            lift.outlet_p_g_mpa,
+            lift.inlet_p_g_mpa - lift.total_drop_mpa - lift.elevation_drop_mpa,
+            places=12,
+        )
+        # 标高与压力沿管长同步线性分布：z 从 0 升到 Δz，压力逐点扣 static_mpa·x/L
+        self.assertEqual(lift.rows[0].z_m, 0.0)
+        self.assertAlmostEqual(lift.rows[-1].z_m, 10.0, places=12)
+        for row_b, row_l in zip(base.rows, lift.rows):
+            frac = row_l.x_m / lift.length_m
+            self.assertAlmostEqual(row_l.z_m, 10.0 * frac, places=12)
+            self.assertAlmostEqual(row_l.p_g_mpa, row_b.p_g_mpa - static_mpa * frac, places=12)
+
+    def test_outlet_to_ambient_elevation_reversed_to_inlet(self):
+        r = solve(PressureCase(zeta=2.0, source="outlet_to_ambient", elevation_delta_m=15.0))
+        self.assertAlmostEqual(r.outlet_p_g_mpa, 0.0, places=12)
+        static_mpa = r.density_kg_m3 * G * 15.0 / 1e6
+        self.assertAlmostEqual(r.inlet_p_g_mpa, r.total_drop_mpa + static_mpa, places=12)
+
+    def test_downhill_elevation_raises_pressure(self):
+        up = solve(PressureCase(zeta=2.0, elevation_delta_m=10.0))
+        down = solve(PressureCase(zeta=2.0, elevation_delta_m=-10.0))
+        static_mpa = up.density_kg_m3 * G * 10.0 / 1e6
+        self.assertAlmostEqual(down.elevation_drop_mpa, -static_mpa, places=12)
+        self.assertAlmostEqual(
+            down.outlet_p_g_mpa, up.outlet_p_g_mpa + 2.0 * static_mpa, places=12
+        )
+
+    def test_segments_z_m_equals_linear_elevation_delta(self):
+        via_segments = solve(
+            PressureCase(
+                zeta=0.0,
+                segments=(
+                    Segment("上段", 25.0, zeta=1.0, z_m=5.0),
+                    Segment("下段", 25.0, zeta=1.0, z_m=10.0),
+                ),
+            )
+        )
+        via_delta = solve(PressureCase(zeta=2.0, elevation_delta_m=10.0, n_points=3))
+        self.assertAlmostEqual(
+            via_segments.inlet_p_g_mpa, via_delta.inlet_p_g_mpa, places=12
+        )
+        self.assertAlmostEqual(
+            via_segments.outlet_p_g_mpa, via_delta.outlet_p_g_mpa, places=12
+        )
+        self.assertAlmostEqual(
+            via_segments.elevation_drop_mpa, via_delta.elevation_drop_mpa, places=12
+        )
+        self.assertAlmostEqual(via_segments.elevation_delta_m, 10.0, places=12)
+        # 逐段 z 可以非均匀：下坡段压力回升
+        mixed = solve(
+            PressureCase(
+                zeta=0.0,
+                segments=(
+                    Segment("爬升", 25.0, zeta=0.0, z_m=8.0),
+                    Segment("回落", 25.0, zeta=0.0, z_m=2.0),
+                ),
+            )
+        )
+        drop_first = mixed.rows[0].p_g_mpa - mixed.rows[1].p_g_mpa
+        drop_second = mixed.rows[1].p_g_mpa - mixed.rows[2].p_g_mpa
+        # 压降差 = ρg(8−0) − ρg(2−8) = 14ρg（沿程项两段相同，相减抵消）
+        self.assertAlmostEqual(drop_first - drop_second, 14.0 * mixed.density_kg_m3 * G / 1e6, places=10)
+        self.assertAlmostEqual(mixed.elevation_delta_m, 2.0, places=12)
+
+    def test_segments_and_elevation_are_mutually_exclusive(self):
+        with self.assertRaises(ValueError):
+            solve(
+                PressureCase(
+                    segments=(Segment("a", 50.0, zeta=2.0, z_m=3.0),),
+                    elevation_delta_m=3.0,
+                )
+            )
+
+    def test_large_rise_triggers_external_pressure_and_cavitation(self):
+        r = solve(PressureCase(zeta=0.0, pump_head_m=2.0, elevation_delta_m=40.0))
+        self.assertLess(r.outlet_p_g_mpa, 0.0)
+        self.assertIn(ERROR_EXTERNAL_PRESSURE, r.error_codes)
+        self.assertFalse(r.cavitation.passed)
+
+    def test_bridge_passes_delta_z_through(self):
+        import subprocess
+
+        root = Path(__file__).resolve().parent.parent
+        payload = {
+            "liquid_id": "water",
+            "temperature_c": 20.0,
+            "diameter_mm": 50.0,
+            "length_m": 50.0,
+            "flow_m3_h": 10.0,
+            "roughness_mm": 0.045,
+            "source": "pump_head",
+            "pump_head_m": 60.0,
+            "zeta": 2.0,
+            "delta_z_m": 10.0,
+        }
+        proc = subprocess.run(
+            [sys.executable, str(root / "pvfluid_bridge.py")],
+            input=json.dumps(payload).encode("utf-8"),
+            capture_output=True,
+            check=True,
+            timeout=30,
+        )
+        out = json.loads(proc.stdout.decode("utf-8"))
+        self.assertTrue(out["ok"])
+        self.assertAlmostEqual(out["result"]["elevation_delta_m"], 10.0, places=12)
+        direct = solve(PressureCase(zeta=2.0, pump_head_m=60.0, elevation_delta_m=10.0))
+        self.assertAlmostEqual(
+            out["result"]["outlet_p_g_mpa"], direct.outlet_p_g_mpa, places=12
+        )
+
+
+class TestBridgeContract(unittest.TestCase):
+    """pvfluid_bridge.py 与界面/外部脚本的 JSON 契约（规范来源名、默认单弯管基准）。"""
+
+    @staticmethod
+    def _run_bridge(payload: dict) -> dict:
+        import subprocess
+
+        root = Path(__file__).resolve().parent.parent
+        proc = subprocess.run(
+            [sys.executable, str(root / "pvfluid_bridge.py")],
+            input=json.dumps(payload).encode("utf-8"),
+            capture_output=True,
+            timeout=30,
+        )
+        return json.loads(proc.stdout.decode("utf-8"))
+
+    @staticmethod
+    def _default_bend_payload(q_m3_h: float, source: str = "outlet_to_ambient") -> dict:
+        # 默认 90° 单弯管：DN500（D488）、L=5 m、水 20 ℃、ε=0.045 mm、1 弯头 ζ=0.168 + 进出口 1.5
+        return {
+            "liquid_id": "water",
+            "temperature_c": 20.0,
+            "diameter_mm": 488.0,
+            "length_m": 5.0,
+            "flow_m3_h": q_m3_h,
+            "roughness_mm": 0.045,
+            "source": source,
+            "zeta": 0.168 + 1.5,
+            "delta_z_m": 0.0,
+        }
+
+    def test_canonical_outlet_to_ambient_default_bend(self):
+        out = self._run_bridge(self._default_bend_payload(3000.0))
+        self.assertTrue(out["ok"], out.get("error"))
+        r = out["result"]
+        self.assertEqual(r["source"], "outlet_to_ambient")
+        self.assertAlmostEqual(r["total_drop_mpa"] * 1000.0, 17.8056, places=2)
+        self.assertAlmostEqual(r["friction_drop_mpa"] * 1000.0, 1.280, places=2)
+        self.assertAlmostEqual(r["local_drop_mpa"] * 1000.0, 16.526, places=2)
+        self.assertAlmostEqual(r["inlet_p_g_mpa"], r["total_drop_mpa"], places=12)
+        self.assertAlmostEqual(r["outlet_p_g_mpa"], 0.0, places=12)
+        self.assertAlmostEqual(r["velocity_m_s"], 4.4554, places=3)
+
+    def test_legacy_alias_and_canonical_name_equivalent(self):
+        canonical = self._run_bridge(self._default_bend_payload(3000.0, "outlet_to_ambient"))
+        legacy = self._run_bridge(self._default_bend_payload(3000.0, "outlet_ambient"))
+        self.assertTrue(canonical["ok"] and legacy["ok"])
+        self.assertAlmostEqual(
+            canonical["result"]["total_drop_mpa"],
+            legacy["result"]["total_drop_mpa"],
+            places=12,
+        )
+
+    def test_q2000_and_quadratic_scaling(self):
+        low = self._run_bridge(self._default_bend_payload(2000.0))
+        high = self._run_bridge(self._default_bend_payload(3000.0))
+        self.assertTrue(low["ok"] and high["ok"])
+        self.assertAlmostEqual(low["result"]["total_drop_mpa"] * 1000.0, 7.9285, places=2)
+        ratio = high["result"]["total_drop_mpa"] / low["result"]["total_drop_mpa"]
+        self.assertAlmostEqual(ratio, 2.2458, places=3)
+        self.assertGreater(ratio, 2.2)
+        self.assertLess(ratio, 2.3)
+
+    def test_unknown_source_reports_clear_error(self):
+        out = self._run_bridge(self._default_bend_payload(3000.0, "unknown_source"))
+        self.assertFalse(out["ok"])
+        self.assertIn("未知压力来源", out["error"])
+        self.assertNotIn("TypeError", out["error"])
 
 
 class TestValidationAndInterface(unittest.TestCase):
@@ -407,7 +626,9 @@ class TestValidationAndInterface(unittest.TestCase):
         r = solve(PressureCase(zeta=5.0))
         data = r.to_dict()
         self.assertEqual(data["schema"], "fluid_pressure.result")
-        self.assertEqual(data["version"], "2.1.0")
+        self.assertEqual(data["version"], "2.2.0")
+        self.assertEqual(data["elevation_delta_m"], 0.0)
+        self.assertEqual(data["elevation_drop_mpa"], 0.0)
         self.assertEqual(data["regime"], "湍流")
         text = json.dumps(data, ensure_ascii=False)
         self.assertIn("cavitation", json.loads(text))
@@ -433,6 +654,8 @@ class TestValidationAndInterface(unittest.TestCase):
             {"zeta": nan},
             {"pump_head_m": nan},
             {"z_m": inf},
+            {"elevation_delta_m": nan},
+            {"elevation_delta_m": inf},
             {"source": "tank_head", "pump_head_m": None, "tank_head_m": inf},
             {"source": "inlet_pressure", "inlet_pressure_mpa": nan},
             {"segments": (Segment("a", nan),)},

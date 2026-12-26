@@ -1,9 +1,11 @@
 #include "PVPostWindow.h"
 
+#include "PVContourWidget.h"
 #include "PVCurveWidget.h"
 #include "PVFrdReader.h"
 #include "PVVtkWidget.h"
 
+#include <QAbstractSpinBox>
 #include <QCheckBox>
 #include <QComboBox>
 #include <QDir>
@@ -19,6 +21,7 @@
 #include <QPushButton>
 #include <QScrollArea>
 #include <QSignalBlocker>
+#include <QSpinBox>
 #include <QTabWidget>
 #include <QVBoxLayout>
 
@@ -91,10 +94,6 @@ void PVPostWindow::buildUi()
     displayForm->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
     displayForm->setLabelAlignment(Qt::AlignLeft | Qt::AlignVCenter);
     m_componentCombo = new QComboBox();
-    m_componentCombo->addItem(QStringLiteral("等效应力 σ_eq"), int(StressComponent::SigmaEq));
-    m_componentCombo->addItem(QStringLiteral("环向应力 σ_θ"), int(StressComponent::SigmaTheta));
-    m_componentCombo->addItem(QStringLiteral("轴向应力 σ_z"), int(StressComponent::SigmaZ));
-    m_componentCombo->addItem(QStringLiteral("合位移 |u|"), int(StressComponent::Displacement));
     m_surfaceCombo = new QComboBox();
     m_surfaceCombo->addItems({QStringLiteral("等轴测视角"), QStringLiteral("轴向俯视"),
                               QStringLiteral("径向侧视")});
@@ -129,6 +128,70 @@ void PVPostWindow::buildUi()
     displayForm->addRow(QString(), m_radialExagCheck);
     displayForm->addRow(QStringLiteral("色标下限"), m_minSpin);
     displayForm->addRow(QStringLiteral("色标上限"), m_maxSpin);
+
+    // V2-P1-04：变形放大 / 剖切 / 探针
+    m_warpCheck = new QCheckBox(QStringLiteral("启用"));
+    m_warpCheck->setChecked(false);
+    m_warpCheck->setToolTip(QStringLiteral("按位移场放大几何显示（仅影响显示，不改变应力/位移数值与色标）"));
+    m_warpSpin = new QDoubleSpinBox();
+    m_warpSpin->setRange(0.0, 1e6);
+    m_warpSpin->setDecimals(1);
+    m_warpSpin->setSingleStep(10.0);
+    m_warpSpin->setValue(100.0);
+    m_warpSpin->setSuffix(QStringLiteral(" ×"));
+    m_warpSpin->setEnabled(false);
+    m_warpSpin->setMinimumHeight(24);
+    auto *warpRow = new QWidget();
+    auto *warpLay = new QHBoxLayout(warpRow);
+    warpLay->setContentsMargins(0, 0, 0, 0);
+    warpLay->setSpacing(6);
+    warpLay->addWidget(m_warpCheck);
+    warpLay->addWidget(m_warpSpin, 1);
+    displayForm->addRow(QStringLiteral("变形放大"), warpRow);
+
+    m_sliceCheck = new QCheckBox(QStringLiteral("启用"));
+    m_sliceCheck->setToolTip(QStringLiteral("沿选定坐标轴剖开模型查看内部云图（色标与数值不变）"));
+    m_sliceAxisCombo = new QComboBox();
+    m_sliceAxisCombo->addItems({QStringLiteral("X 向"), QStringLiteral("Y 向"), QStringLiteral("Z 向")});
+    m_sliceAxisCombo->setCurrentIndex(2);
+    m_sliceAxisCombo->setEnabled(false);
+    m_slicePosSpin = new QDoubleSpinBox();
+    m_slicePosSpin->setRange(0.0, 100.0);
+    m_slicePosSpin->setDecimals(0);
+    m_slicePosSpin->setSingleStep(5.0);
+    m_slicePosSpin->setValue(50.0);
+    m_slicePosSpin->setSuffix(QStringLiteral(" %"));
+    m_slicePosSpin->setEnabled(false);
+    m_slicePosSpin->setMinimumHeight(24);
+    auto *sliceRow = new QWidget();
+    auto *sliceLay = new QHBoxLayout(sliceRow);
+    sliceLay->setContentsMargins(0, 0, 0, 0);
+    sliceLay->setSpacing(4);
+    sliceLay->addWidget(m_sliceCheck);
+    sliceLay->addWidget(m_sliceAxisCombo, 1);
+    sliceLay->addWidget(m_slicePosSpin);
+    displayForm->addRow(QStringLiteral("剖切平面"), sliceRow);
+
+    m_probeCheck = new QCheckBox(QStringLiteral("探针点选（左键）"));
+    m_probeCheck->setToolTip(QStringLiteral("勾选后左键点击模型表面，读取最近节点的原始坐标与当前分量数值"));
+    m_probeLabel = new QLabel(QStringLiteral("探针：未取点"));
+    m_probeLabel->setWordWrap(true);
+    m_probeLabel->setStyleSheet(QStringLiteral("color:#0b3d6e; padding:1px;"));
+    m_probeToStartBtn = new QPushButton(QStringLiteral("设为起点"));
+    m_probeToEndBtn = new QPushButton(QStringLiteral("设为终点"));
+    m_probeToStartBtn->setEnabled(false);
+    m_probeToEndBtn->setEnabled(false);
+    for (QPushButton *b : {m_probeToStartBtn, m_probeToEndBtn})
+        b->setMinimumHeight(24);
+    auto *probeBtnRow = new QWidget();
+    auto *probeBtnLay = new QHBoxLayout(probeBtnRow);
+    probeBtnLay->setContentsMargins(0, 0, 0, 0);
+    probeBtnLay->setSpacing(4);
+    probeBtnLay->addWidget(m_probeToStartBtn);
+    probeBtnLay->addWidget(m_probeToEndBtn);
+    displayForm->addRow(QString(), m_probeCheck);
+    displayForm->addRow(QStringLiteral("探针读数"), m_probeLabel);
+    displayForm->addRow(QString(), probeBtnRow);
     left->addWidget(displayGroup);
 
     // ---- 路径线性化 ----
@@ -141,6 +204,59 @@ void PVPostWindow::buildUi()
     m_sectionCombo->setMinimumHeight(30);
     m_sectionCombo->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
     linearForm->addRow(QStringLiteral("截面 z"), m_sectionCombo);
+
+    // V2-P1-04：任意起止点路径线性化
+    m_anyPathCheck = new QCheckBox(QStringLiteral("任意起止点路径"));
+    m_anyPathCheck->setToolTip(QStringLiteral("勾选后按起点→终点三维线段采样并分类膜/弯/峰应力；可先用探针取点再点“设为起点/终点”"));
+    linearForm->addRow(QString(), m_anyPathCheck);
+    auto makePathSpin = [](double value) {
+        auto *spin = new QDoubleSpinBox();
+        spin->setRange(-1e9, 1e9);
+        spin->setDecimals(2);
+        spin->setSingleStep(1.0);
+        spin->setValue(value);
+        spin->setMinimumHeight(24);
+        spin->setMinimumWidth(76);
+        spin->setButtonSymbols(QAbstractSpinBox::NoButtons);
+        spin->setEnabled(false);
+        return spin;
+    };
+    m_pathStartXSpin = makePathSpin(0.0);
+    m_pathStartYSpin = makePathSpin(0.0);
+    m_pathStartZSpin = makePathSpin(0.0);
+    m_pathEndXSpin = makePathSpin(0.0);
+    m_pathEndYSpin = makePathSpin(0.0);
+    m_pathEndZSpin = makePathSpin(0.0);
+    auto *pathGrid = new QGridLayout();
+    pathGrid->setContentsMargins(0, 0, 0, 0);
+    pathGrid->setHorizontalSpacing(4);
+    pathGrid->setVerticalSpacing(3);
+    pathGrid->addWidget(new QLabel(QStringLiteral("起点")), 0, 0);
+    pathGrid->addWidget(m_pathStartXSpin, 0, 1);
+    pathGrid->addWidget(m_pathStartYSpin, 0, 2);
+    pathGrid->addWidget(m_pathStartZSpin, 0, 3);
+    pathGrid->addWidget(new QLabel(QStringLiteral("终点")), 1, 0);
+    pathGrid->addWidget(m_pathEndXSpin, 1, 1);
+    pathGrid->addWidget(m_pathEndYSpin, 1, 2);
+    pathGrid->addWidget(m_pathEndZSpin, 1, 3);
+    for (int c = 1; c <= 3; ++c)
+        pathGrid->setColumnStretch(c, 1);
+    auto *pathBox = new QWidget();
+    auto *pathBoxLay = new QVBoxLayout(pathBox);
+    pathBoxLay->setContentsMargins(0, 0, 0, 0);
+    pathBoxLay->setSpacing(2);
+    auto *pathHint = new QLabel(QStringLiteral("起止点坐标 (mm)，每组 X / Y / Z："));
+    pathHint->setStyleSheet(QStringLiteral("color:#556;"));
+    pathBoxLay->addWidget(pathHint);
+    pathBoxLay->addLayout(pathGrid);
+    linearForm->addRow(pathBox);
+    m_pathSamplesSpin = new QSpinBox();
+    m_pathSamplesSpin->setRange(5, 201);
+    m_pathSamplesSpin->setValue(21);
+    m_pathSamplesSpin->setSingleStep(2);
+    m_pathSamplesSpin->setEnabled(false);
+    m_pathSamplesSpin->setMinimumHeight(24);
+    linearForm->addRow(QStringLiteral("路径采样点数"), m_pathSamplesSpin);
     left->addWidget(linearGroup);
 
     // ---- 导出 ----
@@ -151,16 +267,18 @@ void PVPostWindow::buildUi()
     exportLayout->setVerticalSpacing(4);
     auto *btnResetView = new QPushButton(QStringLiteral("重置三维视角"));
     auto *btnPng = new QPushButton(QStringLiteral("导出当前三维云图 PNG"));
+    auto *btnContourCsv = new QPushButton(QStringLiteral("导出云图节点值 CSV"));
     auto *btnDefl = new QPushButton(QStringLiteral("导出挠度曲线 CSV"));
     auto *btnPress = new QPushButton(QStringLiteral("导出压降曲线 CSV"));
     auto *btnLinear = new QPushButton(QStringLiteral("导出线性化 CSV"));
-    for (QPushButton *b : {btnResetView, btnPng, btnDefl, btnPress, btnLinear})
+    for (QPushButton *b : {btnResetView, btnPng, btnContourCsv, btnDefl, btnPress, btnLinear})
         b->setMinimumHeight(26);
     exportLayout->addWidget(btnResetView, 0, 0);
     exportLayout->addWidget(btnPng, 0, 1);
-    exportLayout->addWidget(btnDefl, 1, 0);
-    exportLayout->addWidget(btnPress, 1, 1);
-    exportLayout->addWidget(btnLinear, 2, 0, 1, 2);
+    exportLayout->addWidget(btnContourCsv, 1, 0, 1, 2);
+    exportLayout->addWidget(btnDefl, 2, 0);
+    exportLayout->addWidget(btnPress, 2, 1);
+    exportLayout->addWidget(btnLinear, 3, 0, 1, 2);
     exportLayout->setColumnStretch(0, 1);
     exportLayout->setColumnStretch(1, 1);
     left->addWidget(exportGroup);
@@ -233,6 +351,107 @@ void PVPostWindow::buildUi()
     connect(m_sectionCombo, QOverload<int>::of(&QComboBox::currentIndexChanged), this,
             [this](int) { refreshLinearization(); });
 
+    // V2-P1-04 交互信号
+    m_vtkView->setProbeCallback([this](const ProbeResult &probe) { onProbeResult(probe); });
+    connect(m_warpCheck, &QCheckBox::toggled, this, [this](bool on) {
+        if (m_warpSpin)
+            m_warpSpin->setEnabled(on);
+        if (!m_updating)
+            refreshContour();
+    });
+    connect(m_warpSpin, QOverload<double>::of(&QDoubleSpinBox::valueChanged), this,
+            [this](double) {
+                if (!m_updating && m_warpCheck && m_warpCheck->isChecked())
+                    refreshContour();
+            });
+    connect(m_sliceCheck, &QCheckBox::toggled, this, [this](bool on) {
+        if (m_sliceAxisCombo)
+            m_sliceAxisCombo->setEnabled(on);
+        if (m_slicePosSpin)
+            m_slicePosSpin->setEnabled(on);
+        if (!m_updating)
+            refreshContour();
+    });
+    connect(m_sliceAxisCombo, QOverload<int>::of(&QComboBox::currentIndexChanged), this,
+            [this](int) {
+                if (!m_updating && m_sliceCheck && m_sliceCheck->isChecked())
+                    refreshContour();
+            });
+    connect(m_slicePosSpin, QOverload<double>::of(&QDoubleSpinBox::valueChanged), this,
+            [this](double) {
+                if (!m_updating && m_sliceCheck && m_sliceCheck->isChecked())
+                    refreshContour();
+            });
+    connect(m_probeCheck, &QCheckBox::toggled, this, [this](bool on) {
+        if (m_vtkView)
+            m_vtkView->setProbeMode(on);
+        setStatusMessage(on ? QStringLiteral("探针模式已开启：左键点击模型表面读取节点值")
+                            : QStringLiteral("探针模式已关闭"));
+    });
+    connect(m_probeToStartBtn, &QPushButton::clicked, this, [this]() {
+        if (!m_lastProbe.valid || !m_pathStartXSpin)
+            return;
+        m_updating = true;
+        m_pathStartXSpin->setValue(m_lastProbe.x);
+        m_pathStartYSpin->setValue(m_lastProbe.y);
+        m_pathStartZSpin->setValue(m_lastProbe.z);
+        m_anyPathCheck->setChecked(true);
+        m_updating = false;
+        m_anyPathCheck->setEnabled(true);
+        m_pathStartXSpin->setEnabled(true);
+        m_pathStartYSpin->setEnabled(true);
+        m_pathStartZSpin->setEnabled(true);
+        m_pathEndXSpin->setEnabled(true);
+        m_pathEndYSpin->setEnabled(true);
+        m_pathEndZSpin->setEnabled(true);
+        m_pathSamplesSpin->setEnabled(true);
+        refreshLinearization();
+        setStatusMessage(QStringLiteral("已将探针节点 %1 设为任意路径起点").arg(m_lastProbe.nodeId));
+    });
+    connect(m_probeToEndBtn, &QPushButton::clicked, this, [this]() {
+        if (!m_lastProbe.valid || !m_pathEndXSpin)
+            return;
+        m_updating = true;
+        m_pathEndXSpin->setValue(m_lastProbe.x);
+        m_pathEndYSpin->setValue(m_lastProbe.y);
+        m_pathEndZSpin->setValue(m_lastProbe.z);
+        m_anyPathCheck->setChecked(true);
+        m_updating = false;
+        m_pathStartXSpin->setEnabled(true);
+        m_pathStartYSpin->setEnabled(true);
+        m_pathStartZSpin->setEnabled(true);
+        m_pathEndXSpin->setEnabled(true);
+        m_pathEndYSpin->setEnabled(true);
+        m_pathEndZSpin->setEnabled(true);
+        m_pathSamplesSpin->setEnabled(true);
+        refreshLinearization();
+        setStatusMessage(QStringLiteral("已将探针节点 %1 设为任意路径终点").arg(m_lastProbe.nodeId));
+    });
+    connect(m_anyPathCheck, &QCheckBox::toggled, this, [this](bool on) {
+        for (QDoubleSpinBox *spin : {m_pathStartXSpin, m_pathStartYSpin, m_pathStartZSpin,
+                                     m_pathEndXSpin, m_pathEndYSpin, m_pathEndZSpin})
+            spin->setEnabled(on);
+        m_pathSamplesSpin->setEnabled(on);
+        if (m_sectionCombo)
+            m_sectionCombo->setEnabled(!on);
+        if (!m_updating)
+            refreshLinearization();
+    });
+    for (QDoubleSpinBox *spin : {m_pathStartXSpin, m_pathStartYSpin, m_pathStartZSpin,
+                                 m_pathEndXSpin, m_pathEndYSpin, m_pathEndZSpin}) {
+        connect(spin, QOverload<double>::of(&QDoubleSpinBox::valueChanged), this,
+                [this](double) {
+                    if (!m_updating && m_anyPathCheck && m_anyPathCheck->isChecked())
+                        refreshLinearization();
+                });
+    }
+    connect(m_pathSamplesSpin, QOverload<int>::of(&QSpinBox::valueChanged), this,
+            [this](int) {
+                if (!m_updating && m_anyPathCheck && m_anyPathCheck->isChecked())
+                    refreshLinearization();
+            });
+    populateComponentCombo();
+
     connect(btnResetView, &QPushButton::clicked, this, [this]() {
         if (m_vtkView)
             m_vtkView->resetCamera(m_surfaceCombo ? m_surfaceCombo->currentIndex() : 0);
@@ -245,6 +464,17 @@ void PVPostWindow::buildUi()
         if (!path.isEmpty()) {
             setStatusMessage(exportContourPng(path) ? QStringLiteral("已导出云图：%1").arg(path)
                                                     : QStringLiteral("导出失败：%1").arg(path));
+        }
+    });
+    connect(btnContourCsv, &QPushButton::clicked, this, [this]() {
+        const QString path = QFileDialog::getSaveFileName(
+            this, QStringLiteral("导出云图节点值 CSV"),
+            QStringLiteral("%1_contour_%2.csv").arg(defaultJobName(), componentKey(currentComponent())),
+            QStringLiteral("CSV 文件 (*.csv)"));
+        if (!path.isEmpty()) {
+            setStatusMessage(exportContourCsv(path)
+                                 ? QStringLiteral("已导出云图节点值：%1").arg(path)
+                                 : QStringLiteral("导出失败（无有效云图数据或写入失败）"));
         }
     });
     connect(btnDefl, &QPushButton::clicked, this, [this]() {
@@ -309,25 +539,90 @@ void PVPostWindow::setDisplay(int componentIndex, int viewIndex, int paletteInde
     onContourSettingChanged();
 }
 
-void PVPostWindow::setHoopStressVisible(bool visible)
+void PVPostWindow::populateComponentCombo()
 {
-    if (!m_componentCombo || m_showHoopStress == visible)
+    if (!m_componentCombo)
         return;
-    const int keep = m_componentCombo->currentData().toInt();
-    m_showHoopStress = visible;
+    const int keep = m_componentCombo->count() > 0 ? m_componentCombo->currentData().toInt()
+                                                   : int(StressComponent::SigmaEq);
+    m_showHoopStress = m_hoopAllowedByCaller && (!m_result.valid() || m_result.sigmaThetaApplicable);
     const QSignalBlocker blocker(m_componentCombo);
     m_componentCombo->clear();
-    m_componentCombo->addItem(QStringLiteral("等效应力 σ_eq"), int(StressComponent::SigmaEq));
-    if (visible)
-        m_componentCombo->addItem(QStringLiteral("环向应力 σ_θ"), int(StressComponent::SigmaTheta));
-    m_componentCombo->addItem(QStringLiteral("轴向应力 σ_z"), int(StressComponent::SigmaZ));
-    m_componentCombo->addItem(QStringLiteral("合位移 |u|"), int(StressComponent::Displacement));
+    m_componentCombo->addItem(componentLabel(StressComponent::SigmaEq), int(StressComponent::SigmaEq));
+    if (m_showHoopStress)
+        m_componentCombo->addItem(componentLabel(StressComponent::SigmaTheta),
+                                  int(StressComponent::SigmaTheta));
+    m_componentCombo->addItem(componentLabel(StressComponent::SigmaZ), int(StressComponent::SigmaZ));
+    m_componentCombo->addItem(componentLabel(StressComponent::Displacement),
+                              int(StressComponent::Displacement));
+    m_componentCombo->addItem(componentLabel(StressComponent::Ux), int(StressComponent::Ux));
+    m_componentCombo->addItem(componentLabel(StressComponent::Uy), int(StressComponent::Uy));
+    m_componentCombo->addItem(componentLabel(StressComponent::Uz), int(StressComponent::Uz));
+    if (m_result.hasPrincipal) {
+        m_componentCombo->addItem(componentLabel(StressComponent::Sigma1), int(StressComponent::Sigma1));
+        m_componentCombo->addItem(componentLabel(StressComponent::Sigma2), int(StressComponent::Sigma2));
+        m_componentCombo->addItem(componentLabel(StressComponent::Sigma3), int(StressComponent::Sigma3));
+    }
+    if (m_result.hasReaction) {
+        m_componentCombo->addItem(componentLabel(StressComponent::RFx), int(StressComponent::RFx));
+        m_componentCombo->addItem(componentLabel(StressComponent::RFy), int(StressComponent::RFy));
+        m_componentCombo->addItem(componentLabel(StressComponent::RFz), int(StressComponent::RFz));
+    }
     int item = m_componentCombo->findData(keep);
     if (item < 0)
         item = m_componentCombo->findData(int(StressComponent::SigmaEq));
     m_componentCombo->setCurrentIndex(std::max(0, item));
+}
+
+void PVPostWindow::setHoopStressVisible(bool visible)
+{
+    const bool before = m_showHoopStress;
+    m_hoopAllowedByCaller = visible;
+    populateComponentCombo();
+    if (before != m_showHoopStress) {
+        refreshSummary();
+        onContourSettingChanged();
+    }
+}
+
+void PVPostWindow::setWarp(bool enabled, double scale)
+{
+    m_updating = true;
+    if (m_warpCheck)
+        m_warpCheck->setChecked(enabled);
+    if (m_warpSpin) {
+        m_warpSpin->setEnabled(enabled);
+        m_warpSpin->setValue(scale);
+    }
     m_updating = false;
-    onContourSettingChanged();
+    refreshContour();
+}
+
+void PVPostWindow::setSlice(bool enabled, int axis, double fraction)
+{
+    m_updating = true;
+    if (m_sliceCheck)
+        m_sliceCheck->setChecked(enabled);
+    if (m_sliceAxisCombo) {
+        m_sliceAxisCombo->setEnabled(enabled);
+        m_sliceAxisCombo->setCurrentIndex(std::max(0, std::min(2, axis)));
+    }
+    if (m_slicePosSpin) {
+        m_slicePosSpin->setEnabled(enabled);
+        m_slicePosSpin->setValue(std::max(0.0, std::min(1.0, fraction)) * 100.0);
+    }
+    m_updating = false;
+    refreshContour();
+}
+
+bool PVPostWindow::probeNode(int nodeId, ProbeResult &out) const
+{
+    if (!m_vtkView || !m_vtkView->hasScene())
+        return false;
+    const bool ok = m_vtkView->probeByNodeId(nodeId, out);
+    if (ok)
+        const_cast<PVPostWindow *>(this)->onProbeResult(out);
+    return ok;
 }
 
 StressComponent PVPostWindow::currentComponent() const
@@ -477,6 +772,14 @@ bool PVPostWindow::loadResultFile(const QString &path)
 void PVPostWindow::showResult(const PostResultSet &result)
 {
     m_result = result;
+    m_lastProbe = ProbeResult();
+    if (m_probeLabel)
+        m_probeLabel->setText(QStringLiteral("探针：未取点"));
+    if (m_probeToStartBtn)
+        m_probeToStartBtn->setEnabled(false);
+    if (m_probeToEndBtn)
+        m_probeToEndBtn->setEnabled(false);
+    populateComponentCombo();
     m_fileLabel->setText(QStringLiteral("%1（%2 节点）")
                              .arg(QFileInfo(result.sourcePath).fileName())
                              .arg(result.nodes.size()));
@@ -523,6 +826,7 @@ void PVPostWindow::showResult(const PostResultSet &result)
         m_sectionCombo->setCurrentIndex(midIndex);
     m_updating = false;
 
+    fillDefaultPathEndpoints();
     refreshContour();
     refreshDeflection();
     refreshPressure();
@@ -535,22 +839,32 @@ void PVPostWindow::refreshSummary()
         m_summaryLabel->setText(QStringLiteral("请打开结果文件"));
         return;
     }
+    QString text;
     if (m_showHoopStress) {
-        m_summaryLabel->setText(
-            QStringLiteral("最大等效应力 σ_eq = %1 MPa　|　最大环向应力 σ_θ = %2 MPa　|　"
-                           "最大轴向应力 σ_z = %3 MPa　|　最大合位移 |u| = %4 mm")
-                .arg(m_result.maxSigmaEq, 0, 'f', 3)
-                .arg(m_result.maxSigmaTheta, 0, 'f', 3)
-                .arg(m_result.maxSigmaZ, 0, 'f', 3)
-                .arg(m_result.maxDisplacement, 0, 'f', 4));
+        text = QStringLiteral("最大等效应力 σ_eq = %1 MPa　|　最大环向应力 σ_θ = %2 MPa　|　"
+                              "最大轴向应力 σ_z = %3 MPa　|　最大合位移 |u| = %4 mm")
+                   .arg(m_result.maxSigmaEq, 0, 'f', 3)
+                   .arg(m_result.maxSigmaTheta, 0, 'f', 3)
+                   .arg(m_result.maxSigmaZ, 0, 'f', 3)
+                   .arg(m_result.maxDisplacement, 0, 'f', 4);
+        if (!m_result.sigmaThetaApplicable)
+            text += QStringLiteral("（σ_θ 不适用）");
     } else {
-        m_summaryLabel->setText(
-            QStringLiteral("最大等效应力 σ_eq = %1 MPa　|　最大轴向应力 σ_z = %2 MPa　|　"
-                           "最大合位移 |u| = %3 mm")
-                .arg(m_result.maxSigmaEq, 0, 'f', 3)
-                .arg(m_result.maxSigmaZ, 0, 'f', 3)
-                .arg(m_result.maxDisplacement, 0, 'f', 4));
+        text = QStringLiteral("最大等效应力 σ_eq = %1 MPa　|　最大轴向应力 σ_z = %2 MPa　|　"
+                              "最大合位移 |u| = %3 mm")
+                   .arg(m_result.maxSigmaEq, 0, 'f', 3)
+                   .arg(m_result.maxSigmaZ, 0, 'f', 3)
+                   .arg(m_result.maxDisplacement, 0, 'f', 4);
     }
+    if (m_result.hasPrincipal) {
+        text += QStringLiteral("　|　σ1 max = %1 MPa　|　σ2 max = %2 MPa　|　σ3 max = %3 MPa")
+                    .arg(m_result.maxSigma1, 0, 'f', 3)
+                    .arg(m_result.maxSigma2, 0, 'f', 3)
+                    .arg(m_result.maxSigma3, 0, 'f', 3);
+    }
+    if (m_result.hasReaction)
+        text += QStringLiteral("　|　最大支座反力 |RF| = %1 N").arg(m_result.maxReaction, 0, 'f', 2);
+    m_summaryLabel->setText(text);
 }
 
 void PVPostWindow::onContourSettingChanged()
@@ -574,6 +888,13 @@ void PVPostWindow::refreshContour()
     const bool autoScale = m_autoScaleCheck->isChecked();
     const bool showEdges = m_edgesCheck->isChecked();
     m_vtkView->setRadialExaggeration(!m_radialExagCheck || m_radialExagCheck->isChecked());
+    const bool warpOn = m_warpCheck && m_warpCheck->isChecked();
+    const double warpScale = m_warpSpin ? m_warpSpin->value() : 100.0;
+    m_vtkView->setWarp(warpOn, warpScale);
+    const bool sliceOn = m_sliceCheck && m_sliceCheck->isChecked();
+    const int sliceAxis = m_sliceAxisCombo ? m_sliceAxisCombo->currentIndex() : 2;
+    const double sliceFrac = m_slicePosSpin ? m_slicePosSpin->value() / 100.0 : 0.5;
+    m_vtkView->setSlicePlane(sliceOn, sliceAxis, sliceFrac);
 
     QString err;
     const bool ok = m_vtkView->setScene(
@@ -597,17 +918,38 @@ void PVPostWindow::refreshContour()
         m_updating = false;
     }
     m_vtkView->resetCamera(std::max(0, m_surfaceCombo->currentIndex()));
+    if (m_probeCheck)
+        m_vtkView->setProbeMode(m_probeCheck->isChecked());
+    refreshContourStatus();
+}
+
+void PVPostWindow::refreshContourStatus()
+{
+    if (!m_vtkView || !m_vtkView->hasScene())
+        return;
+    const StressComponent comp = currentComponent();
     const double rs = m_vtkView->radialScale();
-    const QString radialNote = rs > 1.0001
+    QString notes = rs > 1.0001
             ? QStringLiteral("，径向示意放大 ×%1（仅显示）").arg(rs, 0, 'f', 1)
             : QStringLiteral("，真实比例 1:1");
+    if (m_warpCheck && m_warpCheck->isChecked()) {
+        notes += QStringLiteral("，变形放大 ×%1（仅显示）")
+                     .arg(m_warpSpin ? m_warpSpin->value() : 100.0, 0, 'f', 1);
+    }
+    if (m_sliceCheck && m_sliceCheck->isChecked()) {
+        const int axis = m_sliceAxisCombo ? m_sliceAxisCombo->currentIndex() : 2;
+        const QChar axisChar = axis == 0 ? QLatin1Char('X') : (axis == 1 ? QLatin1Char('Y') : QLatin1Char('Z'));
+        notes += QStringLiteral("，%1 向剖切 %2%")
+                     .arg(axisChar)
+                     .arg(m_slicePosSpin ? m_slicePosSpin->value() : 50.0, 0, 'f', 0);
+    }
     setStatusMessage(QStringLiteral("VTK 三维表面云图：%1 个显示面节点 / %2 个显示面单元，色标 [%3, %4] %5%6")
                          .arg(m_vtkView->surfacePoints())
                          .arg(m_vtkView->surfaceCells())
                          .arg(m_vtkView->scalarMin(), 0, 'g', 6)
                          .arg(m_vtkView->scalarMax(), 0, 'g', 6)
                          .arg(componentUnit(comp))
-                         .arg(radialNote));
+                         .arg(notes));
 }
 
 void PVPostWindow::refreshDeflection()
@@ -635,15 +977,53 @@ void PVPostWindow::refreshPressure()
 void PVPostWindow::refreshLinearization()
 {
     m_linearCurve->clear();
-    m_linearCurve->setTitle(QStringLiteral("沿壁厚应力分布"));
+    m_pathResult = PathLinearizationResult();
+    m_pathCurve.clear();
+    m_pathIsArbitrary = m_anyPathCheck && m_anyPathCheck->isChecked();
     if (!m_result.valid() || m_sectionCombo->count() == 0) {
         m_linearSummary->setText(QStringLiteral("未加载结果"));
         return;
     }
     const StressComponent comp = currentComponent();
+
+    if (m_pathIsArbitrary) {
+        const int samples = m_pathSamplesSpin ? m_pathSamplesSpin->value() : 21;
+        const PathLinearizationResult pr = linearizeAlongPath(
+            m_result.nodes, comp,
+            m_pathStartXSpin->value(), m_pathStartYSpin->value(), m_pathStartZSpin->value(),
+            m_pathEndXSpin->value(), m_pathEndYSpin->value(), m_pathEndZSpin->value(), samples);
+        m_pathResult = pr;
+        m_pathCurve = pr.curve;
+        m_linearCurve->setTitle(QStringLiteral("任意路径线性化 — %1（L = %2 mm）")
+                                    .arg(componentLabel(comp))
+                                    .arg(pr.length, 0, 'f', 2));
+        m_linearCurve->setAxisLabels(QStringLiteral("路径长度 s (mm，起点→终点)"),
+                                     QStringLiteral("%1 (%2)")
+                                         .arg(componentLabel(comp), componentUnit(comp)));
+        if (pr.valid) {
+            m_linearCurve->addSeries(QStringLiteral("σ(s) 采样值"), pr.curve, QColor(0, 120, 60));
+            m_linearSummary->setText(
+                QStringLiteral("任意路径 L = %1 mm（%2 点采样）　|　薄膜应力 σ_m = %3 %6　|　"
+                               "弯曲应力 σ_b = %4 %6　|　峰值应力 σ_peak = %5 %6　|　"
+                               "拟合起点 σ_m−σ_b = %7　|　拟合终点 σ_m+σ_b = %8")
+                    .arg(pr.length, 0, 'f', 2)
+                    .arg(pr.sampleCount)
+                    .arg(pr.sigmaMembrane, 0, 'f', 3)
+                    .arg(pr.sigmaBending, 0, 'f', 3)
+                    .arg(pr.sigmaPeak, 0, 'f', 3)
+                    .arg(componentUnit(comp))
+                    .arg(pr.sigmaStartFit, 0, 'f', 3)
+                    .arg(pr.sigmaEndFit, 0, 'f', 3));
+        } else {
+            m_linearSummary->setText(QStringLiteral("任意路径线性化失败：%1").arg(pr.error));
+        }
+        return;
+    }
+
     const double z = m_sectionCombo->currentData().toDouble();
     const QVector<QPointF> curve = thicknessStressCurve(m_result.nodes, comp, z);
     const LinearizationResult lr = linearizeSection(m_result.nodes, comp, z);
+    m_pathCurve = curve;
 
     m_linearCurve->setTitle(QStringLiteral("沿壁厚应力分布 — %1（z = %2 mm）")
                                 .arg(componentLabel(comp))
@@ -657,10 +1037,11 @@ void PVPostWindow::refreshLinearization()
     if (lr.valid) {
         m_linearSummary->setText(
             QStringLiteral("t = %1 mm　|　薄膜应力 σ_m = %2 MPa　|　弯曲应力 σ_b = %3 MPa　|　"
-                           "内壁 σ_m−σ_b = %4 MPa　|　外壁 σ_m+σ_b = %5 MPa")
+                           "峰值应力 σ_peak = %4 MPa　|　内壁 σ_m−σ_b = %5 MPa　|　外壁 σ_m+σ_b = %6 MPa")
                 .arg(lr.thickness, 0, 'f', 2)
                 .arg(lr.sigmaM, 0, 'f', 3)
                 .arg(lr.sigmaB, 0, 'f', 3)
+                .arg(lr.peakValue, 0, 'f', 3)
                 .arg(lr.innerValue, 0, 'f', 3)
                 .arg(lr.outerValue, 0, 'f', 3));
     } else {
@@ -668,11 +1049,107 @@ void PVPostWindow::refreshLinearization()
     }
 }
 
+void PVPostWindow::fillDefaultPathEndpoints()
+{
+    if (!m_result.valid() || !m_pathStartXSpin)
+        return;
+    const NodeResult *start = nullptr;
+    const NodeResult *end = nullptr;
+    const double z = m_sectionCombo && m_sectionCombo->count() > 0
+                         ? m_sectionCombo->currentData().toDouble()
+                         : 0.0;
+    QVector<const NodeResult *> nearZ;
+    for (const NodeResult &n : m_result.nodes) {
+        if (std::fabs(n.z - z) <= 0.5)
+            nearZ.append(&n);
+    }
+    if (nearZ.size() >= 2) {
+        const NodeResult *inner = nearZ.first();
+        for (const NodeResult *n : nearZ) {
+            if (n->radius() < inner->radius())
+                inner = n;
+        }
+        const double ir = std::max(1e-9, inner->radius());
+        const double ix = inner->x / ir;
+        const double iy = inner->y / ir;
+        double bestDot = -2.0;
+        for (const NodeResult *n : nearZ) {
+            const double r = std::max(1e-9, n->radius());
+            const double dot = (n->x / r) * ix + (n->y / r) * iy;
+            if (n != inner && dot > bestDot) {
+                bestDot = dot;
+                end = n;
+            }
+        }
+        start = inner;
+    }
+    if (!start || !end) {
+        start = &m_result.nodes.first();
+        end = &m_result.nodes.last();
+    }
+    m_updating = true;
+    m_pathStartXSpin->setValue(start->x);
+    m_pathStartYSpin->setValue(start->y);
+    m_pathStartZSpin->setValue(start->z);
+    m_pathEndXSpin->setValue(end->x);
+    m_pathEndYSpin->setValue(end->y);
+    m_pathEndZSpin->setValue(end->z);
+    m_updating = false;
+}
+
+void PVPostWindow::onProbeResult(const ProbeResult &probe)
+{
+    if (!probe.valid)
+        return;
+    m_lastProbe = probe;
+    m_probeLabel->setText(
+        QStringLiteral("节点 %1　|　%2 = %3 %4　|　原始坐标 (%5, %6, %7) mm")
+            .arg(probe.nodeId)
+            .arg(componentLabel(probe.component))
+            .arg(probe.value, 0, 'f', 4)
+            .arg(componentUnit(probe.component))
+            .arg(probe.x, 0, 'f', 2)
+            .arg(probe.y, 0, 'f', 2)
+            .arg(probe.z, 0, 'f', 2));
+    if (m_probeToStartBtn)
+        m_probeToStartBtn->setEnabled(true);
+    if (m_probeToEndBtn)
+        m_probeToEndBtn->setEnabled(true);
+    setStatusMessage(QStringLiteral("探针：节点 %1，%2 = %3 %4")
+                         .arg(probe.nodeId)
+                         .arg(componentLabel(probe.component))
+                         .arg(probe.value, 0, 'f', 4)
+                         .arg(componentUnit(probe.component)));
+}
+
 bool PVPostWindow::exportContourPng(const QString &path)
 {
     if (!m_vtkView || !m_vtkView->hasScene())
         return false;
     return m_vtkView->savePng(path);
+}
+
+bool PVPostWindow::exportContourCsv(const QString &path)
+{
+    if (!m_result.valid())
+        return false;
+    return writeContourCsv(path, m_result.nodes, currentComponent()).ok();
+}
+
+bool PVPostWindow::exportContourPng2D(const QString &path, int componentIndex, int width,
+                                       int height)
+{
+    if (!m_result.valid())
+        return false;
+    const StressComponent comp = static_cast<StressComponent>(componentIndex);
+    ContourMap map = buildPlanarProjectionMap(m_result.nodes, comp);
+    if (!map.valid())
+        return false;
+    PVContourWidget widget;
+    widget.setMap(map,
+                  QStringLiteral("%1 — X-Z 平面投影云图（%2）").arg(componentLabel(comp), componentUnit(comp)),
+                  QStringLiteral("X (mm)"), QStringLiteral("Z (mm)"), componentUnit(comp));
+    return widget.savePng(path, width, height);
 }
 
 bool PVPostWindow::exportDeflectionCsv(const QString &path)
@@ -697,6 +1174,14 @@ bool PVPostWindow::exportLinearizationCsv(const QString &path)
     if (!m_result.valid() || m_sectionCombo->count() == 0)
         return false;
     const StressComponent comp = currentComponent();
+    if (m_anyPathCheck && m_anyPathCheck->isChecked()) {
+        const int samples = m_pathSamplesSpin ? m_pathSamplesSpin->value() : 21;
+        const PathLinearizationResult pr = linearizeAlongPath(
+            m_result.nodes, comp,
+            m_pathStartXSpin->value(), m_pathStartYSpin->value(), m_pathStartZSpin->value(),
+            m_pathEndXSpin->value(), m_pathEndYSpin->value(), m_pathEndZSpin->value(), samples);
+        return writePathLinearizationCsv(path, pr).ok();
+    }
     const double z = m_sectionCombo->currentData().toDouble();
     const QVector<QPointF> curve = thicknessStressCurve(m_result.nodes, comp, z);
     const LinearizationResult lr = linearizeSection(m_result.nodes, comp, z);

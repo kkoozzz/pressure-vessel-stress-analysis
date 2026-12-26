@@ -1,0 +1,128 @@
+{
+  "git_commit": "1c53ed2daadc4a040283222015249e1c40977731",
+  "run_date": "2026-12-25",
+  "python": "3.14.6",
+  "calculix": "2.22",
+  "input": "tests/CalculiX/dn500_closed_end.json",
+  "nodal_csv": {
+    "nodes": 2112,
+    "columns": [
+      "node_id",
+      "x_mm",
+      "y_mm",
+      "z_mm",
+      "ux_mm",
+      "uy_mm",
+      "uz_mm",
+      "sigma_theta_MPa",
+      "sigma_theta_status",
+      "sigma_z_MPa",
+      "sigma_eq_MPa",
+      "sigma_1_MPa",
+      "sigma_2_MPa",
+      "sigma_3_MPa",
+      "RF_x_N",
+      "RF_y_N",
+      "RF_z_N",
+      "sxx_MPa",
+      "syy_MPa",
+      "szz_MPa",
+      "sxy_MPa",
+      "syz_MPa",
+      "szx_MPa"
+    ]
+  },
+  "job_name": "dn500",
+  "max_displacement_mm": 0.29111034986796674,
+  "max_von_mises_stress_MPa": 89.01424323296393,
+  "hoop_stress_MPa": 100.07693764940966,
+  "hoop_stress_applicable": true,
+  "axial_stress_MPa": 47.824275,
+  "theory_check": {
+    "hoop_stress_theory_MPa": 101.6,
+    "axial_stress_theory_MPa": 50.8,
+    "hoop_stress_calculix_MPa": 100.07693764940966,
+    "axial_stress_calculix_MPa": 47.824275,
+    "hoop_relative_error_percent": 1.4990771167227726,
+    "axial_relative_error_percent": 5.85772637795275,
+    "tolerance_percent": 5.0,
+    "passed": false,
+    "note": "Outer-diameter thin-wall approximation. Lamé is the primary 3D reference."
+  },
+  "reference_check": {
+    "method": "Lame closed ends, zero external pressure, linear elasticity",
+    "applicable": true,
+    "tolerance_percent": 5.0,
+    "passed": true,
+    "metrics": [
+      {
+        "metric": "inner_hoop_MPa",
+        "reference": 99.6401606425703,
+        "actual": 100.07693764940966,
+        "relative_error_percent": 0.43835437841792796,
+        "passed": true
+      },
+      {
+        "metric": "outer_hoop_MPa",
+        "reference": 95.6401606425703,
+        "actual": 95.08429859038343,
+        "relative_error_percent": 0.5812015041089845,
+        "passed": true
+      },
+      {
+        "metric": "axial_MPa",
+        "reference": 47.82008032128514,
+        "actual": 47.824275,
+        "relative_error_percent": 0.008771793536685585,
+        "passed": true
+      },
+      {
+        "metric": "outer_radial_displacement_mm",
+        "reference": 0.09832719372729012,
+        "actual": 0.09821574189945174,
+        "relative_error_percent": 0.1133479189363328,
+        "passed": true
+      },
+      {
+        "metric": "inner_von_mises_MPa",
+        "reference": 89.75501196876603,
+        "actual": 89.01247212713251,
+        "relative_error_percent": 0.8272962426788079,
+        "passed": true
+      }
+    ]
+  },
+  "section": {
+    "sample_z_mm": 1500.0,
+    "inner_node_count": 48,
+    "outer_node_count": 48,
+    "inner_hoop_MPa": 100.07693764940966,
+    "outer_hoop_MPa": 95.08429859038343,
+    "axial_MPa": 47.824275,
+    "outer_radial_displacement_mm": 0.09821574189945174,
+    "inner_von_mises_MPa": 89.01247212713251
+  },
+  "time": 1.0,
+  "principal_stress_extrema_MPa": {
+    "sigma_1_max_MPa": 100.079,
+    "sigma_2_max_MPa": 48.33920002099595,
+    "sigma_3_min_MPa": -2.705200293640265,
+    "absolute_max_MPa": 100.079
+  },
+  "reaction_force_summary_N": {
+    "available": true,
+    "node_count": 2112,
+    "max_resultant_N": 38218.131573639235,
+    "max_component_abs_N": 38218.1
+  },
+  "code_check": {
+    "standard": "配置的材料许用应力",
+    "stress_classification": "持续载荷等效应力（简化校核）",
+    "working_stress_MPa": 89.01424323296393,
+    "allowable_stress_MPa": 156.7,
+    "utilization_ratio": 0.5680551578364004,
+    "passed": true,
+    "formula": "S_L = sigma_eq,max; utilization = S_L / [sigma]",
+    "note": "已实现持续载荷简化校核，未覆盖二次应力和峰值应力分类"
+  }
+}

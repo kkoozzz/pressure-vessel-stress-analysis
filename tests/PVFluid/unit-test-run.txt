@@ -1,5 +1,5 @@
 执行命令: python -m unittest discover -s "src/PVFluid/tests" -v
-执行时间: 2026-12-24 16:19:16 CST
+执行时间: 2026-12-25 14:34:21 CST
 工作目录: 仓库根目录
 Python 版本: Python 3.13.12
 -------- 原始输出 --------
@@ -45,6 +45,10 @@ test_regime_boundaries (test_pressure_solver.TestBasicFormulas.test_regime_bound
 test_transition_zone_policy (test_pressure_solver.TestBasicFormulas.test_transition_zone_policy) ... ok
 test_velocity_from_flow (test_pressure_solver.TestBasicFormulas.test_velocity_from_flow) ... ok
 test_velocity_invalid_inputs (test_pressure_solver.TestBasicFormulas.test_velocity_invalid_inputs) ... ok
+test_canonical_outlet_to_ambient_default_bend (test_pressure_solver.TestBridgeContract.test_canonical_outlet_to_ambient_default_bend) ... ok
+test_legacy_alias_and_canonical_name_equivalent (test_pressure_solver.TestBridgeContract.test_legacy_alias_and_canonical_name_equivalent) ... ok
+test_q2000_and_quadratic_scaling (test_pressure_solver.TestBridgeContract.test_q2000_and_quadratic_scaling) ... ok
+test_unknown_source_reports_clear_error (test_pressure_solver.TestBridgeContract.test_unknown_source_reports_clear_error) ... ok
 test_bridge_passes_delta_z_through (test_pressure_solver.TestElevationHead.test_bridge_passes_delta_z_through) ... ok
 test_downhill_elevation_raises_pressure (test_pressure_solver.TestElevationHead.test_downhill_elevation_raises_pressure) ... ok
 test_large_rise_triggers_external_pressure_and_cavitation (test_pressure_solver.TestElevationHead.test_large_rise_triggers_external_pressure_and_cavitation) ... ok
@@ -82,7 +86,7 @@ test_solver_instance_reusable (test_pressure_solver.TestValidationAndInterface.t
 test_transition_zone_in_solver (test_pressure_solver.TestValidationAndInterface.test_transition_zone_in_solver) ... ok
 
 ----------------------------------------------------------------------
-Ran 77 tests in 0.293s
+Ran 81 tests in 0.589s
 
 OK
 

@@ -1,5 +1,6 @@
 #include "CalculiXProcess.h"
 #include <QtTest>
+#include <QDir>
 #include <QFile>
 #include <QFileInfo>
 #include <QJsonObject>
@@ -8,6 +9,14 @@
 #ifdef Q_OS_WIN
 #include <windows.h>
 #endif
+
+static QString solverEnvOrPackage(const char *name, const QString &relativePath)
+{
+    const QString value = qEnvironmentVariable(name);
+    if (!value.isEmpty()) return value;
+    const QString candidate = QDir(QStringLiteral(PV_PROJECT_ROOT)).absoluteFilePath(relativePath);
+    return QFileInfo::exists(candidate) ? candidate : QString();
+}
 
 class ProcessTests : public QObject {
     Q_OBJECT
@@ -20,16 +29,19 @@ private slots:
         QCOMPARE(error[0][0].toString(),QStringLiteral("PV-E005"));
     }
     void realSolver() {
-        if (qEnvironmentVariableIsEmpty("CCX_EXECUTABLE") || qEnvironmentVariableIsEmpty("PV_ADAPTER_SCRIPT")
-            || qEnvironmentVariableIsEmpty("PV_BENCHMARK_CONFIG") || qEnvironmentVariableIsEmpty("PV_PYTHON_EXECUTABLE"))
-            QSKIP("Set solver, Python, adapter and benchmark environment variables");
+        const QString python = solverEnvOrPackage("PV_PYTHON_EXECUTABLE", "dist/PV_UI_V1.2/runtime/Python/python.exe");
+        const QString ccx = solverEnvOrPackage("CCX_EXECUTABLE", "dist/PV_UI_V1.2/runtime/CalculiX/ccx.exe");
+        const QString adapter = solverEnvOrPackage("PV_ADAPTER_SCRIPT", "dist/PV_UI_V1.2/runtime/OperatorsModel/calculix_solver.py");
+        const QString config = solverEnvOrPackage("PV_BENCHMARK_CONFIG", "tests/CalculiX/dn500_closed_end.json");
+        if (python.isEmpty() || ccx.isEmpty() || adapter.isEmpty() || config.isEmpty())
+            QSKIP("Solver package or benchmark config is missing");
         QTemporaryDir temporary;
         QVERIFY(temporary.isValid());
         PV::SolverOptions o;
-        o.pythonExecutable=qEnvironmentVariable("PV_PYTHON_EXECUTABLE");
-        o.calculixExecutable=qEnvironmentVariable("CCX_EXECUTABLE");
-        o.adapterScript=qEnvironmentVariable("PV_ADAPTER_SCRIPT");
-        o.configFile=qEnvironmentVariable("PV_BENCHMARK_CONFIG");
+        o.pythonExecutable=python;
+        o.calculixExecutable=ccx;
+        o.adapterScript=adapter;
+        o.configFile=config;
         o.workDirectory=temporary.path()+QString::fromUtf8("/求解 结果");
         PV::CalculiXProcess solver;
         QSignalSpy done(&solver,&PV::CalculiXProcess::finished);
@@ -57,15 +69,16 @@ private slots:
         QCOMPARE(error[0][0].toString(),QStringLiteral("PV-E004"));
     }
     void malformedJson() {
-        if (qEnvironmentVariableIsEmpty("PV_PYTHON_EXECUTABLE")) QSKIP("Python path needed");
+        const QString python = solverEnvOrPackage("PV_PYTHON_EXECUTABLE", "dist/PV_UI_V1.2/runtime/Python/python.exe");
+        if (python.isEmpty()) QSKIP("Python path needed");
         QTemporaryDir temporary;
         QFile script(temporary.path()+"/fake.py");
         QVERIFY(script.open(QIODevice::WriteOnly));
         script.write("import sys,pathlib\np=pathlib.Path(sys.argv[sys.argv.index('--output')+1])\np.write_text('{broken')\n");
         script.close();
         PV::SolverOptions o;
-        o.pythonExecutable=qEnvironmentVariable("PV_PYTHON_EXECUTABLE");
-        o.calculixExecutable=o.pythonExecutable;
+        o.pythonExecutable=python;
+        o.calculixExecutable=python;
         o.adapterScript=script.fileName();
         o.configFile=script.fileName();
         o.workDirectory=temporary.path();
@@ -76,7 +89,8 @@ private slots:
         QCOMPARE(error[0][0].toString(),QStringLiteral("PV-E007"));
     }
     void cancellation() {
-        if (qEnvironmentVariableIsEmpty("PV_PYTHON_EXECUTABLE")) QSKIP("Python path needed");
+        const QString python = solverEnvOrPackage("PV_PYTHON_EXECUTABLE", "dist/PV_UI_V1.2/runtime/Python/python.exe");
+        if (python.isEmpty()) QSKIP("Python path needed");
         QTemporaryDir temporary;
         const auto script=temporary.path()+"/sleep.py";
         QFile file(script);
@@ -87,8 +101,8 @@ private slots:
                    "time.sleep(60)\n");
         file.close();
         PV::SolverOptions o;
-        o.pythonExecutable=qEnvironmentVariable("PV_PYTHON_EXECUTABLE");
-        o.calculixExecutable=o.pythonExecutable;
+        o.pythonExecutable=python;
+        o.calculixExecutable=python;
         o.adapterScript=script;
         o.configFile=script;
         o.workDirectory=temporary.path();

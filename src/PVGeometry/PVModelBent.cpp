@@ -3,6 +3,7 @@
 // 可经 exportModelInp() 生成对接 4 号 CalculiX adapter 的模型片段。
 #include "PVModelBuilder.h"
 #include "PVModelPathInternal.h"
+#include "PVGeometryPath.h"
 
 #include <BRepAlgoAPI_Cut.hxx>
 #include <BRepAlgoAPI_Fuse.hxx>
@@ -24,6 +25,16 @@
 #include <gp_Dir.hxx>
 #include <gp_Pnt.hxx>
 #include <gp_Vec.hxx>
+
+#if defined(_WIN32)
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <windows.h>
+#endif
 
 #include <algorithm>
 #include <array>
@@ -149,7 +160,7 @@ bool writeBentPipeStep(const PVModelBuilder::BentGeometry& b, const std::string&
     if (!ca.IsValid()) { err = "OCC 实体有效性检查未通过"; return false; }
     STEPControl_Writer writer;
     writer.Transfer(hollow, STEPControl_AsIs);
-    if (writer.Write(stepPath.c_str()) != IFSelect_RetDone) { err = "OCC STEP 写出失败: " + stepPath; return false; }
+    if (!pvpath::writeStepFile(writer, stepPath, err)) return false;
     return true;
 }
 
@@ -190,7 +201,7 @@ bool writeStraightPipeStep(const Segment& s, const std::string& stepPath, std::s
     if (!ca.IsValid()) { err = "OCC 直管实体有效性检查未通过"; return false; }
     STEPControl_Writer writer;
     writer.Transfer(hollow, STEPControl_AsIs);
-    if (writer.Write(stepPath.c_str()) != IFSelect_RetDone) { err = "OCC STEP 写出失败: " + stepPath; return false; }
+    if (!pvpath::writeStepFile(writer, stepPath, err)) return false;
     return true;
 }
 
@@ -214,7 +225,7 @@ bool writeTeePipeStep(const PVModelBuilder::TeeGeometry& g, const std::string& s
     if (!ca.IsValid()) { err = "OCC 三通实体有效性检查未通过"; return false; }
     STEPControl_Writer writer;
     writer.Transfer(hollow, STEPControl_AsIs);
-    if (writer.Write(stepPath.c_str()) != IFSelect_RetDone) { err = "OCC STEP 写出失败: " + stepPath; return false; }
+    if (!pvpath::writeStepFile(writer, stepPath, err)) return false;
     return true;
 }
 
@@ -260,8 +271,7 @@ BuildResult PVModelBuilder::meshByGmsh(const MeshParams& params, MeshData& out, 
     BuildResult r;
     if (!_bent && !_tee && !_path && !_combined) { r.message = "meshByGmsh() 仅用于弯头/三通/多弯头/组合模型：请先调用 buildBentPipe/buildTee/buildPipePath/buildPipeWithTee"; return r; }
     if (params.h <= 0.0) { r.message = "Gmsh 网格需要特征尺寸 params.h > 0（mm，Q-10：弯头/三通/多弯头 h 为 gmsh 特征尺寸）"; return r; }
-    std::error_code ec;
-    std::filesystem::create_directories(workDir, ec);
+    pvpath::ensureDir(workDir);
 
     const std::string step = workDir + "/pipe_bend.step";
     const std::string msh = workDir + "/pipe_bend.msh";
@@ -276,7 +286,9 @@ BuildResult PVModelBuilder::meshByGmsh(const MeshParams& params, MeshData& out, 
         if (!pathdetail::writePathPipeStep(s0.D, s0.t, _pathItems, step, r.message)) return r;
     }
 
-    // 调 gmsh.exe（批处理）：直接 spawn 进程（不经 cmd.exe，避免引号/正斜杠解析问题）
+    // 调 gmsh.exe（批处理）：用 CreateProcessW 直接启动（不经 cmd.exe，避免引号/正斜杠解析问题），
+    // gmsh 的 stdout/stderr 独立重定向到工作目录日志，不再继承父进程的句柄；
+    // 失败时把退出码与 gmsh 输出末几行一起带回，便于定位参数/路径/网格问题。
     {
 #if defined(_WIN32)
         // Qt QString::toStdString() 在 Windows 下是 UTF-8；直接按字节转 wchar_t 会把中文路径（如“工程软件过程与质量课程设计”）弄坏。
@@ -292,18 +304,100 @@ BuildResult PVModelBuilder::meshByGmsh(const MeshParams& params, MeshData& out, 
             for (wchar_t& c : w) if (c == L'/') c = L'\\';
             return w;
         };
+        // 按 Windows 命令行规则给单个参数加引号（空串或含空格/制表符/引号时），并处理反斜杠与引号的转义
+        auto quoteArg = [](const std::wstring& a) {
+            if (!a.empty() && a.find_first_of(L" \t\"") == std::wstring::npos) return a;
+            std::wstring q;
+            q.push_back(L'"');
+            for (size_t i = 0; i < a.size();) {
+                size_t bs = 0;
+                while (i < a.size() && a[i] == L'\\') { ++bs; ++i; }
+                if (i == a.size()) { q.append(bs * 2, L'\\'); break; }
+                if (a[i] == L'"') {
+                    q.append(bs * 2 + 1, L'\\');
+                    q.push_back(L'"');
+                } else {
+                    q.append(bs, L'\\');
+                    q.push_back(a[i]);
+                }
+                ++i;
+            }
+            q.push_back(L'"');
+            return q;
+        };
         const std::wstring wexe = widen(gmshExe);
         const std::wstring wstep = widen(step);
         const std::wstring wmsh = widen(msh);
+        const std::string logPath = workDir + "/gmsh_run.log";
+        const std::wstring wlog = widen(logPath);
         char hbuf[64], cbuf[64]; std::snprintf(hbuf, sizeof(hbuf), "%.8g", params.h); std::snprintf(cbuf, sizeof(cbuf), "%.8g", 0.5 * params.h);
-        std::vector<std::wstring> ws = {wexe, wstep, L"-3", L"-clmax", widen(hbuf), L"-clmin", widen(cbuf),
-                                        L"-order", params.secondOrder ? L"2" : L"1", L"-format", L"msh2",
-                                        L"-o", wmsh, L"-v", L"2"};
-        std::vector<const wchar_t*> argv;
-        for (const auto& a : ws) argv.push_back(a.c_str());
-        argv.push_back(nullptr);
-        const intptr_t prc = _wspawnv(_P_WAIT, wexe.c_str(), argv.data());
-        if (prc != 0) { r.message = "gmsh.exe 执行失败（exit=" + std::to_string(int(prc)) + "），请检查 gmsh 路径: " + gmshExe; return r; }
+        const std::vector<std::wstring> args = {wexe, wstep, L"-3", L"-clmax", widen(hbuf), L"-clmin", widen(cbuf),
+                                                L"-order", params.secondOrder ? L"2" : L"1", L"-format", L"msh2",
+                                                L"-o", wmsh, L"-v", L"2"};
+        std::wstring cmdLine;
+        for (size_t i = 0; i < args.size(); ++i) {
+            if (i) cmdLine.push_back(L' ');
+            cmdLine += quoteArg(args[i]);
+        }
+        std::vector<wchar_t> cmdBuf(cmdLine.begin(), cmdLine.end());
+        cmdBuf.push_back(L'\0');
+
+        SECURITY_ATTRIBUTES sa{};
+        sa.nLength = static_cast<DWORD>(sizeof(sa));
+        sa.bInheritHandle = TRUE;
+        HANDLE hLog = CreateFileW(wlog.c_str(), GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE,
+                                  &sa, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+        HANDLE hNul = CreateFileW(L"NUL", GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE,
+                                  &sa, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+        STARTUPINFOW si{};
+        si.cb = static_cast<DWORD>(sizeof(si));
+        si.dwFlags = STARTF_USESTDHANDLES;
+        si.hStdInput = (hNul != INVALID_HANDLE_VALUE) ? hNul : nullptr;
+        si.hStdOutput = (hLog != INVALID_HANDLE_VALUE) ? hLog : nullptr;
+        si.hStdError = si.hStdOutput;
+        PROCESS_INFORMATION pi{};
+        const BOOL ok = CreateProcessW(wexe.c_str(), cmdBuf.data(), nullptr, nullptr, TRUE,
+                                       CREATE_NO_WINDOW, nullptr, nullptr, &si, &pi);
+        DWORD exitCode = 0;
+        const bool spawned = (ok != FALSE);
+        if (spawned) {
+            WaitForSingleObject(pi.hProcess, INFINITE);
+            GetExitCodeProcess(pi.hProcess, &exitCode);
+            CloseHandle(pi.hThread);
+            CloseHandle(pi.hProcess);
+        } else {
+            exitCode = GetLastError();
+        }
+        if (hLog != INVALID_HANDLE_VALUE) CloseHandle(hLog);
+        if (hNul != INVALID_HANDLE_VALUE) CloseHandle(hNul);
+
+        if (!spawned || exitCode != 0) {
+            // 取 gmsh 输出最后 3 行非空内容附在错误信息里（过长时截断）
+            std::string detail;
+            {
+                std::ifstream lf = pvpath::openIn(logPath);
+                std::string line;
+                std::vector<std::string> lines;
+                while (std::getline(lf, line)) {
+                    while (!line.empty() && (line.back() == '\r' || line.back() == ' ')) line.pop_back();
+                    if (!line.empty()) lines.push_back(line);
+                }
+                const size_t first = lines.size() > 3 ? lines.size() - 3 : 0;
+                for (size_t i = first; i < lines.size(); ++i) {
+                    if (!detail.empty()) detail += " | ";
+                    detail += lines[i];
+                }
+                if (detail.size() > 400) detail = detail.substr(0, 400) + "...";
+            }
+            std::string msg = spawned
+                ? "gmsh.exe 执行失败（exit=" + std::to_string(int(exitCode)) + "）"
+                : "gmsh.exe 启动失败（error=" + std::to_string(int(exitCode)) + "）";
+            msg += "，请检查 gmsh 路径与网格参数: " + gmshExe;
+            if (!detail.empty()) msg += "；gmsh 输出: " + detail;
+            r.message = msg;
+            return r;
+        }
+        pvpath::removeFile(logPath);  // 成功时清掉日志，不留临时文件
 #else
         std::ostringstream cmd;
         cmd << "\"" << gmshExe << "\" \"" << step << "\" -3 -clmax " << params.h << " -clmin " << (0.5 * params.h)
@@ -313,7 +407,7 @@ BuildResult PVModelBuilder::meshByGmsh(const MeshParams& params, MeshData& out, 
     }
 
     // 解析 msh2（$Nodes / $Elements）
-    std::ifstream in(msh);
+    std::ifstream in = pvpath::openIn(msh);
     if (!in) { r.message = "未找到 gmsh 输出文件: " + msh; return r; }
     std::vector<double> nodes; std::vector<int> nodeIds;
     std::vector<int> elems; std::vector<int> elemIds;
@@ -348,6 +442,12 @@ BuildResult PVModelBuilder::meshByGmsh(const MeshParams& params, MeshData& out, 
                     if (type != wantType) continue;
                     std::vector<int> nd(stride);
                     for (int k = 0; k < stride; ++k) ss >> nd[k];
+                    for (int k = 0; k < stride; ++k) {
+                        if (idIndex.find(nd[k]) == idIndex.end()) {
+                            r.message = "gmsh 输出单元引用了不存在的节点（msh2 文件不完整）";
+                            return r;
+                        }
+                    }
                     if (params.secondOrder) {
                         // 按 Abaqus C3D10 约定重排中节点：5(1-2) 6(2-3) 7(3-1) 8(1-4) 9(2-4) 10(3-4)
                         const int edges[6][2] = {{0, 1}, {1, 2}, {2, 0}, {0, 3}, {1, 3}, {2, 3}};
@@ -365,6 +465,10 @@ BuildResult PVModelBuilder::meshByGmsh(const MeshParams& params, MeshData& out, 
                                 double dx = m[0] - 0.5 * (a[0] + b[0]), dy = m[1] - 0.5 * (a[1] + b[1]), dz = m[2] - 0.5 * (a[2] + b[2]);
                                 double d = dx * dx + dy * dy + dz * dz;
                                 if (d < bestd) { bestd = d; bestk = int(k); }
+                            }
+                            if (bestk < 0) {
+                                r.message = "gmsh 二次单元缺少边中节点（msh2 文件不完整）";
+                                return r;
                             }
                             used[bestk] = true;
                             ordered.push_back(mid[bestk]);
@@ -431,7 +535,6 @@ BuildResult PVModelBuilder::meshByGmsh(const MeshParams& params, MeshData& out, 
             const int e = kv.second.elem, face = kv.second.face;
             const int* nd = &elems[size_t(e) * stride];
             const auto p1 = P(nd[kFace[face - 1][0]]), p2 = P(nd[kFace[face - 1][1]]), p3 = P(nd[kFace[face - 1][2]]);
-            const double cx = (p1[0] + p2[0] + p3[0]) / 3.0, cy = (p1[1] + p2[1] + p3[1]) / 3.0, cz = (p1[2] + p2[2] + p3[2]) / 3.0;
             bool onInlet = true, onOutlet = true;
             for (const auto& p : {p1, p2, p3}) {
                 if (std::fabs(p[2]) > eps) onInlet = false;
@@ -474,7 +577,6 @@ BuildResult PVModelBuilder::meshByGmsh(const MeshParams& params, MeshData& out, 
             const int e = kv.second.elem, face = kv.second.face;
             const int* nd = &elems[size_t(e) * stride];
             const auto p1 = P(nd[kFace[face - 1][0]]), p2 = P(nd[kFace[face - 1][1]]), p3 = P(nd[kFace[face - 1][2]]);
-            const double cx = (p1[0] + p2[0] + p3[0]) / 3.0, cy = (p1[1] + p2[1] + p3[1]) / 3.0, cz = (p1[2] + p2[2] + p3[2]) / 3.0;
             bool onInlet = true, onOutlet = true;
             for (const auto& p : {p1, p2, p3}) {
                 if (std::fabs(p[2]) > eps || std::fabs(p[0]) > Ro + eps || std::fabs(p[1]) > Ro + eps) onInlet = false;
@@ -569,7 +671,6 @@ BuildResult PVModelBuilder::meshByGmsh(const MeshParams& params, MeshData& out, 
             const int e = kv.second.elem, face = kv.second.face;
             const int* nd = &elems[size_t(e) * stride];
             const auto p1 = P(nd[kFace[face - 1][0]]), p2 = P(nd[kFace[face - 1][1]]), p3 = P(nd[kFace[face - 1][2]]);
-            const double cx = (p1[0] + p2[0] + p3[0]) / 3.0, cy = (p1[1] + p2[1] + p3[1]) / 3.0, cz = (p1[2] + p2[2] + p3[2]) / 3.0;
             bool onInlet = true, onOutlet = true, onBranch = true;
             for (const auto& p : {p1, p2, p3}) {
                 if (std::fabs(p[2]) > eps) onInlet = false;
