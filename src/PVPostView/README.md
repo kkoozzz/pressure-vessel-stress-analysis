@@ -185,7 +185,7 @@ D:\build_pvpostview_vtk\Release\PVPostViewDemo.exe "…\dn500.frd" --component d
 2. **求解完成后展示**：PVUI 拿到 4 号输出的 `.frd`（或 `result_<job>.csv`）、3 号输出的四面体网格（`.msh`/`.inp`）与 5 号输出的 `pressure_<job>.csv` 后：
    `window->loadResultFile(resultPath); window->loadMeshFile(meshPath); window->loadPressureFile(pressurePath);`
    `PVPostWindow` 是普通 `QWidget`，可作为 PVUI 的主工作区页面或独立弹窗（`setParent` / `QDialog` 亦可）。为兼容 PVCase/PVUI 工作台内嵌，保留 `setEmbeddedMode(true)`（隐藏顶部文件选择栏，仅保留结果显示）。可选 API：`setCurrentTab(0..3)`、`setDisplay(componentIndex, viewIndex, paletteIndex)`、`exportContourPng(path)`、`exportDeflectionCsv(path)`、`exportPressureCsv(path)`、`exportLinearizationCsv(path)`。
-3. **7 号报告导出**：`PVReportWriter` 目前的“云图 PNG 由后处理模块（6 号 PVPostView）导出”占位说明，可直接改为调用 `PVPostWindow::exportContourPng()`（内部走 `PVVtkWidget::savePng()`，加载结果后可离屏导出，不依赖窗口显示）。
+3. **7 号报告导出**：报告 v2.0 已接入云图 PNG（`PVReportWriter` 按相对路径嵌入 2 张离屏导出的 `<job>_contour_sigma_eq.png` / `<job>_contour_disp.png`，缺失时写说明）；`PVPostWindow::exportContourPng()`（内部走 `PVVtkWidget::savePng()`）仍为通用离屏导出接口。
 4. **顶层总装**：`src/CMakeLists.txt` 的 `PV_MODULES` 已包含 `PVPostView`；总装时需传入 `PVPOST_VTK_DIR`（或 `CMAKE_PREFIX_PATH` 含 VTK 9.4 的 `lib/cmake/vtk-9.4`），并启用 C 语言（VTK MPI 配置需要）。
 
 ## 7. 已知限制
@@ -197,12 +197,12 @@ D:\build_pvpostview_vtk\Release\PVPostViewDemo.exe "…\dn500.frd" --component d
 - **网格格式**：主目标是 4 节点/10 节点四面体；六面体/20 节点六面体按 Abaqus/CalculiX 节点顺序映射，若第三方软件写出顺序不同可能出现单元畸变。
 - **FR-09 结果随时间 XY 曲线未实现**：CalculiX 静力分析无时间步输出，`.frd` 只取最后一个增量。
 - **已集成到 PVUI**：自 V1.1 集成起，`PVPostWindow` 以工作台内嵌页签的方式接入（`src/PVCase/PipeWizardDialog.cpp`，见 §6）；`PVPostViewDemo` 保留用于独立演示与离屏导出。
-- **压降曲线**：已接入 5 号 PVFluid 输出的真实 `pressure_<job>.csv`（默认算例 2047 节点）；单元测试仍保留构造数据的用例。
+- **压降曲线**：已接入 5 号 PVFluid 输出的真实 `pressure_<job>.csv`（早期 C3D4 默认算例 2047 节点；现默认单弯管为结构化 C3D8 11040 节点）；单元测试仍保留构造数据的用例。
 - **多增量 / 多工况 `.frd`**：只取最后一个增量步；若 4 号输出多步结果需要切换步号，再扩展读取接口。
 - **弯头/三通几何的内外拱取值、二维展开**：旧版展开/剖面云图按轴对称直管假设，不适用于弯头；三维 VTK 表面云图对任意网格通用，但直管展开类图表未扩展到弯头。
-- **顶层总装**：6 号本机只做模块独立构建与 120 项测试；顶层 `src/CMakeLists.txt` 总装由 7 号按真实 `HDF5_ROOT_DIR` 与 `PVPOST_VTK_DIR` 执行，详见 `src/README.md`。
+- **顶层总装**：6 号本机只做模块独立构建与 123 项测试（V2.0）；顶层 `src/CMakeLists.txt` 总装由 7 号按真实 `HDF5_ROOT_DIR` 与 `PVPOST_VTK_DIR` 执行，详见 `src/README.md`。
 - **B-022 验收数据说明**：本机未找到默认单弯管算例的真实 `result_*.csv`，因此探针/任意路径/云图 CSV 的实测在真实 DN500 直管（`dn500.frd` + `dn500_tet.msh`）与合成三维斜线路径上完成（J08 合成解析精确分类、J10 DN500 真实内外壁路径与截面线性化一致）；`sigma_theta_applicable=0` 的弯管场景由 J04 构造 CSV 验证。获得默认弯管真实结果后可直接用同一界面/CLI 复测，无需改代码。
-- **新 CSV 字段生产端**：`src/OperatorsModel/calculix_solver.py` 当前写出 16 列（10 基础 + 6 张量）；主应力列可由读取端自动计算，`RF` 与 `sigma_theta_applicable` 列待 4 号求解端输出后自动在界面显示；接口字段名以本模块兼容列表为准（`sigma_1/2/3_MPa`、`RF_x/y/z_N`、`sigma_theta_applicable`）。
+- **新 CSV 字段生产端（V2.0 已落地）**：`src/OperatorsModel/calculix_solver.py` 结果 CSV 现写出 23 列（含应力张量，并含主应力 `sigma_1/2/3_MPa`、反力 `RF_x/y/z_N`、`sigma_theta_status`）；报告与界面使用的 `result_<job>.csv` 定稿 17 列（B-017/B-018），`RF` 与 σ_θ 状态列已在界面与报告中显示。
 
 ## 8. 交付证据
 

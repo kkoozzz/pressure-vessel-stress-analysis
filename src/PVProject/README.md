@@ -40,7 +40,7 @@
 - `/geometry` 若缺 `segments` 数据集但存在 `D_mm/t_mm/L_mm` 属性，自动补单段直管；`fittings` 为空时不写数据集。
 - `/mesh` 四类核心数据集全缺视为「尚未划网格」的空网格（组仍在）；`/pressure` 无 `seg` 但存在 `p_ext_MPa` 视为「尚未算压力」。
 - 线性化路径 `path_id` 不得含 `/`（V2.0 起使用；V1.0 允许为空）。
-- 报告中的压力表来源写 `pressure_<job>.csv`；云图 PNG 由 6 号后处理导出（占位说明）。
+- 报告中的压力表来源写 `pressure_<job>.csv`；报告 v2.0 的 2 张云图 PNG（`<job>_contour_sigma_eq.png`、`<job>_contour_disp.png`）由 6 号后处理离屏导出后按相对路径嵌入 §4.2（缺失时写说明）。
 
 ## 4. 构建与自测
 
